@@ -8,6 +8,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import polar as P  # noqa: E402
 from mobility_tool.kmc import rate_marcus, run_kmc  # noqa: E402
 from mobility_tool.mobility import KB_EV  # noqa: E402

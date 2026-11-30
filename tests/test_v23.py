@@ -13,6 +13,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ["MOBILIS_LANG"] = "zh"                    # this test checks the Chinese messages
 from mobility_tool import zindo as Z  # noqa: E402
 from mobility_tool.gaussian_io import BOHR2ANG  # noqa: E402
 

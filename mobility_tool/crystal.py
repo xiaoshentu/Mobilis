@@ -101,6 +101,28 @@ def cell_matrix(a, b, c, alpha, beta, gamma):
     return np.array([[a, 0, 0], [b * np.cos(ga), b * np.sin(ga), 0], [cx, cy, np.sqrt(c ** 2 - cx ** 2 - cy ** 2)]])
 
 
+_SUB = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def pretty_spacegroup(sg):
+    """Hermann–Mauguin 全符号 → 常用短写：'P 1 21/c 1' → 'P2₁/c'，'P -1' → 'P1̄'，螺旋轴下标。"""
+    t = (sg or "").split()
+    if not t:
+        return ""
+    if len(t) == 4 and t[1] == "1" and t[3] == "1":            # 单斜 b 轴唯一的全符号
+        t = [t[0], t[2]]
+    elif len(t) == 4 and t[1] == "1" and t[2] == "1":
+        t = [t[0], t[3]]
+    elif len(t) == 4 and t[2] == "1" and t[3] == "1":
+        t = [t[0], t[1]]
+    out = t[0]
+    for x in t[1:]:
+        x = re.sub(r"-(\d)", lambda m: m.group(1) + "\u0304", x)          # -1 → 1̄
+        x = re.sub(r"(\d)(\d)", lambda m: m.group(1) + m.group(2).translate(_SUB), x)   # 21 → 2₁
+        out += x
+    return out
+
+
 def read_cif(path):
     text = Path(path).read_text(errors="ignore")
     blocks = re.split(r"(?im)^data_", text)
@@ -124,7 +146,7 @@ def read_cif(path):
         raise ValueError("CIF 中没有 _atom_site_fract_x 坐标")
     h = site["heads"]
     get = lambda row, k: row[h.index(k)] if k in h else None  # noqa: E731
-    atoms = []
+    atoms, partial, dropped = [], [], 0
     for row in site["rows"]:
         sym = get(row, "_atom_site_type_symbol") or get(row, "_atom_site_label")
         sym = re.match(r"[A-Za-z]{1,2}", sym).group(0)
@@ -134,11 +156,17 @@ def read_cif(path):
         occ = _num(get(row, "_atom_site_occupancy") or 1) or 1.0
         grp = (get(row, "_atom_site_disorder_group") or ".").strip()
         if grp not in (".", "?", "1") or occ < 0.5:
+            dropped += 1
             continue
         if occ < 1.0:
-            warnings.append(f"原子 {get(row, '_atom_site_label')} 占有率 {occ}，已保留（无序结构请先手动处理）")
+            partial.append(get(row, "_atom_site_label") or sym)
         frac = [_num(get(row, k)) for k in ("_atom_site_fract_x", "_atom_site_fract_y", "_atom_site_fract_z")]
         atoms.append((sym, np.array(frac)))
+
+    if partial or dropped:
+        shown = ", ".join(partial[:6]) + (" …" if len(partial) > 6 else "")
+        warnings.append(f"无序：保留主组分 (disorder group 1 或占有率 ≥ 0.5)，略去 {dropped} 个次要位置"
+                        + (f"；{len(partial)} 个保留原子的占有率 < 1 ({shown})" if partial else ""))
 
     lat = cell_matrix(*cell)
     # 全部对称操作一次生成，再用周期性 KD-tree 去重
@@ -207,6 +235,57 @@ def find_molecules(crys, scale=1.2):
         if sum(len(m["symbols"]) for m in mols) == n:
             return mols
     raise ValueError("无法从晶胞拼出完整分子（原子数不匹配），请检查 CIF 是否有无序或缺少氢原子")
+
+
+def plane_normal(symbols, X):
+    """Normal of the best plane through the heavy atoms (the π face of a planar emitter)."""
+    X = np.asarray(X, float)
+    heavy = np.array([e != "H" for e in symbols])
+    Y = X[heavy] if heavy.sum() >= 3 else X
+    _, _, vt = np.linalg.svd(Y - Y.mean(0))
+    return vt[2] / np.linalg.norm(vt[2])
+
+
+def pi_stack_vector(crys, molecules, ref=0, max_dist=8.0, min_parallel=0.85, plane_sep=(3.0, 4.2)):
+    """Direction of the closest π stack around molecule `ref`: the centroid–centroid vector to the nearest neighbour
+    whose mean plane is nearly parallel (|n1·n2| ≥ min_parallel) at an interplanar distance in plane_sep (Å).
+    Returns (unit vector, info) or (None, info) when the crystal has no π stack (e.g. herringbone with edge contacts).
+    Plane: fitted to the core atoms near the molecular centroid, so twisted peripheral aryls do not tilt it."""
+    lat = np.asarray(crys["lattice"], float)
+    ra = molecules[ref]
+
+    def core_normal(m):
+        X = np.asarray(m["cart"], float)
+        heavy = np.array([e != "H" for e in m["symbols"]])
+        Y = X[heavy]
+        d = np.linalg.norm(Y - Y.mean(0), axis=1)
+        Y = Y[d <= np.percentile(d, 60)] if len(Y) > 12 else Y
+        _, _, vt = np.linalg.svd(Y - Y.mean(0))
+        return vt[2], Y.mean(0)
+
+    n0, c0 = core_normal(ra)
+    best = None
+    rng = range(-2, 3)
+    for mi, m in enumerate(molecules):
+        nm, cm = core_normal(m)
+        for t in ((i, j, k) for i in rng for j in rng for k in rng):
+            if mi == ref and t == (0, 0, 0):
+                continue
+            v = cm + np.array(t) @ lat - c0
+            dist = np.linalg.norm(v)
+            if dist > max_dist:
+                continue
+            par = abs(float(n0 @ nm))
+            sep = abs(float(v @ n0))
+            if par < min_parallel or not (plane_sep[0] <= sep <= plane_sep[1]):
+                continue
+            slip = float(np.sqrt(max(dist ** 2 - sep ** 2, 0.0)))
+            if best is None or dist < best[0]:
+                best = (dist, v / dist, {"mol": mi, "shift": t, "centroid_dist": dist, "interplanar": sep,
+                                         "slip": slip, "parallel": par})
+    if best is None:
+        return None, {"reason": "no parallel neighbour at a π-stacking distance"}
+    return best[1], best[2]
 
 
 def find_dimers(crys, molecules, ref=0, cutoff=4.0, criterion="atom", fp_tol=0.02):

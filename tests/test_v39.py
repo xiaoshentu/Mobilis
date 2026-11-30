@@ -11,6 +11,10 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ["MOBILIS_LANG"] = "zh"                    # this test checks the Chinese messages
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 from fake_adf import run_scan  # noqa: E402
 from mobility_tool.alsurface import ALRun  # noqa: E402
@@ -49,7 +53,7 @@ def test_db():
     n_al = sum(len(i) for r in run.state["rounds"] for i in r["selected"].values())
     md = os.path.join(d, "pent_md.csv")
     cli("ceds", "md", "--cif", CIF, "--project", proj, "--al-surfaces", "al1", "--temps", "300", "--supercell", "3,2,1",
-        "--md-equil", "0.5", "--md-prod", "3", "--out", md)
+        "--md-equil", "0.5", "--md-prod", "3", "--out", md, "--no-save-traj")
     lam = os.path.join(d, "pent_lambda.json")
     json.dump({"name": "pent", "level": "B3LYP/6-31G(d)", "results": {"hole": {"lambda_eV": 0.092},
                                                                    "electron": {"lambda_eV": 0.132}}}, open(lam, "w"))

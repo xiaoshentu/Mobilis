@@ -52,6 +52,23 @@ TEMPLATES = {
                                                              "${fosc}", "--temps", "77,${T}", "--out", "S1_S0"]},
         ],
     },
+    "optoelectronic": {
+        "description": "charge transport and photophysics of one emitter crystal (CIF + S0/S1/T1/cation/anion fchk)",
+        "variables": {"cif": "crystal.cif", "s0": "S0.fchk", "s1": "S1.fchk", "t1": "T1.fchk", "cation": "cation.fchk",
+                      "anion": "anion.fchk", "fosc": "0.5", "soc": "0.3", "T": "300"},
+        "steps": [
+            {"name": "optoelectronic", "command": "optoel", "args": ["--cif", "${cif}", "--s0", "${s0}", "--s1", "${s1}",
+                                                                     "--t1", "${t1}", "--cation", "${cation}",
+                                                                     "--anion", "${anion}", "--fosc", "${fosc}",
+                                                                     "--soc", "${soc}", "--temp", "${T}", "--out",
+                                                                     "optoel.json"]},
+            {"name": "spectrum", "command": "spectrum", "args": ["--s0", "${s0}", "--s1", "${s1}", "--t1", "${t1}",
+                                                                 "--temps", "${T}", "--out", "spectrum"]},
+            {"name": "aggregate", "command": "aggregate", "args": ["--cif", "${cif}", "--s0", "${s0}", "--s1", "${s1}",
+                                                                   "--conc", "1,0.1,0.02", "--temp", "${T}", "--out",
+                                                                   "aggregate.json"]},
+        ],
+    },
     "deformation": {
         "description": "deformation-potential band mobility: strained cells, then the filled strain table",
         "variables": {"cif": "crystal.cif", "table": "crystal_dp_strain_table.csv", "T": "300"},

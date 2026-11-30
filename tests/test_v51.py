@@ -14,6 +14,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 CIF = os.path.join(ROOT, "tests", "data", "anthracene_COD5000168.cif")
 MODES = [(30, 1.2), (60, 0.6), (120, 0.25), (260, 0.12), (600, 0.05), (1180, 0.06), (1400, 0.12), (1600, 0.08)]
 

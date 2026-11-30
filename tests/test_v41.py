@@ -12,6 +12,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import photocond as P  # noqa: E402
 
 REF = dict(wavelength=670.0, alpha=1e5, thickness=50.0, refl=0.1, T=300.0, mu_e=16.32, mu_h=6.67, eps_r=4.3,

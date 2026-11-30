@@ -1,0 +1,489 @@
+"""Doped films (host + emitter) from MD (film-run or any GROMACS .gro): energies of every molecule in its own
+environment, energetic disorder, trap depths, inhomogeneous broadening, and exciton hopping between emitters.
+
+Site energies (microelectrostatics, as in VOTCA-XTP / the polar module, now for several species)
+    For a molecule i in state s (S1, T1, cation, anion) with atomic charges q0 + Δq_s:
+        ΔE_i(s) = Σ_a Δq_a φ_env(a)  − μ0·ΔF − ½ Δμ·ΔF
+    φ_env: potential of the permanent charges q0 of all other molecules (radius R, periodic images in x, y — the film is
+    a slab); F0, μ0: field and induced dipoles of the neutral film; ΔF, Δμ: from Δq_s. Atomic Thole polarizabilities
+    (van Duijnen & Swart), scaled to the DFT molecular polarizability when a polar output is present.
+    Solid-state levels: IE = IE_gas + ΔE(cation), EA = EA_gas − ΔE(anion), E_S1 = E_S1,gas + ΔE(S1).
+    σ of the S1 energies of the emitters → inhomogeneous broadening (Gaussian, FWHM = 2.355 σ).
+
+Exciton hopping between emitters (Marcus golden rule, site energies from above)
+    singlets: point-dipole (Förster) coupling of the S1 transition dipoles, screened by 1/n²;
+    triplets: Dexter coupling by superexchange through the charge-transfer states,
+              V_T = 2 t_HOMO t_LUMO / ΔE_CT  (EHT transfer integrals of the superposed DFT monomers).
+    KMC on the emitter network (periodic in x, y) → diffusion coefficient D (from the in-plane mean-square displacement),
+    diffusion length √(Dτ), and the diffusion-limited annihilation constant k = 8π D a (Smoluchowski, two identical
+    diffusing excitons, capture radius a).
+    Limitations: host-mediated transfer and Förster-type annihilation through T1→Tn absorption are not included; at
+    1–3 wt% most emitters have no Dexter neighbour, which is itself the result (TTA then needs the host).
+"""
+import json
+import os
+
+import numpy as np
+
+from .polar import COUL, THOLE_ALPHA, Thole
+
+HARTREE_EV = 27.211386245988
+BOHR = 0.529177210903
+KB_EV = 8.617333262e-5
+HBAR_EVS = 6.582119569e-16
+STATES = ("S1", "T1", "cation", "anion")
+CHARGE_JOBS = {"S0": "17_S0_chelpg", "S1": "18_S1_chelpg", "T1": "19_T1_chelpg", "cation": "20_cation_chelpg",
+               "anion": "21_anion_chelpg"}
+
+
+# ---------------------------------------------------------------------------------------------- species
+def _find(folder, name, tag):
+    for ext in (".out", ".log", ".fchk"):
+        p = os.path.join(folder, f"{name}_{tag}{ext}")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def load_species(spec, name=None):
+    """spec: a batch folder (geometry from <name>_01_S0_optfreq, charges from 17–21, polarizability from 12) or a
+    structure file (defaults: OPLS-like neutral charges, frontier-orbital Δq for the ions, no exciton Δq)."""
+    from .bench import molecule_from_file
+    from .polar import charges_from_log, default_charges, read_polarizability, scale_alpha
+    notes = []
+    if os.path.isdir(spec):
+        folder = spec
+        name = name or os.path.basename(os.path.normpath(folder))
+        ref = _find(folder, name, "01_S0_optfreq")
+        if ref is None:
+            raise FileNotFoundError(f"{folder}: no {name}_01_S0_optfreq (.fchk / .out)")
+    else:
+        folder, ref = os.path.dirname(spec), spec
+        name = name or os.path.splitext(os.path.basename(spec))[0]
+    sym, Y = molecule_from_file(ref)
+    sym, Y = list(sym), np.asarray(Y, float)
+    dflt = default_charges(sym, Y)
+    q = {}
+    for st, tag in CHARGE_JOBS.items():
+        p = _find(folder, name, tag) if os.path.isdir(spec) else None
+        if p and not p.endswith(".fchk"):
+            try:
+                q[st], kind, rmsd = charges_from_log(sym, Y, p)
+                if kind not in ("ESP", "Charges"):
+                    notes.append(f"{os.path.basename(p)}: {kind} charges (no ESP fit)")
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"{os.path.basename(p)}: {e}")
+    q0 = q.get("S0")
+    if q0 is None:
+        q0 = np.asarray(dflt["q0"], float)
+        notes.append("neutral charges: built-in defaults (" + dflt["note"] + ")")
+    dq = {}
+    for st in STATES:
+        if st in q:
+            dq[st] = q[st] - q0
+        elif st in ("cation", "anion"):
+            dq[st] = np.asarray(dflt["dq_h" if st == "cation" else "dq_e"], float)
+            notes.append(f"{st}: frontier-orbital Δq (no {CHARGE_JOBS[st]} output)")
+    alpha_table = None
+    pol = _find(folder, name, "12_polar") if os.path.isdir(spec) else None
+    if pol and not pol.endswith(".fchk"):
+        try:
+            a_dft = float(np.trace(read_polarizability(pol)) / 3)
+            alpha_table, s = scale_alpha(sym, Y, a_dft)
+            notes.append(f"Thole polarizabilities scaled ×{s:.2f} to the DFT α = {a_dft:.1f} Å³")
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"{os.path.basename(pol)}: {e}")
+    t = dict(THOLE_ALPHA, **(alpha_table or {}))
+    miss = sorted({e for e in sym if e not in t})
+    for e in miss:                                   # boron etc.: carbon-like value
+        t[e] = t["C"]
+        notes.append(f"no Thole polarizability for {e}: carbon value used")
+    alpha = np.array([t[e] for e in sym])
+    return {"name": name, "symbols": sym, "Y": Y, "q0": np.asarray(q0, float), "dq": dq, "alpha": alpha,
+            "notes": notes, "folder": folder}
+
+
+# ---------------------------------------------------------------------------------------------- film
+def map_film(frame, species):
+    """Molecules of the film whose residue name is in `species` ({resname: species}): whole (unwrapped) molecules
+    with the coordinates of the MD, atom order checked against the reference."""
+    from .morphology import guess_element, split_residues, unwrap
+    box = frame["box"]
+    mols = []
+    for res, idx in split_residues(frame):
+        sp = species.get(res)
+        if sp is None:
+            continue
+        if len(idx) != len(sp["symbols"]):
+            raise ValueError(f"residue {res}: {len(idx)} atoms, the reference {sp['name']} has {len(sp['symbols'])}")
+        if "checked" not in sp:
+            el = [guess_element(frame["names"][a]) for a in idx]
+            if [e.capitalize() for e in el] != [e.capitalize() for e in sp["symbols"]]:
+                raise ValueError(f"residue {res}: atom names do not follow the element order of {sp['name']} "
+                                 "(the itp / film must be built from the same geometry)")
+            sp["checked"] = True
+        X = unwrap(frame["X"][idx], box)
+        mols.append({"res": res, "X": X, "c": X.mean(0)})
+    return mols
+
+
+def xy_shifts(box, R):
+    """Image translations within reach of R: x, y periodic; a 4-row box (rows a, b, c, z-period vector, see z_setup)
+    adds the images along z."""
+    B = np.asarray(box, float)
+    a, b = B[0], B[1]
+    na = int(np.ceil(R / max(np.linalg.norm(a), 1e-9))) + 1
+    nb = int(np.ceil(R / max(np.linalg.norm(b), 1e-9))) + 1
+    if len(B) == 4:
+        c = B[3]
+        nc = int(np.ceil(R / max(np.linalg.norm(c), 1e-9))) + 1
+        return np.array([i * a + j * b + k * c for i in range(-na, na + 1) for j in range(-nb, nb + 1)
+                         for k in range(-nc, nc + 1)])
+    return np.array([i * a + j * b for i in range(-na, na + 1) for j in range(-nb, nb + 1)])
+
+
+def z_setup(mols, box, z_period=None, trim=0.0):
+    """Which molecules to keep and the cell for z. trim: drop molecules with the centroid within trim Å of the top /
+    bottom of the film (rough surface, substrate). z_period: None (slab), "box" (3D-periodic MD box: the third box
+    vector), "auto" (stack the kept slab: period = span of the centroids t + the mean spacing d, d³ = A (t + d) / N;
+    an estimate — check the contact distance across the interface reported by film-couplings) or a length in Å. Returns (indices kept, box) with box 4 × 3 (a, b, c, z vector) when periodic in z."""
+    box = np.asarray(box, float)
+    z = np.array([m["c"][2] for m in mols])
+    keep = np.ones(len(mols), bool)
+    if trim > 0:
+        keep = (z >= z.min() + trim) & (z <= z.max() - trim)
+    idx = np.where(keep)[0]
+    if not z_period or z_period == "none":
+        return idx, box
+    if z_period == "box":
+        zv = box[2].copy()
+    else:
+        if z_period == "auto":
+            t = float(z[idx].max() - z[idx].min())          # span of the centroids: one spacing short
+            area = float(np.linalg.norm(np.cross(box[0], box[1])))
+            d = (area * max(t, 1.0) / max(len(idx), 1)) ** (1 / 3)
+            for _ in range(30):                               # d³ = A (t + d) / N
+                d = (area * (t + d) / max(len(idx), 1)) ** (1 / 3)
+            L = t + d
+        else:
+            L = float(z_period)
+        zv = np.array([0.0, 0.0, L])
+    return idx, np.vstack([box[:3], zv])
+
+
+def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd=None):
+    """Energy changes (eV) of molecule I on going from S0 to each state, in its environment (cluster of radius R).
+    r_pol (≤ R): only molecules with the centroid within r_pol carry induced dipoles; the others (r_pol < r ≤ R)
+    contribute their permanent charges (static term and the field that polarizes the inner zone). The induction
+    missing beyond r_pol is close to a continuum (Born) term, equal for all sites of the same charge, so it cancels
+    in energy differences and in σ; it shifts the absolute solid-state levels (report r_pol). None = R.
+    r_dd: truncate the dipole–dipole interaction at r_dd (sparse solver); the charge field stays complete.
+    None = dense (exact)."""
+    sh = xy_shifts(box, R)
+    cen = mols[I]["c"]
+    parts = []
+    for j, m in enumerate(mols):
+        for s in sh:
+            if j == I and np.linalg.norm(s) < 1e-9:
+                continue
+            dist = np.linalg.norm(m["c"] + s - cen)
+            if dist <= R:
+                parts.append((m, s, dist))
+    rp = R if r_pol is None else min(float(r_pol), R)
+    inner = [(m, s) for m, s, dd in parts if dd <= rp]
+    outer = [(m, s) for m, s, dd in parts if dd > rp]
+    spI = species[mols[I]["res"]]
+    states = [s for s in states if s in spI["dq"]]
+    X = [mols[I]["X"]] + [m["X"] + s for m, s in inner]
+    nat = [len(x) for x in X]
+    mol = np.repeat(np.arange(len(X)), nat)
+    Xa = np.concatenate(X)
+    alpha = np.concatenate([spI["alpha"]] + [species[m["res"]]["alpha"] for m, _ in inner])
+    q0 = np.concatenate([spI["q0"]] + [species[m["res"]]["q0"] for m, _ in inner])
+    Q = np.zeros((len(Xa), 1 + len(states)))
+    Q[:, 0] = q0
+    nI = nat[0]
+    for k, st in enumerate(states):
+        Q[:nI, 1 + k] = spI["dq"][st]
+    if r_dd:
+        from .polar import SparseThole
+        th = SparseThole(Xa, alpha, mol, r_dd=r_dd, cache_mb=0)
+    else:
+        th = Thole(Xa, alpha, mol)
+    F = th.charge_field(Q)
+    if outer:                                   # permanent charges of the outer zone polarize the inner zone
+        Xo = np.concatenate([m["X"] + s for m, s in outer])
+        qo = np.concatenate([species[m["res"]]["q0"] for m, _ in outer])
+        for a0 in range(0, len(Xa), 512):
+            dv = Xa[a0:a0 + 512, None, :] - Xo[None, :, :]
+            r3 = np.linalg.norm(dv, axis=-1) ** 3
+            F[a0:a0 + 512, :, 0] += np.einsum("ab,abc->ac", qo[None, :] / r3, dv)
+    mu = th.solve(F)
+    allX = Xa[nI:]
+    allq = q0[nI:]
+    if outer:
+        allX = np.concatenate([allX, Xo])
+        allq = np.concatenate([allq, qo])
+    d = Xa[:nI, None, :] - allX[None, :, :]
+    phi = (allq[None, :] / np.linalg.norm(d, axis=-1)).sum(1)
+    cross_o = np.zeros(len(states))
+    pol_o = np.zeros(len(states))
+    if outer:
+        # outer zone: first-order (non-iterative) induction μ = α F, F = field of the permanent charges (other
+        # molecules) + field of Δq of I + field of the inner induced dipoles
+        ao = np.concatenate([species[m["res"]]["alpha"] for m, _ in outer])
+        molo = np.repeat(np.arange(len(outer)), [len(m["X"]) for m, _ in outer])
+        Fo = np.zeros((len(Xo), 3, Q.shape[1]))
+        src_X = np.concatenate([Xa, Xo])
+        src_q = np.concatenate([q0, qo])
+        src_m = np.concatenate([np.full(len(Xa), -1), molo])
+        for a0 in range(0, len(Xo), 256):
+            sl = slice(a0, a0 + 256)
+            dv = Xo[sl, None, :] - src_X[None, :, :]                       # r_out − r_src
+            r = np.linalg.norm(dv, axis=-1)
+            own = molo[sl, None] == src_m[None, :]                         # no field from the own molecule
+            w = src_q[None, :] / np.where(own, 1.0, r) ** 3
+            w[own] = 0.0
+            Fo[sl, :, 0] = np.einsum("ab,abc->ac", w, dv)
+            dvi = dv[:, :nI, :]
+            ri = r[:, :nI]
+            for k in range(len(states)):                                   # Δq on molecule I
+                Fo[sl, :, 1 + k] = np.einsum("ab,abc->ac", Q[:nI, 1 + k][None, :] / ri ** 3, dvi)
+            dvn = dv[:, :len(Xa), :]
+            rn = r[:, :len(Xa)]
+            for c in range(Q.shape[1]):                                    # inner induced dipoles (undamped)
+                dm = np.einsum("abc,bc->ab", dvn, mu[:, :, c])
+                Fo[sl, :, c] += np.einsum("ab,abc->ac", 3 * dm / rn ** 5, dvn) - (mu[:, :, c][None] / rn[:, :, None] ** 3).sum(1)
+        # missing outer–outer dipole interaction (depolarization): in a continuum the first-order energy is too
+        # large by 3ε/(ε + 2); ε from Clausius–Mossotti with the polarizability density of the cluster
+        nalpha = (alpha.sum() + ao.sum()) / (4 / 3 * np.pi * R ** 3)
+        x = 4 * np.pi * nalpha / 3
+        eps = (1 + 2 * x) / (1 - x) if x < 0.95 else 40.0
+        muo = (eps + 2) / (3 * eps) * ao[:, None, None] * Fo
+        for k in range(len(states)):
+            dFo = np.zeros_like(Fo[:, :, 0])
+            for a0 in range(0, len(Xo), 256):                              # external field of Δq only
+                sl = slice(a0, a0 + 256)
+                dv = Xo[sl, None, :] - Xa[None, :nI, :]
+                dFo[sl] = np.einsum("ab,abc->ac", Q[:nI, 1 + k][None, :] / np.linalg.norm(dv, axis=-1) ** 3, dv)
+            cross_o[k] = -COUL * float((muo[:, :, 0] * dFo).sum())
+            pol_o[k] = -0.5 * COUL * float(((muo[:, :, 1 + k]) * dFo).sum())
+    out = {}
+    for k, st in enumerate(states):
+        dF, dmu = F[:, :, 1 + k], mu[:, :, 1 + k]
+        stat = COUL * float(spI["dq"][st] @ phi)
+        cross = -COUL * float((mu[:, :, 0] * dF).sum()) + cross_o[k]
+        pol = -0.5 * COUL * float((dmu * dF).sum()) + pol_o[k]
+        out[st] = {"static": stat, "cross": cross, "pol": pol, "total": stat + cross + pol}
+    return out, {"molecules": len(X), "atoms": len(Xa), "outer_molecules": len(outer)}
+
+
+def film_sites(frames, species, targets, R=20.0, seed=7, on_progress=None, r_pol=None, r_dd=None):
+    """Site energies of sampled molecules. targets: {resname: number per frame (None = all)}."""
+    rng = np.random.default_rng(seed)
+    recs = []
+    for f, fr in enumerate(frames):
+        mols = map_film(fr, species)
+        for res, n in targets.items():
+            idx = [i for i, m in enumerate(mols) if m["res"] == res]
+            if n is not None and len(idx) > n:
+                idx = sorted(rng.choice(idx, n, replace=False).tolist())
+            for k, I in enumerate(idx):
+                if on_progress:
+                    on_progress(f"frame {f + 1}/{len(frames)}: {res} {k + 1}/{len(idx)}")
+                e, info = site_energies(mols, species, I, fr["box"], R, r_pol=r_pol, r_dd=r_dd)
+                recs.append({"frame": f, "res": res, "mol": I, "z": float(mols[I]["c"][2]),
+                             **{st: v["total"] for st, v in e.items()},
+                             **{f"{st}_parts": v for st, v in e.items()}, "cluster_molecules": info["molecules"]})
+    return recs
+
+
+def summarize(recs, gas=None):
+    """Mean, σ per species and state; solid-state levels and trap depths when gas-phase values are given.
+    gas: {resname: {"IP": eV, "EA": eV, "S1": eV, "T1": eV}}."""
+    gas = gas or {}
+    out = {}
+    for res in sorted({r["res"] for r in recs}):
+        rr = [r for r in recs if r["res"] == res]
+        d = {"n": len(rr)}
+        for st in STATES:
+            v = np.array([r[st] for r in rr if st in r])
+            if len(v):
+                d[st] = {"mean": float(v.mean()), "sigma": float(v.std(ddof=1)) if len(v) > 1 else 0.0, "n": len(v)}
+        g = gas.get(res, {})
+        if "cation" in d and "IP" in g:
+            d["IP_solid"] = g["IP"] + d["cation"]["mean"]
+        if "anion" in d and "EA" in g:
+            d["EA_solid"] = g["EA"] - d["anion"]["mean"]
+        for st in ("S1", "T1"):
+            if st in d and st in g:
+                d[f"{st}_solid"] = g[st] + d[st]["mean"]
+        if "S1" in d:
+            d["FWHM_inh_meV"] = 1000 * 2.3548 * d["S1"]["sigma"]
+        out[res] = d
+    return out
+
+
+def trap_depths(summary, guest, hosts):
+    """Hole and electron trap depths of the emitter in each host (eV, > 0: the emitter traps)."""
+    g = summary.get(guest, {})
+    out = {}
+    for h in hosts:
+        s = summary.get(h, {})
+        r = {}
+        if "IP_solid" in g and "IP_solid" in s:
+            r["hole"] = s["IP_solid"] - g["IP_solid"]
+        if "EA_solid" in g and "EA_solid" in s:
+            r["electron"] = g["EA_solid"] - s["EA_solid"]
+        if "T1_solid" in g and "T1_solid" in s:
+            r["triplet_host_minus_guest"] = s["T1_solid"] - g["T1_solid"]
+        out[h] = r
+    return out
+
+
+def broaden(csv_path, sigma_eV, column="fluorescence"):
+    """Convolve a calculated spectrum (spectrum CSV: E_eV, column) with a Gaussian of σ; FWHM before and after."""
+    import csv
+    E, I = [], []
+    with open(csv_path, encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            E.append(float(row["E_eV"]))
+            I.append(float(row[column]))
+    E, I = np.array(E), np.array(I)
+    o = np.argsort(E)
+    E, I = E[o], I[o]
+    dE = np.median(np.diff(E))
+    if sigma_eV > 0:
+        k = np.arange(-int(5 * sigma_eV / dE) - 1, int(5 * sigma_eV / dE) + 2) * dE
+        g = np.exp(-0.5 * (k / sigma_eV) ** 2)
+        J = np.convolve(I, g / g.sum(), mode="same")
+    else:
+        J = I.copy()
+    return E, I, J, fwhm(E, I), fwhm(E, J)
+
+
+def fwhm(E, I):
+    i = int(np.argmax(I))
+    h = I[i] / 2
+    lo = i
+    while lo > 0 and I[lo] > h:
+        lo -= 1
+    hi = i
+    while hi < len(I) - 1 and I[hi] > h:
+        hi += 1
+    if lo == 0 or hi == len(I) - 1:
+        return float("nan")
+    el = E[lo] + (h - I[lo]) * (E[lo + 1] - E[lo]) / (I[lo + 1] - I[lo])
+    eh = E[hi - 1] + (h - I[hi - 1]) * (E[hi] - E[hi - 1]) / (I[hi] - I[hi - 1])
+    return float(eh - el)
+
+
+# ---------------------------------------------------------------------------------------------- excitons
+def marcus(V, dG, lam, T=300.0):
+    """Golden-rule rate (s⁻¹) with a classical Marcus line shape; V, dG, lam in eV (dG = E_final − E_initial)."""
+    kT = KB_EV * T
+    return 2 * np.pi / HBAR_EVS * V * V / np.sqrt(4 * np.pi * lam * kT) * np.exp(-(dG + lam) ** 2 / (4 * lam * kT))
+
+
+def dipole_coupling(mu_a, mu_b, r_vec, n_refr=1.7):
+    """Point-dipole coupling (eV); μ in a.u., r in Å; screened by 1/n²."""
+    r = np.linalg.norm(r_vec) / BOHR
+    e = r_vec / np.linalg.norm(r_vec)
+    v = (mu_a @ mu_b - 3 * (mu_a @ e) * (mu_b @ e)) / r ** 3
+    return HARTREE_EV * v / n_refr ** 2
+
+
+def emitter_network(frame, species, guest, energies=None, mu_s1=None, R_F=40.0, R_D=7.0, n_refr=1.7, dE_CT=1.0,
+                    lam_S=0.10, lam_T=0.15, T=300.0, eht=True):
+    """Emitters of one frame with their x, y images: S1 (Förster) and T1 (Dexter) hopping rates.
+    energies: {mol index: {"S1": ΔE, "T1": ΔE}} (site energies; zero if missing). mu_s1: transition dipole of the
+    reference (a.u., molecular frame of the reference geometry)."""
+    from .morphology import kabsch_batch
+    sp = species[guest]
+    mols = [m for m in map_film(frame, species)]
+    gidx = [i for i, m in enumerate(mols) if m["res"] == guest]
+    G = [mols[i] for i in gidx]
+    if not G:
+        return {"n": 0, "edges_S": [], "edges_T": []}
+    P = np.array([m["X"] for m in G])
+    Rm, t, rmsd = kabsch_batch(P, sp["Y"])
+    sh = xy_shifts(frame["box"], R_F)
+    heavy = np.array([e != "H" for e in sp["symbols"]])
+    eS = np.array([(energies or {}).get(gi, {}).get("S1", 0.0) for gi in gidx])
+    eT = np.array([(energies or {}).get(gi, {}).get("T1", 0.0) for gi in gidx])
+    edges_S, edges_T = [], []
+    mono = None
+    if eht:
+        from .eht import monomer
+        mono = monomer(sp["symbols"], sp["Y"])
+    for a in range(len(G)):
+        for b in range(len(G)):
+            for s in sh:
+                if a == b and np.linalg.norm(s) < 1e-9:
+                    continue
+                rv = G[b]["c"] + s - G[a]["c"]
+                r = np.linalg.norm(rv)
+                if r > R_F:
+                    continue
+                if mu_s1 is not None:
+                    V = dipole_coupling(Rm[a] @ mu_s1, Rm[b] @ mu_s1, rv, n_refr)
+                    k = marcus(V, eS[b] - eS[a], lam_S, T)
+                    edges_S.append((a, b, rv, float(V), float(k)))
+                dmin = np.linalg.norm(G[a]["X"][heavy][:, None] - (G[b]["X"][heavy] + s)[None], axis=-1).min()
+                if dmin <= R_D:
+                    if eht:
+                        from .eht import eht_transfer_integrals
+                        Xa = sp["Y"] @ Rm[a].T + t[a]
+                        Xb = sp["Y"] @ Rm[b].T + t[b] + s
+                        res = eht_transfer_integrals([(e, *x) for e, x in zip(sp["symbols"], Xa)],
+                                                     [(e, *x) for e, x in zip(sp["symbols"], Xb)], esd=False,
+                                                     _mono_a=mono, _mono_b=mono)["results"]
+                        th, tl = res["HOMO"]["J_eff_meV"] / 1000, res["LUMO"]["J_eff_meV"] / 1000
+                        VT = 2 * th * tl / dE_CT
+                    else:
+                        VT = 0.0
+                    k = marcus(VT, eT[b] - eT[a], lam_T, T)
+                    edges_T.append((a, b, rv, float(VT), float(k), float(dmin)))
+    return {"n": len(G), "edges_S": edges_S, "edges_T": edges_T, "rmsd": rmsd.tolist(), "mol_index": gidx,
+            "box": np.asarray(frame["box"]).tolist()}
+
+
+def kmc_diffusion(n, edges, t_max=None, walkers=2000, seed=3):
+    """Single-exciton KMC on a periodic (x, y) network: D (cm² s⁻¹) from the in-plane mean-square displacement.
+    edges: (i, j, r_vec Å, …, k). Walkers start on random sites; isolated sites contribute zero displacement."""
+    rng = np.random.default_rng(seed)
+    out_k = [[] for _ in range(n)]
+    for e in edges:
+        out_k[e[0]].append((e[1], np.asarray(e[2]), e[4]))
+    ktot = np.array([sum(x[2] for x in o) for o in out_k])
+    if n == 0 or not np.any(ktot > 0):
+        return {"D_cm2_s": 0.0, "isolated_fraction": 1.0 if n else float("nan"), "t_max_s": 0.0}
+    if t_max is None:
+        t_max = 200.0 / np.median(ktot[ktot > 0])
+    msd = 0.0
+    for w in range(walkers):
+        i = int(rng.integers(n))
+        t, r = 0.0, np.zeros(3)
+        while ktot[i] > 0:
+            dt = rng.exponential(1.0 / ktot[i])
+            if t + dt > t_max:
+                break
+            t += dt
+            ks = np.array([x[2] for x in out_k[i]])
+            c = rng.choice(len(ks), p=ks / ks.sum())
+            j, rv, _ = out_k[i][c]
+            r = r + rv
+            i = j
+        msd += r[0] ** 2 + r[1] ** 2
+    D = msd / walkers / (4 * t_max) * 1e-16          # Å² → cm²
+    return {"D_cm2_s": float(D), "isolated_fraction": float(np.mean(ktot == 0)), "t_max_s": float(t_max)}
+
+
+def annihilation_constant(D_cm2_s, a_nm=1.0):
+    """Smoluchowski k = 8π D a (two identical diffusing excitons), cm³ s⁻¹."""
+    return float(8 * np.pi * D_cm2_s * a_nm * 1e-7)
+
+
+def write_json(path, obj):
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else float(x))

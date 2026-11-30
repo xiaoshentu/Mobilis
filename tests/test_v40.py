@@ -10,6 +10,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import frametlt as FT  # noqa: E402
 from mobility_tool import rigidmd as RM  # noqa: E402
 from mobility_tool.ceds import CEDS, OPS  # noqa: E402
@@ -82,6 +86,14 @@ def test_frame_tlt():
         for k in ("gaussian", "marginal", "frames"):
             assert np.isfinite(r[c][k]["mu"]) and 0 < r[c][k]["mu"] < r0[c]["frames"]["mu"] * 1.05, (c, k, r[c][k]["mu"])
     assert len(r["bonds"]) == 6 and r["correlations"]["hole"]
+    # v1.63.0: local intramolecular modes add "frames_local" (narrowed couplings, σ_E) and leave the other kinds alone
+    rl = FT.frame_tlt(ce, md, fr, surf, 300.0, n_real=4, local={"hole": [(1500.0, 0.3), (1500.0, 0.3), (40.0, 1.0)],
+                                                                 "electron": None})
+    for k in ("gaussian", "marginal", "frames"):
+        assert abs(rl["hole"][k]["mu"] / r["hole"][k]["mu"] - 1) < 1e-12
+    assert rl["hole"]["frames_local"]["mu"] < rl["hole"]["frames"]["mu"] and "frames_local" not in rl["electron"]
+    lc = rl["hole"]["local_modes"]
+    assert lc["factor"] < 1 and lc["sigma_E_eV"] > 0 and "local modes" in FT.report(rl)
     txt = FT.report(r)
     assert "MD frames" in txt and "correlation" in txt
     out = os.path.join(ROOT, "tests", "_v40_frames.csv")

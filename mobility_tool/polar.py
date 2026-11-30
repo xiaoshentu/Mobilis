@@ -128,6 +128,40 @@ class Thole:
         return mu
 
 
+class SparseThole(Thole):
+    """Thole model with the dipole–dipole tensor truncated at r_dd (sparse 3N × 3N matrix); the charge field stays
+    complete. Same interface as Thole (charge_field, dipole_field, solve)."""
+
+    def __init__(self, X, alpha, mol, r_dd=10.0, a=THOLE_A, **kw):
+        super().__init__(X, alpha, mol, a=a, **kw)
+        from scipy.sparse import coo_matrix
+        from scipy.spatial import cKDTree
+        pr = cKDTree(self.X).query_pairs(r_dd, output_type="ndarray")
+        i, j = pr[:, 0], pr[:, 1]
+        d = self.X[j] - self.X[i]
+        r2 = (d * d).sum(1)
+        r = np.sqrt(r2)
+        v = r / (self.a * self._s[i] * self._s[j])
+        near = v < 1.0
+        l3 = np.where(near, 4 * v ** 3 - 3 * v ** 4, 1.0)
+        l5 = np.where(near, v ** 4, 1.0)
+        c3 = l3 / (r2 * r)
+        c5 = 3.0 * l5 / (r2 * r2 * r)
+        blk = c5[:, None, None] * d[:, :, None] * d[:, None, :] - c3[:, None, None] * np.eye(3)[None]   # (P,3,3)
+        rows = (3 * i[:, None, None] + np.arange(3)[None, :, None]) + 0 * np.arange(3)[None, None, :]
+        cols = (3 * j[:, None, None] + np.arange(3)[None, None, :]) + 0 * np.arange(3)[None, :, None]
+        n3 = 3 * self.N
+        T = coo_matrix((blk.ravel(), (rows.ravel(), cols.ravel())), shape=(n3, n3)).tocsr()
+        self.T = (T + T.T).tocsr()                     # symmetric: blocks ij and ji
+        self.r_dd = float(r_dd)
+        self.n_pairs = len(i)
+
+    def dipole_field(self, mu):
+        self.n_matvec += 1
+        m = mu.shape[2]
+        return (self.T @ mu.reshape(3 * self.N, m)).reshape(self.N, 3, m)
+
+
 def molecular_polarizability(symbols, Y, table=None):
     """单个分子的 Thole 极化率张量 (3×3, Å³)。"""
     Y = np.asarray(Y, float)

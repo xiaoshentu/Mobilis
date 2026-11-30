@@ -1,0 +1,20 @@
+{
+  "title": "Mobilis: a charge-transport and photophysics toolkit for organic semiconductors",
+  "upload_type": "software",
+  "license": "GPL-3.0-or-later",
+  "creators": [
+    {
+      "name": "Shi, Yarui",
+      "affiliation": "School of Physics and Telecommunication Engineering, Anyang Normal University, Anyang 455000, Henan, China"
+    }
+  ],
+  "keywords": [
+    "organic semiconductors",
+    "charge mobility",
+    "transfer integral",
+    "transient localization",
+    "kinetic Monte Carlo",
+    "active learning"
+  ],
+  "version": "1.27.0"
+}

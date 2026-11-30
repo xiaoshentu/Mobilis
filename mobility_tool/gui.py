@@ -191,6 +191,30 @@ def save_config(cfg):
         CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
     except Exception:  # noqa: BLE001
         pass
+
+
+ERROR_LOG = Path.home() / ".mobility_tool_errors.log"
+# 输入或操作上的问题 (没有打开结构、文件不存在、参数不合理)：日志里只写一行说明，不打印程序内部的调用栈
+USER_ERRORS = (ValueError, FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError)
+
+
+def report_error(app, exc, tb=None, title="出错了"):
+    """统一的错误提示：用户可处理的问题写一行到日志并弹窗；程序内部错误另写完整调用栈。
+    完整调用栈总是追加到 ~/.mobility_tool_errors.log，报告问题时附上该文件即可。"""
+    tb = tb or traceback.format_exc()
+    try:
+        with open(ERROR_LOG, "a", encoding="utf-8") as fh:
+            fh.write(f"\n===== {__import__('time').strftime('%Y-%m-%d %H:%M:%S')}  v{__version__}\n{tb}")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if isinstance(exc, USER_ERRORS):
+            app.log("⚠ " + T(str(exc)))
+        else:
+            app.log(tb + "\n" + T("(完整信息已写入 ") + str(ERROR_LOG) + ")")
+    except Exception:  # noqa: BLE001
+        pass
+    messagebox.showerror(T(title), T(str(exc)))
 from .workflow import collect_group_couplings, prepare_dimer_jobs  # noqa: E402
 
 STRUCT_TYPES = [("结构文件", "*.xyz *.gjf *.com *.log *.out *.fchk *.cif"), ("所有文件", "*.*")]
@@ -200,6 +224,58 @@ FCHK_TYPES = [("fchk", "*.fchk *.fch"), ("所有文件", "*.*")]
 # ==============================================================================================
 # 通用小部件
 # ==============================================================================================
+INSTALL_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)   # 安装包 (PyInstaller)
+               else Path(__file__).resolve().parent.parent)
+
+
+def default_output_dir(cfg=None):
+    """计算结果的默认存放位置：设置过的工作目录，否则 文档/Mobilis_results (英文路径；不写到软件安装目录里)。"""
+    cfg = cfg or {}
+    d = cfg.get("workdir")
+    if d and Path(d).is_dir() and not _inside_install(Path(d)):
+        return Path(d)
+    docs = Path.home() / "Documents"
+    base = docs if docs.is_dir() else Path.home()
+    out = base / "Mobilis_results"
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        out = Path.home()
+    return out
+
+
+def _inside_install(p):
+    try:
+        p.resolve().relative_to(INSTALL_DIR)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def leave_install_dir(cfg=None):
+    """启动时若当前目录是安装目录 (Mobilis.bat 先 cd 到安装目录)，切换到结果目录，避免结果文件散落在安装目录。"""
+    try:
+        if _inside_install(Path.cwd()):
+            os.chdir(default_output_dir(cfg))
+    except OSError:
+        pass
+
+
+def run_dir_for(argv, cfg=None):
+    """命令面板一次运行的工作目录：第一个输入文件所在的文件夹 (结果与输入放在一起)，否则默认结果目录。
+    返回 (目录, 绝对路径化的 argv)。"""
+    new, first = [], None
+    for x in argv:
+        p = Path(x)
+        if not x.startswith("-") and len(x) < 400 and p.exists():
+            x = str(p.resolve())
+            if first is None and p.is_file():
+                first = p.resolve().parent
+        new.append(x)
+    d = first if first is not None and not _inside_install(first) else default_output_dir(cfg)
+    return d, new
+
+
 _APP = None          # 主窗口 (用于最近文件 / 工作目录)
 
 
@@ -414,6 +490,10 @@ class PlotPanel(ttk.Frame):
         self.fig = Figure(figsize=figsize, dpi=100, facecolor=PALETTE["plot_bg"])
         self.projection = projection
         self.ax = self.fig.add_subplot(111, projection=projection)
+        self._ph_ax = self.ax
+        self.ax.set_axis_off()                    # 还没有结果：不显示空坐标轴，只显示一行提示
+        self._ph = self.fig.text(0.5, 0.5, T("运行后在这里显示图表"), ha="center", va="center",
+                                 color=PALETTE["muted"], fontsize=10)
         self.canvas = FigureCanvasTkAgg(self.fig, master=self)
         tb = NavigationToolbar2Tk(self.canvas, self)
         tb.update()
@@ -432,6 +512,7 @@ class PlotPanel(ttk.Frame):
         orig = self.canvas.draw_idle
 
         def draw_idle(*a, **k):
+            self._drop_placeholder()
             if i18n.LANG != "zh":
                 import matplotlib.text as _mt
                 for txt in self.fig.findobj(_mt.Text):
@@ -441,12 +522,30 @@ class PlotPanel(ttk.Frame):
             return orig(*a, **k)
         self.canvas.draw_idle = draw_idle
 
+    def _drop_placeholder(self):
+        """第一次画出数据时去掉提示，并恢复占位坐标轴的刻度。"""
+        ph = getattr(self, "_ph", None)
+        if ph is None:
+            return
+        axes = self.fig.axes
+        if axes == [self._ph_ax] and not self._ph_ax.has_data():
+            return
+        try:
+            ph.remove()
+        except Exception:  # noqa: BLE001
+            pass
+        self._ph = None
+        if self._ph_ax in axes and self._ph_ax.has_data():
+            self._ph_ax.set_axis_on()
+
     def new_axes(self, projection=None):
         self.fig.clf()
+        self._ph = None
         self.ax = self.fig.add_subplot(111, projection=projection)
         return self.ax
 
     def draw(self):
+        self._drop_placeholder()
         self.fig.tight_layout()
         self.canvas.draw_idle()
 
@@ -460,6 +559,11 @@ class ViewerPanel(ttk.Frame):
         self.fig = Figure(figsize=figsize, dpi=100, facecolor="#091428")
         self.ax = self.fig.add_axes([0, 0, 1, 1])
         self.renderer = MolRenderer(self.ax)
+        self.renderer.empty_hint = T("打开结构：文件 → 打开结构 (Ctrl+O)") + "\n" + "cif · xyz · gjf · log · fchk"
+        try:
+            self.renderer.draw()                 # 未加载结构时也显示背景与提示，而不是一块白色
+        except Exception:  # noqa: BLE001
+            pass
         self.canvas = FigureCanvasTkAgg(self.fig, master=self)
         self.toolbar = None
         w = self.canvas.get_tk_widget()
@@ -538,8 +642,7 @@ def safe(app):
             try:
                 return fn(*a, **k)
             except Exception as exc:  # noqa: BLE001
-                app.log(traceback.format_exc())
-                messagebox.showerror("出错了", str(exc))
+                report_error(app, exc)
         return wrapper
     return deco
 
@@ -597,6 +700,11 @@ class StructureTab(ttk.Frame):
         ttk.Label(vb, text="观察方向").pack(side="left", padx=(2, 6))
         for txt, vec in (("a", 0), ("b", 1), ("c", 2), ("x", "x"), ("y", "y"), ("z", "z")):
             ttk.Button(vb, text=txt, width=3, command=S(lambda v=vec: self.view_along(v))).pack(side="left")
+        vb3 = ttk.Frame(vf)
+        vb3.grid(row=5, column=0, columnspan=3, sticky="we")
+        ttk.Button(vb3, text="沿 π 堆积方向", command=S(self.view_pi_stack)).pack(side="left", fill="x", expand=True)
+        ttk.Button(vb3, text="俯视分子平面", command=S(self.view_normal)).pack(side="left", fill="x", expand=True)
+        ttk.Button(vb3, text="沿分子长轴", command=S(self.view_long_axis)).pack(side="left", fill="x", expand=True)
         vb2 = ttk.Frame(vf)
         vb2.grid(row=3, column=0, columnspan=3, sticky="we")
         ttk.Button(vb2, text="重置视角", command=S(lambda: self.redraw(keep_view=False))).pack(side="left", fill="x",
@@ -612,6 +720,15 @@ class StructureTab(ttk.Frame):
         ttk.Radiobutton(opt, text="晶胞", value="cell", variable=self.mode, command=S(self.rebuild)).pack(side="left")
         ttk.Radiobutton(opt, text="近邻簇", value="cluster", variable=self.mode,
                         command=S(self.rebuild)).pack(side="left")
+        opt2 = ttk.Frame(left)
+        opt2.pack(fill="x", pady=(0, 2))
+        self.hide_solv = tk.BooleanVar(value=False)
+        self.show_cont = tk.BooleanVar(value=False)
+        self.solvent_ids = set()
+        self._cont_cache = None
+        ttk.Checkbutton(opt2, text="隐藏溶剂分子", variable=self.hide_solv, command=S(self.rebuild)).pack(side="left")
+        ttk.Checkbutton(opt2, text="短接触 (< 范德华半径之和)", variable=self.show_cont,
+                        command=S(self.redraw)).pack(side="left")
         sf = ttk.LabelFrame(left, text="原子取代 (单分子 / 晶体中的分子)")
         sf.pack(fill="x", pady=2)
         self.sub_mode = tk.BooleanVar(value=False)
@@ -656,9 +773,37 @@ class StructureTab(ttk.Frame):
         qb.grid(row=0, column=4, rowspan=3, padx=6)
         for txt, r0, r1 in (("1×1×1", 0, 1), ("2×2×2", 0, 2), ("3×3×3", 0, 3), ("中心 3×3×3", -1, 2)):
             ttk.Button(qb, text=txt, command=S(lambda a=r0, b=r1: self.set_range(a, b))).pack(fill="x")
+        qa = ttk.Frame(rf)
+        qa.grid(row=4, column=0, columnspan=5, sticky="we", pady=(2, 0))
+        ttk.Label(qa, text="沿一个方向扩展 (×3)").pack(side="left", padx=(2, 6))
+        for ax_ in "abc":
+            ttk.Button(qa, text=ax_, width=3, command=S(lambda x=ax_: self.extend_along(x))).pack(side="left")
+        ttk.Button(qa, text="π 堆积柱", command=S(self.show_pi_column)).pack(side="left", padx=(6, 0))
         self.all_cells = tk.BooleanVar(value=True)
         ttk.Checkbutton(rf, text="显示每个晶胞的边框", variable=self.all_cells, command=S(self.redraw)).grid(
             row=3, column=0, columnspan=4, sticky="w")
+
+        hf = ttk.LabelFrame(left, text="表面与出图 (Hirshfeld 表面、二聚体 J、投稿出图)")
+        hf.pack(fill="x", pady=2)
+        ttk.Label(hf, text="Hirshfeld 表面：选中的分子 (未选中时为第 1 个主分子)，环境为 6 Å 内的全部分子",
+                  foreground=PALETTE["muted"], wraplength=400).pack(anchor="w")
+        hb = ttk.Frame(hf)
+        hb.pack(fill="x", pady=(2, 4))
+        ttk.Label(hb, text="着色").pack(side="left", padx=(2, 4))
+        self.hs_color = MappedVar("dnorm", {"dnorm": "d_norm", "de": "d_e", "di": "d_i"})
+        ttk.Combobox(hb, textvariable=self.hs_color, values=["d_norm", "d_e", "d_i"], state="readonly", width=8
+                     ).pack(side="left")
+        ttk.Button(hb, text="显示表面", command=S(self.show_hirshfeld)).pack(side="left", padx=(6, 2))
+        ttk.Button(hb, text="清除表面", command=S(self.clear_surface)).pack(side="left")
+        self.show_j = tk.BooleanVar(value=True)
+        ttk.Checkbutton(hf, text="近邻簇中标注二聚体与转移积分 J (选中的；未选中时每组一个)", variable=self.show_j,
+                        command=S(self.redraw)).pack(anchor="w")
+        pb = ttk.Frame(hf)
+        pb.pack(fill="x", pady=(2, 0))
+        ttk.Label(pb, text="投稿出图 (白底、正交、300 dpi)").pack(side="left", padx=(2, 6))
+        ttk.Button(pb, text="单栏 8.5 cm…", command=S(lambda: self.export_publication(8.5))).pack(side="left")
+        ttk.Button(pb, text="双栏 17.8 cm…", command=S(lambda: self.export_publication(17.8))).pack(side="left")
+        self.surface = None                                 # (场景标识, 网格) — Hirshfeld 表面
 
         st = ttk.LabelFrame(left, text="晶胞大小调整 (晶格缩放 / 应变)")
         st.pack(fill="x", pady=2)
@@ -731,10 +876,14 @@ class StructureTab(ttk.Frame):
         record_recent(p)
         self.atoms = self.crys = self.mols = self.dimer_res = None
         self.tree.delete(*self.tree.get_children())
+        self.solvent_ids = set()
+        self.surface = None
         if p.lower().endswith(".cif"):
             self.crys = read_cif(p)
             self.mols = find_molecules(self.crys)
             self.crys0, self.mols0 = self.crys, self.mols
+            nmax = max(len(m["symbols"]) for m in self.mols)
+            self.solvent_ids = {i for i, m in enumerate(self.mols) if len(m["symbols"]) < 0.4 * nmax}
             a, b, c, al, be, ga = self.crys["cell"]
             nat = sorted({len(m["symbols"]) for m in self.mols})
             self.info.config(text=f"{Path(p).name}\n晶胞 a={a:.3f} b={b:.3f} c={c:.3f} α={al:.1f} β={be:.1f} "
@@ -750,11 +899,18 @@ class StructureTab(ttk.Frame):
         self.app.log(f"已加载 {p}")
         try:                                            # 主窗口标题栏：名称 · 化学式 · 空间群 · 晶胞
             if self.mols is not None:
+                from .crystal import pretty_spacegroup
                 a, b, c, al, be, ga = self.crys["cell"]
-                f_ = formula(self.mols[0]["symbols"])
-                self.app.set_structure_title(f"{Path(p).stem}  ·  ({f_})×{len(self.mols)}  ·  "
-                                             f"{self.crys.get('spacegroup') or 'P?'}  ·  a={a:.3f} b={b:.3f} c={c:.3f} Å  "
-                                             f"α={al:.1f} β={be:.1f} γ={ga:.1f}°")
+                main = [m for i, m in enumerate(self.mols) if i not in self.solvent_ids]
+                f_ = formula(main[0]["symbols"])
+                solv = [self.mols[i] for i in sorted(self.solvent_ids)]
+                sub_ = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+                f_ = f_.translate(sub_)
+                z = f"Z = {len(main)}" + (f"  +  {len(solv)} {T('溶剂')} ({formula(solv[0]['symbols']).translate(sub_)})"
+                                          if solv else "")
+                self.app.set_structure_title(f"{Path(p).stem}  ·  {f_}  ·  "
+                                             f"{pretty_spacegroup(self.crys.get('spacegroup')) or 'P?'}  ·  {z}  ·  "
+                                             f"a {a:.3f}  b {b:.3f}  c {c:.3f} Å   α {al:.1f}  β {be:.1f}  γ {ga:.1f}°")
             else:
                 self.app.set_structure_title(f"{Path(p).stem}  ·  {formula([x[0] for x in self.atoms])}  ·  "
                                              f"{len(self.atoms)} {T('原子')}")
@@ -788,6 +944,8 @@ class StructureTab(ttk.Frame):
                     for k in range(*rg[2]):
                         shift = np.array([i, j, k]) @ lat
                         for m, mol in enumerate(self.mols):
+                            if m in self.solvent_ids and self.hide_solv.get():
+                                continue
                             tag = f"{m + 1}" + (f"[{i},{j},{k}]" if multi else "")
                             scene.append({"label": tag, "symbols": mol["symbols"], "cart": mol["cart"] + shift, "mol": m})
         return scene
@@ -860,12 +1018,45 @@ class StructureTab(ttk.Frame):
         r.set_scene(syms, self.scene_xyz, colors=colors, lattice=lattice,
                     cell_range=self.cell_range() if lattice is not None else None,
                     all_cells=self.all_cells.get(), reset=not keep_view, bonds=self.scene_bonds)
+        r.contacts = self._contacts() if self.show_cont.get() else np.zeros((0, 2), int)
+        r.meshes = [self.surface[1]] if self.surface is not None else []
+        r.cylinders, r.labels3d = self._dimer_labels()
         if not keep_view:
             r.reset()
             if lattice is not None:
                 r.view_along(lattice[2] + 0.35 * lattice[0] - 0.25 * lattice[1])
+            r.fit()
         r.draw()
         self.plot.canvas.draw_idle()
+
+    def _contacts(self, max_n=400):
+        """分子间短接触：不同分子的原子对，距离小于两者范德华半径之和 (Bondi)；按穿透深度取前 max_n 条。"""
+        from scipy.spatial import cKDTree
+        from .render import VDW
+        x, own, sy = self.scene_xyz, self.scene_owner, self.scene_syms
+        if len(x) < 2 or len(self.scene) < 2:
+            return np.zeros((0, 2), int)
+        key = (len(x), round(float(x.sum()), 3), max_n)
+        cached = self._cont_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        r = np.array([VDW.get(e, 1.8) for e in sy])
+        pr = cKDTree(x).query_pairs(2 * r.max(), output_type="ndarray")
+        if not len(pr):
+            return np.zeros((0, 2), int)
+        pr = pr[own[pr[:, 0]] != own[pr[:, 1]]]
+        d = np.linalg.norm(x[pr[:, 0]] - x[pr[:, 1]], axis=1)
+        pen = r[pr[:, 0]] + r[pr[:, 1]] - d
+        ok = (pen > 0) & (d > 0.5)
+        pr, pen, d = pr[ok], pen[ok], d[ok]
+        order = np.argsort(-pen)[:max_n]
+        if len(order):
+            i, j = pr[order[0]]
+            self.app.log(f"短接触 {int(ok.sum())} 条 (显示 {len(order)} 条)；最短 {sy[i]}···{sy[j]} {d[order[0]]:.2f} Å")
+        else:
+            self.app.log("没有小于范德华半径之和的分子间接触")
+        self._cont_cache = (key, pr[order])
+        return pr[order]
 
     def cell_range(self):
         out = []
@@ -1155,8 +1346,166 @@ class StructureTab(ttk.Frame):
         v = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}.get(which) if isinstance(which, str) else lat[which]
         up = lat[2] if not isinstance(which, str) and which != 2 else lat[1]
         self.rend.view_along(v, up)
+        self.rend.fit()
         self.rend.draw()
         self.plot.canvas.draw_idle()
+
+    # ---------------- 堆积视图、Hirshfeld 表面、投稿出图 ----------------
+    def _ref_mol(self):
+        """当前参考分子 (选中的第一个，否则第一个非溶剂分子)：(场景序号, 符号, 坐标)。"""
+        if not self.scene:
+            raise ValueError("请先打开结构文件")
+        if self.sel:
+            k = self.sel[0]
+        else:
+            k = next((i for i, m in enumerate(self.scene) if m.get("mol") not in self.solvent_ids), 0)
+        m = self.scene[k]
+        return k, m["symbols"], np.asarray(m["cart"], float)
+
+    def _look(self, vec, up=None, what=""):
+        self.rend.view_along(np.asarray(vec, float), up)
+        self.rend.fit()
+        self.rend.draw()
+        self.plot.canvas.draw_idle()
+        if what:
+            self.app.log(what)
+
+    def view_normal(self):
+        from .crystal import plane_normal
+        _, sym, X = self._ref_mol()
+        n = plane_normal(sym, X)
+        Y = X[[e != "H" for e in sym]]
+        _, _, vt = np.linalg.svd(Y - Y.mean(0))
+        self._look(n, vt[1], "俯视参考分子的平面 (π 面)，长轴水平")
+
+    def view_long_axis(self):
+        _, sym, X = self._ref_mol()
+        Y = X[[e != "H" for e in sym]]
+        _, _, vt = np.linalg.svd(Y - Y.mean(0))
+        self._look(vt[0], vt[2], "沿参考分子长轴观察 (看分子的侧面与层间距)")
+
+    def view_pi_stack(self):
+        """沿 π 堆积方向 (最近的平行近邻的质心连线) 观察：看到一摞分子的重叠。"""
+        from .crystal import pi_stack_vector
+        if self.mols is None:
+            raise ValueError("请先打开 CIF 晶体文件")
+        ref = 0 if not self.sel else int(self.scene[self.sel[0]].get("mol") or 0)
+        v, info = pi_stack_vector(self.crys, self.mols, ref=ref)
+        if v is None:
+            from .crystal import plane_normal
+            m = self.mols[ref]
+            self._look(plane_normal(m["symbols"], m["cart"]), None,
+                       "没有找到平行的 π 堆积近邻 (面间距 3.0–4.2 Å)，改为俯视分子平面；可能是鱼骨式 (边对面) 堆积")
+            return
+        self._look(v, None, f"沿 π 堆积方向观察：质心距 {info['centroid_dist']:.2f} Å，面间距 {info['interplanar']:.2f} Å，"
+                            f"滑移 {info['slip']:.2f} Å (分子 {info['mol'] + 1}，平移 {info['shift']})")
+
+    def extend_along(self, ax_):
+        """沿 a / b / c 扩展三个晶胞 (另两个方向一个晶胞)，并沿扩展方向的垂直方向观察。"""
+        if self.mols is None:
+            raise ValueError("请先打开 CIF 晶体文件")
+        for x in "abc":
+            self.rng[x][0].set("-1" if x == ax_ else "0")
+            self.rng[x][1].set("2" if x == ax_ else "1")
+        self.mode.set("cell")
+        self.rebuild(keep_view=False)
+        lat = self.crys["lattice"]
+        i = "abc".index(ax_)
+        j = (i + 1) % 3
+        self._look(np.cross(lat[i], lat[j]), lat[j], f"沿 {ax_} 方向扩展 3 个晶胞 (完整分子，{ax_} 轴水平)")
+
+    def show_pi_column(self):
+        """π 堆积柱：参考分子沿堆积矢量的 7 个拷贝 (−3 … +3)，侧视。"""
+        from .crystal import pi_stack_vector
+        if self.mols is None:
+            raise ValueError("请先打开 CIF 晶体文件")
+        v, info = pi_stack_vector(self.crys, self.mols, ref=0)
+        if v is None:
+            raise ValueError("没有找到平行的 π 堆积近邻 (面间距 3.0–4.2 Å)：可能是鱼骨式 (边对面) 堆积")
+        m = self.mols[0]
+        t = v * info["centroid_dist"]
+        self.scene = [{"label": f"π{k:+d}", "symbols": m["symbols"], "cart": np.asarray(m["cart"]) + k * t, "mol": 0}
+                      for k in range(-3, 4)]
+        self.scene_bonds = self._scene_bonds()
+        self.sel = []
+        self.mode.set("cluster")
+        self.mtree.delete(*self.mtree.get_children())
+        for i, mm in enumerate(self.scene):
+            self.mtree.insert("", "end", values=(i + 1, mm["label"], formula(mm["symbols"]), len(mm["symbols"])))
+        self.redraw(keep_view=False)
+        _, _, vt = np.linalg.svd(m["cart"] - np.asarray(m["cart"]).mean(0))
+        side = np.cross(v, vt[0]) if abs(v @ vt[0]) < 0.95 else np.cross(v, vt[1])
+        self._look(side, v, f"π 堆积柱 (7 个分子)：面间距 {info['interplanar']:.2f} Å，滑移 {info['slip']:.2f} Å")
+
+    def _dimer_labels(self):
+        """近邻簇：参考分子到近邻质心的细圆柱，中点标组名、距离与 J (有 EHT / 读入的耦合时)。"""
+        if not (self.show_j.get() and self.mode.get() == "cluster" and self.dimer_res and len(self.scene) > 1
+                and self.scene[0]["label"] == "参考"):
+            return [], []
+        coup = (self.app.data or {}).get("crystal_couplings") or {}
+        c0 = np.asarray(self.scene[0]["cart"]).mean(0)
+        chosen = [k for k in self.sel if k > 0]
+        if not chosen:
+            seen = set()
+            for k, d in enumerate(self.dimer_res["dimers"], 1):
+                if d["group"] not in seen:
+                    seen.add(d["group"])
+                    chosen.append(k)
+        cyl, lab = [], []
+        pal = self.SEL_COLORS
+        for n, k in enumerate(chosen):
+            d = self.dimer_res["dimers"][k - 1]
+            ck = np.asarray(self.scene[k]["cart"]).mean(0)
+            col = pal[n % len(pal)]
+            cyl.append((c0, ck, 0.06, col))
+            g = d["group"]
+            txt = f"{self.group_name(g)}  {np.linalg.norm(ck - c0):.2f} Å"
+            if g in coup:
+                txt += f"\nJh {coup[g]['hole']:.1f} · Je {coup[g]['electron']:.1f} meV"
+            lab.append(((c0 + ck) / 2, txt, col))
+        return cyl, lab
+
+    def show_hirshfeld(self):
+        from . import crystenv as CE
+        if self.mols is None:
+            raise ValueError("Hirshfeld 表面需要晶体：请先打开 CIF 文件")
+        k, sym, X = self._ref_mol()
+        crys, mols, color = self.crys, self.mols, self.hs_color.get()
+
+        def work():
+            cl = CE.cluster_around(crys, mols, sym, X, radius=6.0)
+            hs = CE.hirshfeld_surface(cl, spacing=0.22)
+            return hs, CE.surface_mesh(hs, color)
+
+        def done(res):
+            hs, mesh = res
+            self.surface = (k, mesh)
+            top = ", ".join(f"{a} {b:.1f}%" for a, b in list(hs["contacts_percent"].items())[:4])
+            s_in, i_in, s_out, dd = hs["closest_contact"]
+            self.app.log(f"Hirshfeld 表面 (分子 {self.scene[k]['label']})：面积 {hs['area_A2']:.0f} Å²，体积 "
+                         f"{hs['volume_A3']:.0f} Å³，d_norm 最小 {hs['dnorm_min']:.3f} ({s_in}{i_in}···{s_out} "
+                         f"{dd:.2f} Å)；接触 {top}。红色 = 短于范德华半径之和")
+            self.redraw()
+            self.rend.fit()
+            self.rend.draw()
+            self.plot.canvas.draw_idle()
+        self.app.run_bg("计算 Hirshfeld 表面…", work, done)
+
+    def clear_surface(self):
+        self.surface = None
+        self.redraw()
+
+    def export_publication(self, width_cm, path=None):
+        """投稿出图：白底、正交投影、轻度景深、300 dpi，宽度 8.5 cm (单栏) 或 17.8 cm (双栏)，按当前视角。"""
+        if not self.scene:
+            raise ValueError("请先打开结构文件")
+        p = path or filedialog.asksaveasfilename(defaultextension=".png", filetypes=[
+            ("PNG", "*.png"), ("TIFF", "*.tif"), ("PDF", "*.pdf")])
+        if not p:
+            return None
+        self.rend.export(p, width_in=width_cm / 2.54, dpi=300)
+        self.app.log(f"已导出投稿图 {p} ({width_cm:g} cm 宽，300 dpi，白底，正交投影)")
+        return p
 
     def save_image(self):
         p = filedialog.asksaveasfilename(defaultextension=".png", filetypes=[("PNG", "*.png"), ("TIFF", "*.tif"),
@@ -5643,6 +5992,7 @@ class WavefunctionTab(ttk.Frame):
         for txt, cmd in (("显示选中轨道", self.show_orbital), ("HOMO", lambda: self.show_orbital("HOMO")),
                          ("LUMO", lambda: self.show_orbital("LUMO")), ("导出 cube…", self.export_cube)):
             ttk.Button(ob, text=txt, command=S(cmd)).pack(side="left", fill="x", expand=True)
+        ttk.Button(o, text="论文图：HOMO/LUMO + 能级…", command=S(self.orbital_paper_figure)).pack(fill="x")
         ttk.Label(o, text="双击轨道显示等值面 (蓝 +，红 −)；cube 可用 VMD / Multiwfn 打开",
                   foreground=PALETTE["muted"]).pack(anchor="w")
 
@@ -5848,23 +6198,46 @@ class WavefunctionTab(ttk.Frame):
         sp = self.GRID.get(self.grid_q.get(), 0.25)
 
         def work():
-            from .wavefunction import isosurface
+            from .orbplot import smooth_isosurface
             cube = w.mo_cube(idx, spin, spacing_A=sp)
-            return cube, isosurface(cube, iso), isosurface(cube, -iso)
+            return cube, smooth_isosurface(cube, iso), smooth_isosurface(cube, -iso)
 
         def done(res):
-            cube, (vp, fp), (vn, fn) = res
+            cube, (vp, fp, np_), (vn, fn, nn) = res
             self.cube = cube
             lab = w.orbitals(spin)[idx]
             r = self.view.renderer
-            r.meshes = [dict(verts=vp, faces=fp, color="#3B6FD8", alpha=0.72),
-                        dict(verts=vn, faces=fn, color="#D84B3B", alpha=0.72)]
+            r.meshes = [dict(verts=vp, faces=fp, vnormals=np_, color="#2F6FD6", alpha=0.80),
+                        dict(verts=vn, faces=fn, vnormals=nn, color="#D9483B", alpha=0.80)]
             r.annotations = []
             self._scene(title=f"{lab['label']} (#{idx + 1}, {lab['energy_eV']:.3f} eV)  ±{iso}")
             self.text.delete("1.0", "end")
             self.text.insert("end", f"{lab['label']}：轨道 {idx + 1}，能量 {lab['energy_eV']:.4f} eV，占据 {lab['occ']:.0f}\n"
                                     f"格点 {cube['shape']}，等值 ±{iso}，三角面 {len(fp) + len(fn)}\n")
         self.app.run_bg("计算分子轨道格点", work, done)
+
+    def orbital_paper_figure(self, path=None):
+        """HOMO/LUMO (± one level) in one view with an energy-level panel, 300 dpi (orbital-fig)."""
+        w = self._need()
+        p = path or filedialog.asksaveasfilename(defaultextension=".png",
+                                                 filetypes=[("PNG", "*.png"), ("PDF", "*.pdf"), ("SVG", "*.svg")])
+        if not p:
+            return None
+        iso = abs(float(self.iso.get())) if self.iso.get().strip() else None
+
+        def work():
+            from .orbplot import orbital_figure
+            return orbital_figure(w, p, ("HOMO", "LUMO"), iso=iso)
+
+        def done(info):
+            self.text.delete("1.0", "end")
+            self.text.insert("end", f"已写出 {p}\n")
+            if "gap_eV" in info:
+                self.text.insert("end", f"HOMO–LUMO 能隙 {info['gap_eV']:.3f} eV；|φ_H||φ_L| 重叠 {info['overlap_abs']:.3f}，"
+                                        f"质心距离 {info['centroid_distance_A']:.2f} Å\n")
+            self.app.log(f"已写出 {p}")
+        self.app.run_bg("轨道论文图", work, done)
+        return p
 
     def export_cube(self, path=None):
         if self.cube is None:
@@ -7645,6 +8018,11 @@ class RunDialog(tk.Toplevel):
 # ==============================================================================================
 # 主窗口
 # ==============================================================================================
+def _domain_nav():
+    from .gui_domains import nav
+    return nav()
+
+
 class FunctionWindow(tk.Toplevel):
     """功能窗口：由菜单打开，窗口内左侧为分区标签页，右侧为图与结果；关闭时只隐藏，保留已填的设置与结果。"""
 
@@ -7662,6 +8040,10 @@ class FunctionWindow(tk.Toplevel):
             self.transient(app)
         except Exception:  # noqa: BLE001
             pass
+        from .gui_domains import domain_of_page
+        dom = domain_of_page(name)
+        if dom:                                            # 领域色带：一眼区分电荷传输 / 光物理 / 器件
+            tk.Frame(self, height=4, background=dom[2]).pack(fill="x")
         head = ttk.Frame(self, style="PageHead.TFrame", padding=(14, 8, 14, 2))
         head.pack(fill="x")
         grp = next((g for g, pages in App.NAV if name in pages), "")
@@ -7694,14 +8076,264 @@ def section_panel(tab):
     return None
 
 
+def _short_label(a):
+    """Short field label from the (translated) help: its first clause, else the option name."""
+    import re as _re
+    h = (a.help or "").strip()
+    seg = _re.split(r"[：:；;，,（(]|\s—\s", h)[0].strip() if h else ""
+    flag = max(a.option_strings, key=len) if a.option_strings else a.dest
+    return seg if 1 < len(seg) <= 24 else flag
+
+
+class CommandDialog(tk.Toplevel):
+    """One command in a window of its own, laid out like the tool dialogs of MedeA: a coloured band of its
+    property domain, a title and one line of help, then label – field rows (required first, the optional ones in a
+    second block that can be folded), Run / Copy command line / Close, and the output with the newest figure."""
+
+    def __init__(self, app, name):
+        super().__init__(app)
+        from .gui_domains import LABELS, domain_of_command, group_of_command
+        self.app = app
+        S = safe(app)
+        subs = app.__dict__.get("_cmd_subs")
+        if subs is None:
+            subs = app._cmd_subs = CommandTab._subparsers()
+        self.subs = subs
+        p, h = subs[name]
+        self.cmd = tk.StringVar(value=name)
+        d = domain_of_command(name)
+        title = T(LABELS.get(name, name))
+        self.title(f"{title} — {APP_NAME}")
+        App.set_icon(self)
+        try:
+            from .theme import px
+            sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+            w, hh = min(px(700), int(sw * 0.6)), min(px(780), int(sh * 0.85))
+            self.geometry(f"{w}x{hh}+{max(0, (sw - w) // 2 + 80)}+{max(0, (sh - hh) // 5)}")
+            self.configure(background=PALETTE["bg"])
+            self.transient(app)
+        except Exception:  # noqa: BLE001
+            pass
+        if d:
+            tk.Frame(self, height=4, background=d.colour).pack(fill="x")
+        head = ttk.Frame(self, style="PageHead.TFrame", padding=(16, 10, 16, 4))
+        head.pack(fill="x")
+        ttk.Label(head, text=title, style="PageTitle.TLabel").pack(anchor="w")
+        crumb = (f"{T(d.title)}  ›  {T(group_of_command(name))}    ·    " if d else "") + f"mobilis {name}"
+        ttk.Label(head, text=crumb, style="PageCrumb.TLabel").pack(anchor="w")
+        ttk.Label(head, text=h or (p.description or ""), style="PageDesc.TLabel", wraplength=640,
+                  justify="left").pack(anchor="w", pady=(4, 0))
+        # buttons and output at the bottom, the form in the middle (scrolls when long)
+        bar = ttk.Frame(self, style="DlgBar.TFrame", padding=(12, 8))
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="关闭", command=self.withdraw).pack(side="right", padx=(6, 0))
+        ttk.Button(bar, text="复制命令行", command=S(self.copy_cmd)).pack(side="right", padx=(6, 0))
+        ttk.Button(bar, text="运行", style="Accent.TButton", command=S(self.run)).pack(side="right")
+        self.status = ttk.Label(bar, text="", style="DlgBar.TLabel")
+        self.status.pack(side="left")
+        self.res = ttk.Frame(self, style="Bg.TFrame", padding=(12, 0, 12, 4))
+        self.res.pack(side="bottom", fill="both")
+        self.text = styled_text(self.res, app.mono, height=8, wrap="none", size=9)
+        self.plot = None
+        outer = ttk.Frame(self, style="Bg.TFrame")
+        outer.pack(fill="both", expand=True, padx=12, pady=(4, 6))
+        canvas = tk.Canvas(outer, background=PALETTE["bg"], highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        inner = ttk.Frame(canvas, style="Bg.TFrame")
+        wid = canvas.create_window((0, 0), window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(wid, width=e.width))
+        self.widgets = []
+        self._build(inner, p)
+        self.protocol("WM_DELETE_WINDOW", self.withdraw)
+        self.bind("<Escape>", lambda e: self.withdraw())
+
+    def _build(self, inner, p):
+        import argparse
+        acts = [a for a in p._actions if not isinstance(a, (argparse._HelpAction, argparse._VersionAction))
+                and a.help != argparse.SUPPRESS]
+        req = [a for a in acts if a.required or not a.option_strings]
+        opt = [a for a in acts if a not in req]
+        if req:
+            box = ttk.LabelFrame(inner, text="必填参数", padding=(10, 6))
+            box.pack(fill="x", pady=(0, 8))
+            self._rows(box, req)
+        if opt:
+            box = ttk.LabelFrame(inner, text=T("可选参数") + f" ({len(opt)})", padding=(10, 6))
+            box.pack(fill="x")
+            body = ttk.Frame(box)
+            self._rows(body, opt)
+            folded = len(opt) > 8 and bool(req)
+            state = {"open": not folded}
+
+            def toggle(btn_):
+                state["open"] = not state["open"]
+                if state["open"]:
+                    body.pack(fill="x")
+                    btn_.configure(text=T("收起可选参数 ▴"))
+                else:
+                    body.pack_forget()
+                    btn_.configure(text=T("显示可选参数 ▾"))
+            tb = ttk.Button(box, text=T("收起可选参数 ▴") if state["open"] else T("显示可选参数 ▾"), style="Fold.TButton")
+            tb.configure(command=lambda: toggle(tb))
+            tb.pack(anchor="w")
+            if state["open"]:
+                body.pack(fill="x")
+
+    def _rows(self, parent, acts):
+        import argparse
+        from .theme import ToolTip
+        parent.columnconfigure(1, weight=1)
+        for row, a in enumerate(acts):
+            kind = CommandTab._kind(a)
+            flag = max(a.option_strings, key=len) if a.option_strings else ""
+            label = _short_label(a) + (" *" if (a.required or not a.option_strings) else "")
+            lab = ttk.Label(parent, text=label)
+            lab.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
+            if kind == "flag":
+                var = tk.BooleanVar(value=bool(a.default))
+                ttk.Checkbutton(parent, variable=var).grid(row=row, column=1, sticky="w", pady=2)
+            elif kind in ("file", "save", "dir"):
+                fe = FileEntry(parent, "", mode={"file": "open"}.get(kind, kind))
+                try:
+                    fe.winfo_children()[0].pack_forget()          # the label is in column 0
+                except Exception:  # noqa: BLE001
+                    pass
+                fe.grid(row=row, column=1, sticky="we", pady=2)
+                var = fe
+                if a.default not in (None, argparse.SUPPRESS):
+                    fe.var.set(str(a.default))
+            else:
+                dflt = "" if a.default in (None, argparse.SUPPRESS) else str(a.default)
+                var = tk.StringVar(value=dflt)
+                if kind == "choice":
+                    w_ = ttk.Combobox(parent, textvariable=var, values=[str(c) for c in a.choices], state="readonly")
+                else:
+                    w_ = ttk.Entry(parent, textvariable=var)
+                w_.grid(row=row, column=1, sticky="we", pady=2)
+            tip = (flag or a.dest) + ("\n" + (a.help % {"default": a.default} if "%(" in (a.help or "") else
+                                              (a.help or "")) if a.help else "")
+            try:
+                ToolTip(lab, tip)
+            except Exception:  # noqa: BLE001
+                pass
+            self.widgets.append((a, kind, var, flag))
+
+    # the command line, run and output are those of the command panel
+    def argv(self):
+        return CommandTab.argv(self)
+
+    def copy_cmd(self):
+        return CommandTab.copy_cmd(self)
+
+    def run(self):
+        self.status.configure(text=T("运行中…"))
+        return CommandTab.run(self)
+
+    def show_new_image(self, t0):
+        self.status.configure(text=T("完成") + f"  ·  {T('输出位置: ')}{getattr(self, 'rundir', '')}")
+        dirs = {Path(getattr(self, "rundir", None) or Path.cwd())}
+        for a, kind, var, flag in self.widgets:
+            if kind in ("save", "dir", "file"):
+                v = str(var.get()).strip()
+                if v:
+                    q = Path(v)
+                    dirs.add(q if q.is_dir() else q.parent)
+        imgs = []
+        for d in dirs:
+            try:
+                imgs += [q for q in d.glob("*.png") if q.stat().st_mtime >= t0 - 1]
+            except OSError:
+                continue
+        if not imgs:
+            return
+        if self.plot is None:
+            self.plot = PlotPanel(self.res, figsize=(5.6, 3.4))
+            self.plot.pack(fill="both", expand=True, pady=(4, 0))
+        import matplotlib.image as mpimg
+        q = max(imgs, key=lambda x: x.stat().st_mtime)
+        ax = self.plot.new_axes()
+        ax.imshow(mpimg.imread(str(q)))
+        ax.set_axis_off()
+        ax.set_title(q.name, fontsize=8)
+        self.plot.draw()
+
+
+class ModuleOverview(tk.Toplevel):
+    """Module overview (like the module launcher of MedeA / the panels of AMS): one card per property domain —
+    charge transport, photophysics, films and devices, structure, jobs — with its interactive pages and commands."""
+
+    COLUMNS = (("transport",), ("optics", "structure"), ("device", "jobs"))
+
+    def __init__(self, app):
+        super().__init__(app)
+        from .gui_domains import DOMAINS, LABELS
+        self.app = app
+        S = safe(app)
+        self.title(f"{T('模块总览')} — {APP_NAME}")
+        App.set_icon(self)
+        try:
+            from .theme import px
+            sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+            w, h = min(px(1240), int(sw * 0.9)), min(px(860), int(sh * 0.88))
+            self.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 4)}")
+            self.configure(background=PALETTE["bg"])
+            self.transient(app)
+        except Exception:  # noqa: BLE001
+            pass
+        head = ttk.Frame(self, style="PageHead.TFrame", padding=(16, 10, 16, 6))
+        head.pack(fill="x")
+        ttk.Label(head, text=T("Mobilis 功能模块"), style="PageTitle.TLabel").pack(anchor="w")
+        ttk.Label(head, text=T("按性质领域分组：电荷传输 (迁移率) 与光物理 (发光) 分开；▣ 为交互页面，其余每项打开一个计算窗口"),
+                  style="PageDesc.TLabel").pack(anchor="w")
+        outer = ttk.Frame(self, style="Bg.TFrame")
+        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(outer, background=PALETTE["bg"], highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        grid = ttk.Frame(canvas, style="Bg.TFrame", padding=(12, 4, 12, 12))
+        wid = canvas.create_window((0, 0), window=grid, anchor="nw")
+        grid.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(wid, width=e.width))
+        canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
+        dom = {d[0]: d for d in DOMAINS}
+        for col, keys in enumerate(self.COLUMNS):
+            grid.columnconfigure(col, weight=1, uniform="c")
+            colf = ttk.Frame(grid, style="Bg.TFrame")
+            colf.grid(row=0, column=col, sticky="nwe", padx=6)
+            for key in keys:
+                d = dom[key]
+                card = ttk.Frame(colf, style="CardBody.TFrame", padding=0)
+                card.pack(fill="x", pady=(0, 12))
+                hd = ttk.Frame(card, style=f"{key}.CardHead.TFrame")
+                hd.pack(fill="x")
+                ttk.Label(hd, text=T(d[1]), style=f"{key}.CardHead.TLabel").pack(anchor="w")
+                body = ttk.Frame(card, style="CardBody.TFrame", padding=(12, 6, 12, 10))
+                body.pack(fill="x")
+                ttk.Label(body, text=T(d[3]), style="CardDesc.TLabel", wraplength=360, justify="left").pack(
+                    anchor="w", pady=(0, 2))
+                for grp, pgs, cmds in d.groups:
+                    ttk.Label(body, text=T(grp), style="CardGroup.TLabel").pack(anchor="w")
+                    for pg in pgs:                          # 交互页面：▣ 标记
+                        ttk.Button(body, text="▣ " + T(pg), style=f"{key}.Link.TButton",
+                                   command=S(lambda n=pg: app.show_page(n))).pack(anchor="w", fill="x")
+                    for c in cmds:
+                        ttk.Button(body, text="· " + T(LABELS.get(c, c)), style=f"{key}.Link.TButton",
+                                   command=S(lambda c=c: app.open_command(c))).pack(anchor="w", fill="x")
+        self.protocol("WM_DELETE_WINDOW", self.withdraw)
+        self.bind("<Escape>", lambda e: self.withdraw())
+
+
 class App(tk.Tk):
     STEPS = ["结构/晶体", "重组能", "IP/EA", "分解/黄昆因子", "激发态/光谱", "转移积分", "迁移率", "输运理论与光物理扩展",
              "分子间相互作用能", "耦合代理模型与堆积设计", "波函数分析", "批量扫描工作流", "极化位点能", "无定形形貌 (MD)",
-             "光电导", "迁移率方法对比"]
-    NAV = [("结构", ["结构/晶体", "分子间相互作用能"]),
-           ("单分子性质", ["重组能", "IP/EA", "分解/黄昆因子", "激发态/光谱", "波函数分析"]),
-           ("电子耦合", ["转移积分", "批量扫描工作流", "耦合代理模型与堆积设计"]),
-           ("迁移率", ["迁移率", "极化位点能", "无定形形貌 (MD)", "输运理论与光物理扩展", "光电导", "迁移率方法对比"])]
+             "光电导", "迁移率方法对比", "命令面板 (光物理 / 固态 / 光电)"]
+    NAV = _domain_nav() + [("命令", ["命令面板 (光物理 / 固态 / 光电)"])]   # 按性质领域 (gui_domains.DOMAINS)
     PAGE_INFO = {
         "结构/晶体": "打开分子或晶体 (CIF)，搜索近邻二聚体，软件内 EHT 计算全部二聚体的转移积分，原子 / 基团取代",
         "分子间相互作用能": "二聚体结合能 (UFF / Gaussian 抵消校正)、能量框架与晶格能",
@@ -7718,6 +8350,7 @@ class App(tk.Tk):
         "极化位点能": "原子电荷 + Thole 诱导偶极：固态极化能 P±、固态 IE / EA、独立分子的位点能差与 MD 热涨落 σ_E",
         "无定形形貌 (MD)": "GROMACS 形貌 → 分子映射 → 近邻 → 转移积分 (EHT / Gaussian) → 位点能 → 周期盒子 KMC (同 VOTCA-CTP)",
         "光电导": "激光照射下的光生载流子：激子产生、Onsager–Braun 解离产率、Langevin / 陷阱复合、稳态浓度与光电导、脉冲衰减",
+        "命令面板 (光物理 / 固态 / 光电)": "全部命令行功能的图形表单：TADF 多态动力学、振动光谱、HT 导数、高精度能量、晶体激子光谱、ONIOM 簇、光电一体化、动态无序跳跃迁移率、GROMACS 建模与批量作业、出光与 EQE、Θ 与蒸镀成膜 MD",
         "迁移率方法对比": "同一套 J、λ、σ 输入下比较全部迁移率模型，并按输运区间判断各模型的适用性",
     }
 
@@ -7727,6 +8360,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.config_data = load_config()
+        leave_install_dir(self.config_data)
         global _APP
         _APP = self
         i18n.set_lang(self.config_data.get("lang", "zh"))
@@ -7758,13 +8392,14 @@ class App(tk.Tk):
         self._busy = None
         self.toolbar = ttk.Frame(self, style="Toolbar.TFrame", padding=(4, 3))
         self.toolbar.pack(fill="x")
-        self.struct_bar = ttk.Label(self, text=T("未加载结构 —— 文件 → 打开结构"), style="StructBar.TLabel", anchor="w")
+        self.struct_bar = ttk.Label(self, text=T("未加载结构  ·  文件 → 打开结构 (Ctrl+O)"), style="StructBar.TLabel",
+                                    anchor="w")
         self.struct_bar.pack(fill="x")
         pw = ttk.PanedWindow(self, orient="vertical")
         pw.pack(fill="both", expand=True)
         self.struct_tab = StructureTab(pw, self)
         self._tabs["结构/晶体"] = self.struct_tab
-        self.logbox = styled_text(pw, self.mono, dark=True, height=5, size=9)
+        self.logbox = styled_text(pw, self.mono, dark=True, height=5, size=9, prose=True)
         pw.add(self.struct_tab, weight=8)
         pw.add(self.logbox, weight=1)
         try:                                            # 结构面板顶部的“打开文件 / 说明”已由工具栏与标题栏代替
@@ -7777,6 +8412,13 @@ class App(tk.Tk):
         if self.config_data.get("nav_hidden"):
             self.toggle_nav(False)
         self.after_idle(self._reflow_panels)
+        if not self.config_data.get("overview_seen"):          # 第一次启动：显示模块总览 (之后从工具栏打开)
+            self.config_data["overview_seen"] = True
+            try:
+                save_config(self.config_data)
+            except Exception:  # noqa: BLE001
+                pass
+            self.after(500, self.open_overview)
         self.log("欢迎使用。文件 → 打开结构；计算从 Gaussian / ADF / 迁移率 菜单开始，结果在 分析 菜单中读取；"
                  "程序位置在 任务 → 程序路径设置 中指定")
 
@@ -7910,9 +8552,7 @@ class App(tk.Tk):
             "搜索近邻二聚体并按对称等价分组")
         btn("EHT → μ", st.eht_all, "软件内 EHT 计算全部二聚体转移积分并填入迁移率表")
         sep()
-        btn("Gaussian…", self.open_run_gaussian, "运行 Gaussian (重组能 / 激发态 / 转移积分 / 抵消校正 / ESP …)   Ctrl+G")
-        btn("ADF…", self.open_run_adf, "运行 ADF (片段法转移积分 / 晶体二聚体批处理)")
-        btn("迁移率…", lambda: self.show_page("迁移率"), "Marcus / KMC / 三维迁移率")
+        btn("模块总览", self.open_overview, "全部功能按性质领域分组：电荷传输、光物理、薄膜与器件、结构、计算作业")
         sep()
         btn("流程图", self.open_flow, "流程图：把优化 → 重组能 → 转移积分 → 迁移率等多个阶段串成一个任务运行   Ctrl+L")
         btn("▶ 任务", lambda: self.open_runner(), "任务管理器：运行 / 停止 / 查看 Gaussian 与 ADF 任务   Ctrl+J")
@@ -7976,15 +8616,13 @@ class App(tk.Tk):
             except Exception:  # noqa: BLE001
                 pass
             if "err" in box:
-                self.log(box["tb"])
-                messagebox.showerror(T("出错了"), str(box["err"]))
+                report_error(self, box["err"], box["tb"])
                 return
             try:
                 done(box["res"])
                 self.log(f"{label} 完成 ({_time.time() - t0:.1f} s)")
             except Exception as exc:  # noqa: BLE001
-                self.log(traceback.format_exc())
-                messagebox.showerror(T("出错了"), str(exc))
+                report_error(self, exc)
         self.after(80, poll)
 
     def build_menu(self):
@@ -8050,6 +8688,8 @@ class App(tk.Tk):
         cmd(bm, "近邻二聚体…", panel("晶体二聚体"))
         cmd(bm, "搜索近邻二聚体", lambda: (panel("晶体二聚体")(), st.search()))
         cmd(bm, "应变扫描 (EHT → μ)", st.strain_scan)
+        bm.add_separator()
+        self._fill_domain(cascade(bm, "结构工具 (命令)"), "structure", pages=False)
         # 视图
         vm = menu("视图")
         sm = cascade(vm, "显示样式")
@@ -8069,7 +8709,17 @@ class App(tk.Tk):
         va = cascade(vm, "观察方向")
         for lab, v in (("a", 0), ("b", 1), ("c", 2), ("x", "x"), ("y", "y"), ("z", "z")):
             va.add_command(label=f"{T('沿')} {lab}", command=S(lambda v=v: st.view_along(v)))
+        va.add_separator()
+        va.add_command(label=T("沿 π 堆积方向"), command=S(st.view_pi_stack))
+        va.add_command(label=T("俯视分子平面"), command=S(st.view_normal))
+        va.add_command(label=T("沿分子长轴"), command=S(st.view_long_axis))
         cmd(vm, "重置视角", lambda: st.redraw(keep_view=False))
+        vm.add_separator()
+        cmd(vm, "π 堆积柱", st.show_pi_column)
+        cmd(vm, "显示 Hirshfeld 表面", st.show_hirshfeld)
+        cmd(vm, "清除表面", st.clear_surface)
+        cmd(vm, "投稿出图：单栏 8.5 cm…", lambda: st.export_publication(8.5))
+        cmd(vm, "投稿出图：双栏 17.8 cm…", lambda: st.export_publication(17.8))
         vm.add_separator()
         cmd(vm, "显示 / 隐藏结构面板", lambda: self.toggle_nav(), "Ctrl+B")
         fs = cascade(vm, "字体")
@@ -8087,38 +8737,27 @@ class App(tk.Tk):
         lg = cascade(vm, "语言 / Language")
         lg.add_command(label="中文", command=lambda: self.set_lang("zh"))
         lg.add_command(label="English", command=lambda: self.set_lang("en"))
-        # Gaussian (一个运行对话框 + 各功能页)
-        gm = menu("Gaussian")
+        # 按性质划分的功能菜单 (参照 MedeA 的性质模块 / AMS 的任务面板)：电荷传输、光物理、薄膜与器件
+        for key in ("transport", "optics", "device"):
+            self._fill_domain(menu(self._domain(key).short), key)
+        # 计算程序与批量作业
+        cm_ = menu("计算")
+        gm = cascade(cm_, "Gaussian")
         cmd(gm, "运行 Gaussian…", self.open_run_gaussian, "Ctrl+G")
         gm.add_separator()
         for lab, calc in (("结构优化 + 频率…", "opt"), ("四点法重组能…", "reorg"), ("激发态 S0 / S1 / T1…", "excited"),
                           ("二聚体转移积分 (投影法)…", "ti"), ("相互作用能 (抵消校正)…", "cp"),
                           ("ESP 电荷与极化率…", "esp"), ("FCHT 黄昆因子…", "fcht")):
             cmd(gm, lab, lambda c=calc: self.open_run_gaussian(c))
-        # ADF
-        am = menu("ADF")
+        am = cascade(cm_, "ADF")
         cmd(am, "运行 ADF…", self.open_run_adf)
         am.add_separator()
         cmd(am, "二聚体转移积分 (片段法)…", lambda: self.open_run_adf("ti"))
         cmd(am, "晶体全部近邻二聚体 (批处理)…", lambda: self.open_run_adf("crystal"))
         am.add_separator()
-        cmd(am, "批量扫描 / CEDS / 主动学习…", page("批量扫描工作流"))
         cmd(am, "测试 ADF 环境…", lambda: ProgramsDialog(self))
-        # 迁移率 (软件内计算，不需要外部程序)
-        mm_ = menu("迁移率")
-        cmd(mm_, "软件内 EHT：全部二聚体 J → 迁移率表", st.eht_all)
-        cmd(mm_, "转移积分 (软件内 EHT)…", lambda: self.open_ti("eht"))
-        cmd(mm_, "转移积分 (软件内 ZINDO/MOO)…", lambda: self.open_ti("zindo"))
-        mm_.add_separator()
-        cmd(mm_, "迁移率 (Marcus / KMC / 三维)…", page("迁移率"))
-        cmd(mm_, "瞬态局域化 TLT / 能带 / 动态无序…", page("输运理论与光物理扩展"))
-        cmd(mm_, "极化位点能 (P±、σ_E)…", page("极化位点能"))
-        cmd(mm_, "无定形形貌 (GROMACS → KMC)…", page("无定形形貌 (MD)"))
-        cmd(mm_, "光电导 (激光照射下的光生载流子)…", page("光电导"))
-        cmd(mm_, "迁移率方法对比…", page("迁移率方法对比"))
-        mm_.add_separator()
-        cmd(mm_, "相互作用能 (UFF) 与能量框架…", page("分子间相互作用能", "快速计算"))
-        cmd(mm_, "耦合代理模型与堆积设计…", page("耦合代理模型与堆积设计"))
+        cm_.add_separator()
+        self._fill_domain(cm_, "jobs", pages=False)
         # 分析：读取已完成的计算
         an = menu("分析")
         cmd(an, "重组能 (读取 Gaussian log)…", page("重组能", "结果分析"))
@@ -8156,9 +8795,70 @@ class App(tk.Tk):
             except Exception:  # noqa: BLE001
                 pass
 
+    @staticmethod
+    def _domain(key):
+        from .gui_domains import DOMAINS
+        return next(d for d in DOMAINS if d[0] == key)
+
+    def _fill_domain(self, mm, key, pages=True):
+        """One property domain as a menu with a cascade per group (three levels, as the Tools menu of MedeA):
+        interactive pages first, then the commands; every command opens its own dialog."""
+        from .gui_domains import LABELS
+        S = safe(self)
+        d = self._domain(key)
+        for grp, pgs, cmds in d.groups:
+            sub_ = tk.Menu(mm, tearoff=0)
+            n = 0
+            if key == "transport" and grp == "转移积分" and pages:
+                st = self.struct_tab
+                sub_.add_command(label=T("软件内 EHT：全部二聚体 J → 迁移率表"), command=S(st.eht_all))
+                sub_.add_command(label=T("转移积分 (软件内 EHT)…"), command=S(lambda: self.open_ti("eht")))
+                sub_.add_command(label=T("转移积分 (软件内 ZINDO/MOO)…"), command=S(lambda: self.open_ti("zindo")))
+                sub_.add_separator()
+                n += 3
+            if pages:
+                for pg in pgs:
+                    sub_.add_command(label=T(pg) + "…", command=S(lambda p_=pg: self.show_page(p_)))
+                    n += 1
+                if pgs and cmds:
+                    sub_.add_separator()
+            for c in cmds:
+                sub_.add_command(label=T(LABELS.get(c, c)) + "…", command=S(lambda c=c: self.open_command(c)))
+                n += 1
+            if n:
+                mm.add_cascade(label=T(grp), menu=sub_)
+
+    def open_command(self, name):
+        """A command in its own dialog (like the builder and tool windows of MedeA); one window per command."""
+        wins = self.__dict__.setdefault("_cmd_dialogs", {})
+        w = wins.get(name)
+        if w is not None:
+            try:
+                w.deiconify()
+                w.lift()
+                return w
+            except Exception:  # noqa: BLE001
+                pass
+        wins[name] = CommandDialog(self, name)
+        return wins[name]
+
+    def open_overview(self):
+        """Module overview (start page): one card per property domain with its pages and commands."""
+        win = getattr(self, "_overview", None)
+        if win is not None:
+            try:
+                win.deiconify()
+                win.lift()
+                return win
+            except Exception:  # noqa: BLE001
+                pass
+        self._overview = ModuleOverview(self)
+        return self._overview
+
     def _fill_windows(self, menu):
         menu.delete(0, "end")
         menu.add_command(label=T("主窗口 (结构)"), command=lambda: (self.lift(), self.focus_set()))
+        menu.add_command(label=T("模块总览…"), command=lambda: self.open_overview())
         if self._wins:
             menu.add_separator()
         for name, win in self._wins.items():
@@ -8209,6 +8909,8 @@ class App(tk.Tk):
         if d:
             self.config_data["workdir"] = str(d)
             save_config(self.config_data)
+            if not _inside_install(Path(d)):
+                os.chdir(d)
             self.log(f"工作目录: {d}")
             self.status.configure(text="  " + T("工作目录") + f": {d}")
 
@@ -8278,8 +8980,7 @@ class App(tk.Tk):
         try:
             return RunDialog(self, directory or "")
         except Exception as exc:  # noqa: BLE001
-            self.log(traceback.format_exc())
-            messagebox.showerror("出错了", str(exc))
+            report_error(self, exc)
 
     def log(self, msg):
         text = T(str(msg).rstrip())
@@ -8289,13 +8990,286 @@ class App(tk.Tk):
         self.status.configure(text="  " + last[:160])
 
 
+# ==============================================================================================
+# 命令面板：任意命令行子命令的图形化表单 (光谱、HT、高精度能量、聚集体、ONIOM、光电一体化、动态无序跳跃 ……)
+# ==============================================================================================
+_HAN_WORDS = ["".join(map(chr, c)) for c in ((0x6587, 0x4ef6), (0x7ed3, 0x6784), (0x8868,))]   # Chinese help: file, structure, table
+_HAN_DIRS = ["".join(map(chr, c)) for c in ((0x76ee, 0x5f55), (0x6587, 0x4ef6, 0x5939))]      # directory, folder
+_FILE_HINT = ("fchk", "cif", "file", "json", "table", "log", "csv", "xyz", "gro", "itp", "top", "trr", "xtc",
+              "chk", "spectrum", *_HAN_WORDS)
+_DIR_HINT = ("directory", "folder", *_HAN_DIRS)
+
+
+class CommandTab(ttk.Frame):
+    """从命令行解析器自动生成表单：选择子命令 → 填写参数 → 后台运行；输出写入下方文本框，生成的图片显示在右侧。"""
+
+    FEATURED = ["optoel", "tadf", "spectrum", "ht-gen", "ht-read", "hl-gen", "hl-energies", "aggregate", "oniom-gen",
+                "modes", "hopping", "md-setup", "cif-clean", "batch2-gen", "series", "outcouple", "theta", "film-setup",
+                "film-run", "rolloff", "eqe-series", "shape", "batch1-gen",
+                "bench-gen", "bench-run", "orbital-fig", "hole-electron", "geom-diff",
+                "hirshfeld", "embed-gen", "omega-gen", "omega-read", "site-charges-gen", "film-sites",
+                "film-exciton", "status", "emitter-report", "lowmode-env", "site-disorder", "film-couplings",
+                "film-lambda", "film-kmc"]
+
+    def __init__(self, parent, app):
+        super().__init__(parent, style="Bg.TFrame")
+        self.app = app
+        S = safe(app)
+        from .gui_domains import DOMAINS, ordered_commands
+        self.subs = self._subparsers()
+        names = ordered_commands([n for n in self.subs if n != "gui"])     # 按性质领域与分组排序
+        self.all_names = names
+        panel = SectionPanel(self, width=520)
+        panel.pack(side="left", fill="y", padx=(10, 6), pady=10)
+        left = panel.inner
+        top = ttk.LabelFrame(left, text="命令")
+        top.pack(fill="x")
+        fr = ttk.Frame(top)
+        fr.pack(fill="x", pady=(0, 3))
+        ttk.Label(fr, text="领域", width=-6).pack(side="left")
+        self.dom_titles = ["全部"] + [d[1] for d in DOMAINS]
+        self.dom = MappedVar("全部", {t: T(t) for t in self.dom_titles})
+        dbox = ttk.Combobox(fr, textvariable=self.dom, values=[T(t) for t in self.dom_titles], state="readonly",
+                            width=22)
+        dbox.pack(side="left", fill="x", expand=True)
+        dbox.bind("<<ComboboxSelected>>", lambda e: self.filter_domain())
+        self.cmd = tk.StringVar(value=names[0])
+        self.box = ttk.Combobox(top, textvariable=self.cmd, values=names, state="readonly", width=24)
+        self.box.pack(fill="x")
+        self.box.bind("<<ComboboxSelected>>", lambda e: self.build())
+        self.dom_lbl = ttk.Label(top, text="", style="CardGroup.TLabel")
+        self.dom_lbl.pack(fill="x", pady=(3, 0))
+        self.help_lbl = ttk.Label(top, text="", wraplength=490, foreground=PALETTE["muted"], justify="left")
+        self.help_lbl.pack(fill="x", pady=2)
+        self.form = ttk.LabelFrame(left, text="参数 (* = 必填)")
+        self.form.pack(fill="x", pady=4)
+        bb = ttk.Frame(left)
+        bb.pack(fill="x", pady=4)
+        ttk.Button(bb, text="运行", style="Accent.TButton", command=S(self.run)).pack(side="left", fill="x",
+                                                                                   expand=True)
+        ttk.Button(bb, text="复制命令行", command=S(self.copy_cmd)).pack(side="left", fill="x", expand=True)
+        right = ttk.Frame(self, style="Bg.TFrame")
+        right.pack(side="left", fill="both", expand=True, padx=(4, 10), pady=10)
+        self.plot = PlotPanel(right, figsize=(6.5, 4.6))
+        self.plot.pack(fill="both", expand=True)
+        self.text = styled_text(right, app.mono, height=14, wrap="none", size=9)
+        self.widgets = []
+        self.build()
+
+    def filter_domain(self):
+        """Command list restricted to the chosen property domain."""
+        from .gui_domains import DOMAINS
+        t = self.dom.get()
+        d = next((d for d in DOMAINS if d[1] == t), None)
+        names = self.all_names if d is None else [c for c in d.commands if c in self.subs]
+        self.box.configure(values=names)
+        if names and self.cmd.get() not in names:
+            self.cmd.set(names[0])
+            self.build()
+
+    def select(self, name):
+        """Select a command (from the domain menus / module overview), with its domain as the filter."""
+        from .gui_domains import domain_of_command
+        d = domain_of_command(name)
+        self.dom.set(d[1] if d else "全部")
+        self.filter_domain()
+        self.cmd.set(name)
+        self.build()
+
+    @staticmethod
+    def _subparsers():
+        import argparse
+        import os
+        from . import cli, i18n
+        old = i18n.CLI_LANG
+        i18n.CLI_LANG = i18n.LANG
+        try:
+            ap = cli.build_parser()
+        finally:
+            i18n.CLI_LANG = old
+        os.environ.setdefault("MOBILIS_LANG", i18n.LANG)
+        act = next(a for a in ap._actions if isinstance(a, argparse._SubParsersAction))
+        helps = {c.dest: c.help for c in act._choices_actions}
+        return {n: (p, helps.get(n, "")) for n, p in act.choices.items()}
+
+    @staticmethod
+    def _kind(a):
+        if a.nargs == 0:
+            return "flag"
+        if a.choices:
+            return "choice"
+        txt = f"{a.dest} {a.help or ''} {a.metavar or ''}".lower()
+        if a.dest in ("out", "output", "outdir", "o") or "output" in txt.split()[:1]:
+            return "dir" if "dir" in a.dest else "save"
+        if any(h in txt for h in _DIR_HINT) or a.dest.endswith("dir"):
+            return "dir"
+        if any(h in txt for h in _FILE_HINT):
+            return "file"
+        return "text"
+
+    def build(self):
+        import argparse
+        for w in (self.form.winfo_children() or []):
+            w.destroy()
+        self.widgets = []
+        p, h = self.subs[self.cmd.get()]
+        self.help_lbl.configure(text=h or (p.description or ""))
+        from .gui_domains import LABELS, domain_of_command
+        d = domain_of_command(self.cmd.get())
+        try:
+            self.dom_lbl.configure(text=(f"● {T(d[1])}  ·  " if d else "") + T(LABELS.get(self.cmd.get(), "")),
+                                   foreground=d[2] if d else PALETTE["text"])
+        except Exception:  # noqa: BLE001
+            pass
+        row = 0
+        for a in p._actions:
+            if isinstance(a, (argparse._HelpAction, argparse._VersionAction)) or a.help == argparse.SUPPRESS:
+                continue
+            kind = self._kind(a)
+            req = a.required or not a.option_strings
+            flag = max(a.option_strings, key=len) if a.option_strings else ""
+            label = (flag or a.dest) + (" *" if req else "")
+            fr = ttk.Frame(self.form)
+            fr.grid(row=row, column=0, sticky="we")
+            self.form.columnconfigure(0, weight=1)
+            if kind == "flag":
+                var = tk.BooleanVar(value=bool(a.default))
+                ttk.Checkbutton(fr, text=label, variable=var).pack(side="left")
+            elif kind in ("file", "save", "dir"):
+                fe = FileEntry(fr, label, mode={"file": "open"}.get(kind, kind))
+                fe.pack(fill="x", expand=True)
+                var = fe
+                if a.default not in (None, argparse.SUPPRESS):
+                    fe.var.set(str(a.default))
+            else:
+                ttk.Label(fr, text=label, width=-16).pack(side="left")
+                d = "" if a.default in (None, argparse.SUPPRESS) else str(a.default)
+                var = tk.StringVar(value=d)
+                if kind == "choice":
+                    ttk.Combobox(fr, textvariable=var, values=[str(c) for c in a.choices], width=18).pack(
+                        side="left", fill="x", expand=True)
+                else:
+                    ttk.Entry(fr, textvariable=var, width=22).pack(side="left", fill="x", expand=True)
+            if a.help:
+                try:
+                    from .theme import ToolTip
+                    ToolTip(fr, a.help % {"default": a.default} if "%(" in a.help else a.help)
+                except Exception:  # noqa: BLE001
+                    pass
+            self.widgets.append((a, kind, var, flag))
+            row += 1
+        try:
+            sp = section_panel(self)
+            if sp is not None:
+                self.after_idle(sp.reflow)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def argv(self):
+        import argparse
+        out = [self.cmd.get()]
+        pos = []
+        for a, kind, var, flag in self.widgets:
+            if kind == "flag":
+                if bool(var.get()) != bool(a.default):
+                    out.append(flag)
+                continue
+            v = str(var.get()).strip()
+            dflt = "" if a.default in (None, argparse.SUPPRESS) else str(a.default)
+            if not v:
+                if a.required or not a.option_strings:
+                    raise ValueError(T("缺少必填参数: ") + (flag or a.dest))
+                continue
+            if a.option_strings and v == dflt:
+                continue
+            vals = v.split() if a.nargs in ("+", "*") or isinstance(a.nargs, int) else [v]
+            if a.option_strings:
+                out += [flag] + vals
+            else:
+                pos += vals
+        return out[:1] + pos + out[1:]
+
+    def copy_cmd(self):
+        import shlex
+        s = "python -m mobility_tool " + " ".join(shlex.quote(x) for x in self.argv())
+        self.clipboard_clear()
+        self.clipboard_append(s)
+        self.text.insert("end", s + "\n")
+
+    def run(self):
+        import contextlib
+        import io
+        import time
+        from . import cli, i18n
+        rundir, argv = run_dir_for(self.argv(), self.app.config_data)
+        self.rundir = rundir
+        t0 = time.time()
+
+        def work():
+            buf = io.StringIO()
+            stream = i18n.TranslatingStream(buf)
+            code = 0
+            old = i18n.CLI_LANG
+            i18n.CLI_LANG = i18n.LANG
+            cwd0 = os.getcwd()
+            try:
+                os.chdir(rundir)
+                with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+                    cli.main(argv)
+            except SystemExit as e:
+                code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+                if e.code not in (None, 0) and not isinstance(e.code, int):
+                    buf.write(str(e.code) + "\n")
+            finally:
+                i18n.CLI_LANG = old
+                os.chdir(cwd0)
+            return code, buf.getvalue()
+
+        def done(res):
+            code, txt = res
+            self.text.delete("1.0", "end")
+            self.text.insert("end", "$ mobility_tool " + " ".join(argv) + "\n" + T("输出位置: ") + str(rundir) + "\n"
+                             + txt)
+            if code:
+                self.text.insert("end", T("[退出码] ") + str(code) + "\n")
+            self.show_new_image(t0)
+        self.app.run_bg(self.cmd.get(), work, done)
+
+    def show_new_image(self, t0):
+        """显示本次运行生成的最新 PNG (输出路径所在目录)。"""
+        dirs = set()
+        for a, kind, var, flag in self.widgets:
+            if kind in ("save", "dir", "file"):
+                v = str(var.get()).strip()
+                if v:
+                    q = Path(v)
+                    dirs.add(q if q.is_dir() else q.parent)
+        dirs.add(Path(getattr(self, "rundir", None) or Path.cwd()))
+        imgs = []
+        for d in dirs:
+            try:
+                imgs += [q for q in d.glob("*.png") if q.stat().st_mtime >= t0 - 1]
+            except OSError:
+                continue
+        if not imgs:
+            return
+        import matplotlib.image as mpimg
+        q = max(imgs, key=lambda x: x.stat().st_mtime)
+        ax = self.plot.new_axes()
+        ax.imshow(mpimg.imread(str(q)))
+        ax.set_axis_off()
+        ax.set_title(q.name, fontsize=8)
+        self.plot.draw()
+
+
 App.TAB_CLASSES = {
     "重组能": ("reorg_tab", ReorgTab), "IP/EA": ("ipea_tab", IPEATab), "分解/黄昆因子": ("decomp_tab", DecompTab),
     "激发态/光谱": ("photo_tab", PhotoTab), "转移积分": ("ti_tab", TITab), "迁移率": ("mob_tab", MobilityTab),
     "输运理论与光物理扩展": ("adv_tab", AdvancedTab), "分子间相互作用能": ("inter_tab", InteractionTab),
     "耦合代理模型与堆积设计": ("sur_tab", SurrogateTab), "波函数分析": ("wfn_tab", WavefunctionTab),
     "批量扫描工作流": ("scan_tab", ScanTab), "极化位点能": ("pol_tab", PolarTab), "无定形形貌 (MD)": ("morph_tab", MorphTab),
-    "光电导": ("pc_tab", PhotoCondTab), "迁移率方法对比": ("cmp_tab", CompareTab)}
+    "光电导": ("pc_tab", PhotoCondTab), "迁移率方法对比": ("cmp_tab", CompareTab),
+    "命令面板 (光物理 / 固态 / 光电)": ("cmd_tab", CommandTab)}
 for _name, (_attr, _cls) in App.TAB_CLASSES.items():          # app.reorg_tab 等：首次访问时创建对应的功能窗口
     setattr(App, _attr, property(lambda self, n=_name: self._get_tab(n)))
 

@@ -48,6 +48,46 @@ REFS = {
     "量子核隧穿跳跃速率 (费米黄金规则，全部振动模式)": [
         "Nan, G.; Yang, X.; Wang, L.; Shuai, Z.; Zhao, Y. Phys. Rev. B 2009, 79, 115203.",
         "Shuai, Z.; Li, W.; Ren, J.; Jiang, Y.; Geng, H. J. Chem. Phys. 2020, 153, 080902."],
+    "自旋–振动耦合与多态 RISC": [
+        "Penfold, T. J.; Gindensperger, E.; Daniel, C.; Marian, C. M. Chem. Rev. 2018, 118, 6975–7025.",
+        "Gibson, J.; Monkman, A. P.; Penfold, T. J. ChemPhysChem 2016, 17, 2956–2961."],
+    "PySOC (Gaussian TDDFT 的旋轨耦合)": [
+        "Gao, X.; Bai, S.; Fazzi, D.; Niehaus, T.; Barbatti, M.; Thiel, W. J. Chem. Theory Comput. 2017, 13, 515–524."],
+    "由瞬态荧光提取 TADF 速率": ["Masui, K.; Nakanotani, H.; Adachi, C. Org. Electron. 2013, 14, 2721–2726."],
+    "STEOM-DLPNO-CCSD 激发能": ["Dutta, A. K.; Nooijen, M.; Neese, F.; Izsák, R. J. Chem. Theory Comput. 2018, 14, 72–91."],
+    "聚集体振动分辨光谱 (Holstein 模型)": [
+        "Spano, F. C. Acc. Chem. Res. 2010, 43, 429–439.",
+        "Clark, J.; Silva, C.; Friend, R. H.; Spano, F. C. Phys. Rev. Lett. 2007, 98, 206406."],
+    "ONIOM 团簇与 UFF": [
+        "Chung, L. W.; Sameera, W. M. C.; Ramozzi, R.; Page, A. J.; Hatanaka, M.; Petrova, G. P.; Harris, T. V.; Li, X.; "
+        "Ke, Z.; Liu, F.; Li, H.-B.; Ding, L.; Morokuma, K. Chem. Rev. 2015, 115, 5678–5796.",
+        "Rappé, A. K.; Casewit, C. J.; Colwell, K. S.; Goddard, W. A.; Skiff, W. M. J. Am. Chem. Soc. 1992, 114, "
+        "10024–10035."],
+    "动态无序下的跳跃速率": [
+        "Troisi, A.; Orlandi, G.; Anthony, J. E. Chem. Mater. 2005, 17, 5024–5031.",
+        "Wang, L.; Nan, G.; Yang, X.; Peng, Q.; Li, Q.; Shuai, Z. Chem. Soc. Rev. 2010, 39, 423–434."],
+    "溶剂空隙 (SQUEEZE)": ["Spek, A. L. Acta Crystallogr. C 2015, 71, 9–18."],
+    "GROMACS 晶体分子动力学": [
+        "Abraham, M. J.; Murtola, T.; Schulz, R.; Páll, S.; Smith, J. C.; Hess, B.; Lindahl, E. SoftwareX 2015, 1–2, "
+        "19–25.",
+        "Lu, T. Sobtop, http://sobereva.com/soft/Sobtop."],
+    "空穴–电子分析": ["Liu, Z.; Lu, T.; Chen, Q. Carbon 2020, 165, 461–467.",
+                   "Lu, T.; Chen, F. J. Comput. Chem. 2012, 33, 580–592."],
+    "Hirshfeld 表面": ["Spackman, M. A.; Jayatilaka, D. CrystEngComm 2009, 11, 19–32.",
+                     "McKinnon, J. J.; Spackman, M. A.; Mitchell, A. S. Acta Cryst. B 2004, 60, 627–668."],
+    "晶体场背景电荷": ["Breneman, C. M.; Wiberg, K. B. J. Comput. Chem. 1990, 11, 361–373."],
+    "ω 最优调节": ["Stein, T.; Kronik, L.; Baer, R. J. Am. Chem. Soc. 2009, 131, 2818–2820."],
+    "薄膜位点能 (微静电)": ["Poelking, C.; Andrienko, D. J. Chem. Theory Comput. 2016, 12, 4516–4523.",
+                         "Wehner, J.; Brombacher, L.; Brown, J.; Junghans, C.; Çaylak, O.; Khalak, Y.; Madhikar, P.; Tirimbò, G.; Baumeier, B. J. Chem. Theory Comput. 2018, 14, 6253–6268."],
+    "平滑等值面": ["Taubin, G. Proc. SIGGRAPH 1995, 351–358."],
+    "OLED 出光模型": [
+        "Chance, R. R.; Prock, A.; Silbey, R. Adv. Chem. Phys. 1978, 37, 1–65.",
+        "Neyts, K. A. J. Opt. Soc. Am. A 1998, 15, 962–971.",
+        "Furno, M.; Meerheim, R.; Hofmann, S.; Lüssem, B.; Leo, K. Phys. Rev. B 2012, 85, 115205."],
+    "蒸镀薄膜中的分子取向": [
+        "Scherer, C.; Kinaret, N.; Lin, K.-H.; Qaisrani, M. N.; Post, F.; May, F.; Andrienko, D. Adv. Energy Mater. "
+        "2024, 14, 2403124."],
+    "内坐标 Duschinsky 位移": ["Reimers, J. R. J. Chem. Phys. 2001, 115, 9103–9109."],
     "热振动关联函数 (TVCF) 激发态速率": [
         "Peng, Q.; Yi, Y.; Shuai, Z.; Shao, J. J. Chem. Phys. 2007, 126, 114302.",
         "Niu, Y.; Peng, Q.; Deng, C.; Gao, X.; Shuai, Z. J. Phys. Chem. A 2010, 114, 7817–7831.",

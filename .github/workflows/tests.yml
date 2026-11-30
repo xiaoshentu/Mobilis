@@ -1,0 +1,24 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}python tests/run_all.py --quick
+        env:
+          MPLBACKEND: Agg
+      - name: GBK console (Chinese Windows)
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python tests/run_all.py --quick --ioenc gbk
+        env:
+          MPLBACKEND: Agg

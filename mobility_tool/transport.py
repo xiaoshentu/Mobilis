@@ -73,9 +73,10 @@ def supercell_hamiltonian(graph, sizes, carrier="hole", sigma=None, rng=None, ke
 
 
 def tlt_mobility(graph, T=300.0, carrier="hole", sigma=0.3, hbar_tau=0.005, sizes=(24, 24, 1),
-                 keep_axes=(0, 1), n_real=20, seed=1, plane=None, sigma_E=0.0):
+                 keep_axes=(0, 1), n_real=20, seed=1, plane=None, sigma_E=0.0, jscale=1.0):
     """瞬态局域化迁移率。sigma: 相对涨落 σ_J/|J| (标量) 或 {键序号: σ(eV)}；hbar_tau: ħ/τ_in (eV)。
     sigma_E: 位点能 (对角) 涨落的标准差 / eV，各分子独立的高斯分布，与键涨落在同一时间尺度上冻结 (默认 0 = 只有非对角无序)。
+    jscale: 所有转移积分 (平均值与涨落) 的缩放因子，如快速分子内振动的极化子窄化因子 (localmodes)。
     返回平面内迁移率张量、主值与角分布。"""
     rng = np.random.default_rng(seed)
     beta = 1 / (KB_EV * T)
@@ -83,6 +84,8 @@ def tlt_mobility(graph, T=300.0, carrier="hole", sigma=0.3, hbar_tau=0.005, size
     acc = np.zeros((3, 3))
     for _ in range(n_real):
         H, D, bonds = supercell_hamiltonian(graph, sizes, carrier, sigma, rng, keep_axes)
+        if jscale != 1.0:
+            H *= jscale
         if sigma_E:
             H[np.diag_indices_from(H)] += rng.normal(0.0, sigma_E, len(H))
         e, c = np.linalg.eigh(H)

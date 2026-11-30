@@ -5,6 +5,7 @@
 4. 输入生成模块不依赖 tkinter (命令行 / 服务器可用)。
 """
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 sys.path.insert(0, str(ROOT / "tests"))
 
 from mobility_tool import flow as F  # noqa: E402
@@ -79,7 +84,7 @@ def test_check_and_files():
         title, st2 = F.load_flow(Path(d) / "a.mflow")
         assert title == "demo" and st2 == st
     code = "import sys; sys.modules['tkinter'] = None; import mobility_tool.flow, mobility_tool.run_inputs; print('ok')"
-    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert out.stdout.strip() == "ok", out.stderr
     print("依赖检查、流程文件保存 / 打开；输入生成与流程引擎不依赖 tkinter")
 

@@ -9,6 +9,10 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ["MOBILIS_LANG"] = "zh"                    # this test checks the Chinese messages
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 from fake_adf import run_scan  # noqa: E402
 from mobility_tool.alsurface import ALRun  # noqa: E402
@@ -85,7 +89,7 @@ def test_ceds_al_loop():
     out3 = cli(*c3)
     assert "第 1 轮 16 个 ADF 任务" in out3, out3
     out = cli("ceds", "md", "--cif", CIF, "--project", proj_dir, "--al-surfaces", "al1", "--temps", "300",
-              "--supercell", "3,2,1", "--md-equil", "0.5", "--md-prod", "3", "--sigma-only")
+              "--supercell", "3,2,1", "--md-equil", "0.5", "--md-prod", "3", "--sigma-only", "--no-save-traj")
     assert "GP 曲面" in out and "μ" in out
 
 

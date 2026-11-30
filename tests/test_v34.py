@@ -174,5 +174,10 @@ def test_external_phonopy_roundtrip():
 if __name__ == "__main__":
     test_acoustic_and_direct_inverse()
     test_temperature_quantum_and_drop()
-    test_external_phonopy_roundtrip()
+    try:
+        import yaml  # noqa: F401
+    except ImportError:
+        print("skip test_external_phonopy_roundtrip: PyYAML not installed (pip install pyyaml)")
+    else:
+        test_external_phonopy_roundtrip()
     print("ok")

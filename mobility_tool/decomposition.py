@@ -108,13 +108,41 @@ def build_internal_coords(symbols, coords_ang, scale=1.2, linear_cut=175.0):
             for b in range(a + 1, len(nbs)):
                 if ang(nbs[a], j, nbs[b]) < linear_cut:
                     angles.append((nbs[a], j, nbs[b]))
+    # near-linear i-j-k (cyano, alkyne, allene): two bend components u_a·(e_ji + e_jk) along fixed directions
+    # perpendicular to the axis (the ordinary angle is not differentiable at 180°; without them the B matrix
+    # misses two internal motions per linear unit and the projected displacement is distorted)
+    linear = []
+    for j in range(len(symbols)):
+        nbs = sorted(nb[j])
+        for a in range(len(nbs)):
+            for b in range(a + 1, len(nbs)):
+                i, k = nbs[a], nbs[b]
+                if ang(i, j, k) >= linear_cut:
+                    e = x[k] - x[i]
+                    e = e / np.linalg.norm(e)
+                    t = np.eye(3)[int(np.argmin(np.abs(e)))]
+                    u1 = np.cross(e, t)
+                    u1 /= np.linalg.norm(u1)
+                    u2 = np.cross(e, u1)
+                    linear += [(i, j, k, tuple(u1)), (i, j, k, tuple(u2))]
     dihedrals = []
     for j, k in bonds:
         for i in sorted(nb[j] - {k}):
             for l in sorted(nb[k] - {j}):
                 if i != l and ang(i, j, k) < linear_cut and ang(j, k, l) < linear_cut:
                     dihedrals.append((i, j, k, l))
-    return {"bond": bonds, "angle": angles, "dihedral": dihedrals}
+    return {"bond": bonds, "angle": angles, "linear": linear, "dihedral": dihedrals}
+
+
+def coordinate_kinds(ic):
+    """Kinds in the order of _q_values (and of the rows of the B matrix)."""
+    return [k for k in ("bond", "angle", "linear", "dihedral") if ic.get(k)]
+
+
+def b_rank_check(bmat, n_atoms):
+    """(rank of B, 3N − 6): a smaller rank means internal motions the coordinate set does not describe."""
+    s = np.linalg.svd(bmat, compute_uv=False)
+    return int((s > 1e-6 * s[0]).sum()), 3 * n_atoms - 6
 
 
 def _q_values(x, ic):
@@ -128,6 +156,13 @@ def _q_values(x, ic):
         u, v = x[a[:, 0]] - x[a[:, 1]], x[a[:, 2]] - x[a[:, 1]]
         c = np.einsum("ij,ij->i", u, v) / np.linalg.norm(u, axis=1) / np.linalg.norm(v, axis=1)
         out.append(np.arccos(np.clip(c, -1, 1)))
+    if ic.get("linear"):
+        idx = np.array([r[:3] for r in ic["linear"]])
+        u = np.array([r[3] for r in ic["linear"]])
+        a1 = x[idx[:, 0]] - x[idx[:, 1]]
+        a2 = x[idx[:, 2]] - x[idx[:, 1]]
+        s = a1 / np.linalg.norm(a1, axis=1)[:, None] + a2 / np.linalg.norm(a2, axis=1)[:, None]
+        out.append(np.einsum("ij,ij->i", u, s))
     if ic["dihedral"]:
         d = np.array(ic["dihedral"])
         b1, b2, b3 = x[d[:, 1]] - x[d[:, 0]], x[d[:, 2]] - x[d[:, 1]], x[d[:, 3]] - x[d[:, 2]]
@@ -187,8 +222,9 @@ def decompose_state(state, other_coords_ang, bond_scale=1.2):
     contrib = 0.5 * dq_lin * (fq @ dq_lin)
     dq_exact = _wrap(_q_values(x0b + dx, ic) - _q_values(x0b, ic), n_bond)
     labels = []
-    for kind in ("bond", "angle", "dihedral"):
+    for kind in coordinate_kinds(ic):
         for atoms in ic[kind]:
+            atoms = atoms[:3] if kind == "linear" else atoms
             lab = "-".join(sym[a] for a in atoms)
             rev = "-".join(sym[a] for a in reversed(atoms))
             labels.append((kind, atoms, min(lab, rev)))
@@ -198,6 +234,8 @@ def decompose_state(state, other_coords_ang, bond_scale=1.2):
         ic_rows.append({"type": kind, "atoms": "-".join(str(a + 1) for a in atoms), "elements": lab,
                         "delta": float(delta), "lambda_meV": float(c * HARTREE2EV * 1000)})
     by_type = {k: sum(r["lambda_meV"] for r in ic_rows if r["type"] == k) for k in ("bond", "angle", "dihedral")}
+    if ic.get("linear"):
+        by_type["linear bend"] = sum(r["lambda_meV"] for r in ic_rows if r["type"] == "linear")
     by_label = {}
     for r in ic_rows:
         key = f"{r['type']}:{r['elements']}"
@@ -209,10 +247,21 @@ def decompose_state(state, other_coords_ang, bond_scale=1.2):
     atom_c = 0.5 * (dxi * (hess @ dxi)).reshape(-1, 3).sum(1) * HARTREE2EV * 1000
     atom_rows = [{"atom": i + 1, "element": s, "lambda_meV": float(c)} for i, (s, c) in enumerate(zip(sym, atom_c))]
 
+    lam_nm_meV = float(lam_nm.sum() * HARTREE2EV * 1000)
+    lam_ic_meV = float(contrib.sum() * HARTREE2EV * 1000)
+    rank, need = b_rank_check(bmat, len(sym))
+    warnings = []
+    if rank < need:
+        warnings.append(f"internal coordinates describe {rank} of {need} internal motions: the per-coordinate split "
+                        "is incomplete")
+    if lam_nm_meV > 0 and abs(lam_ic_meV - lam_nm_meV) > 0.05 * lam_nm_meV + 0.5:
+        warnings.append(f"sum over internal coordinates {lam_ic_meV:.1f} meV differs from the normal-mode sum "
+                        f"{lam_nm_meV:.1f} meV: use the per-coordinate values only as a ranking")
     return {
         "rmsd_A": rmsd,
-        "lambda_normal_modes_meV": float(lam_nm.sum() * HARTREE2EV * 1000),
-        "lambda_internal_meV": float(contrib.sum() * HARTREE2EV * 1000),
+        "b_rank": rank, "internal_dof": need, "warnings": warnings,
+        "lambda_normal_modes_meV": lam_nm_meV,
+        "lambda_internal_meV": lam_ic_meV,
         "n_imaginary": int((w2 < 0).sum()),
         "modes": mode_rows,
         "internal": ic_rows,
@@ -222,14 +271,97 @@ def decompose_state(state, other_coords_ang, bond_scale=1.2):
     }
 
 
-def decompose_reorg(neutral_fchk, ion_fchk, bond_scale=1.2):
+def equivalence_classes(symbols, coords_ang, scale=1.2):
+    """Topologically equivalent atoms (same element and same bonded environment, refined to convergence): e.g. the
+    three H of a methyl group, the two ortho C/H of a phenyl ring. Returns a class id per atom."""
+    bonds = find_bonds(symbols, coords_ang, scale)
+    nb = [[] for _ in symbols]
+    for i, j in bonds:
+        nb[i].append(j)
+        nb[j].append(i)
+    lab = list(symbols)
+    for _ in range(len(symbols)):
+        new = [f"{lab[i]}|{','.join(sorted(lab[j] for j in nb[i]))}" for i in range(len(symbols))]
+        ids = {v: k for k, v in enumerate(sorted(set(new)))}
+        new = [str(ids[v]) for v in new]
+        if len(set(new)) == len(set(lab)):
+            lab = new
+            break
+        lab = new
+    return [int(x) for x in lab], bonds
+
+
+def match_equivalent_atoms(ref, mob, masses, symbols, scale=1.2, cycles=4):
+    """Permutation of mob (within topologically equivalent atoms) that minimizes the distance to ref after Kabsch
+    alignment — removes artificial displacements from relabelled methyl H or flipped rings. The permutation is
+    accepted only if it maps the bond graph onto itself. Returns (perm, rmsd_before, rmsd_after); mob[perm] matches
+    ref."""
+    from scipy.optimize import linear_sum_assignment
+    cls, bonds = equivalence_classes(symbols, ref, scale)
+    n = len(symbols)
+    perm = np.arange(n)
+
+    def rmsd(p):
+        a = kabsch_align(ref, mob[p], masses)
+        return float(np.sqrt(((a - ref) ** 2).sum(1).mean())), a
+    r0, _ = rmsd(perm)
+    for _ in range(cycles):
+        _, a = rmsd(perm)
+        newp = perm.copy()
+        for c in set(cls):
+            idx = np.where(np.array(cls) == c)[0]
+            if len(idx) < 2:
+                continue
+            d = np.linalg.norm(ref[idx][:, None, :] - a[idx][None, :, :], axis=2)
+            _, col = linear_sum_assignment(d)
+            newp[idx] = perm[idx[col]]
+        if np.array_equal(newp, perm):
+            break
+        perm = newp
+    bset = {tuple(sorted(b)) for b in bonds}
+    inv = np.empty(n, int)
+    inv[perm] = np.arange(n)
+    mapped = {tuple(sorted((int(inv[i]), int(inv[j])))) for i, j in find_bonds(symbols, mob, scale)}
+    if mapped != bset:                                 # not a graph automorphism: keep the original order
+        return np.arange(n), r0, r0
+    r1, _ = rmsd(perm)
+    if r1 >= r0 - 1e-6:
+        return np.arange(n), r0, r0
+    return perm, r0, r1
+
+
+def permute_state(st, perm):
+    """Reorder atoms of a read_fchk_hessian dict (coordinates, masses, symbols and the 3N×3N Hessian)."""
+    out = dict(st)
+    out["coords"] = st["coords"][perm]
+    out["masses"] = np.asarray(st["masses"])[perm]
+    out["symbols"] = [st["symbols"][i] for i in perm]
+    idx = (3 * perm[:, None] + np.arange(3)[None, :]).ravel()
+    out["hessian"] = st["hessian"][np.ix_(idx, idx)]
+    return out
+
+
+def decompose_reorg(neutral_fchk, ion_fchk, bond_scale=1.2, match_atoms=True):
     neu, ion = read_fchk_hessian(neutral_fchk), read_fchk_hessian(ion_fchk)
     if neu["symbols"] != ion["symbols"]:
         raise ValueError("两个 fchk 的原子顺序/种类不一致")
+    perm_info = None
+    if match_atoms:
+        perm, r0, r1 = match_equivalent_atoms(neu["coords"], ion["coords"], neu["masses"], neu["symbols"],
+                                              bond_scale)
+        if not np.array_equal(perm, np.arange(len(perm))):
+            ion = permute_state(ion, perm)
+            perm_info = {"n_relabelled": int((perm != np.arange(len(perm))).sum()), "rmsd_before_A": r0,
+                         "rmsd_after_A": r1}
     res = {
         "neutral": decompose_state(neu, ion["coords"], bond_scale),   # λ1
         "ion": decompose_state(ion, neu["coords"], bond_scale),       # λ2
     }
+    res["relabelled_atoms"] = perm_info
+    al = kabsch_align(neu["coords"], ion["coords"], neu["masses"])
+    dd = np.linalg.norm(al - neu["coords"], axis=1)
+    res["rmsd_A"] = float(np.sqrt((dd ** 2).mean()))
+    res["max_displacement_A"] = float(dd.max())
     res["duschinsky"] = duschinsky_matrix(neu, ion)
     res["lambda_total_normal_modes_meV"] = res["neutral"]["lambda_normal_modes_meV"] + \
         res["ion"]["lambda_normal_modes_meV"]

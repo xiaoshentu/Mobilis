@@ -12,6 +12,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import project as P  # noqa: E402
 
 ENV = dict(os.environ, PYTHONIOENCODING="utf-8", MOBILIS_LANG="zh", PYTHONPATH=str(ROOT))
@@ -92,7 +96,7 @@ def check_tutorial_demos():
 def check_wheel():
     with tempfile.TemporaryDirectory() as d:
         r = subprocess.run([sys.executable, "-m", "pip", "wheel", str(ROOT), "--no-deps", "--no-build-isolation",
-                            "-w", d, "-q"], capture_output=True, text=True)
+                            "-w", d, "-q"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             if "No module named" in r.stderr or "setuptools" in r.stderr and "not" in r.stderr:
                 print("  wheel: setuptools / wheel not installed, skipped")

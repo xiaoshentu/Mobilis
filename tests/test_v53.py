@@ -11,6 +11,10 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import dp  # noqa: E402
 from mobility_tool.mobility import KB_EV  # noqa: E402
 
@@ -87,7 +91,7 @@ def check_cli():
     cif = os.path.join(ROOT, "tests", "data", "pentacene_RT.cif")
     with tempfile.TemporaryDirectory() as d:
         r = subprocess.run([sys.executable, "-m", "mobility_tool", "dp-gen", cif, "--strains=-1,-0.5,0,0.5,1",
-                            "--axes", "a,b", "--out", f"{d}/pen"], cwd=ROOT, capture_output=True, text=True, env=env)
+                            "--axes", "a,b", "--out", f"{d}/pen"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         print(r.stdout[-300:], r.stderr[-800:])
         assert r.returncode == 0
         from mobility_tool.crystal import read_cif
@@ -106,7 +110,7 @@ def check_cli():
         with open(f"{d}/tab.csv", "w", newline="") as fh:
             csv.writer(fh).writerows(rows)
         r = subprocess.run([sys.executable, "-m", "mobility_tool", "dp", f"{d}/tab.csv", "--cif", cif, "--mass", "1.5",
-                            "--out", f"{d}/dp.csv"], cwd=ROOT, capture_output=True, text=True, env=env)
+                            "--out", f"{d}/dp.csv"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         print(r.stdout[-1500:], r.stderr[-1500:])
         assert r.returncode == 0 and os.path.exists(f"{d}/dp.csv")
         res = list(csv.DictReader(open(f"{d}/dp.csv", encoding="utf-8-sig")))

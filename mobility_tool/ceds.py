@@ -594,7 +594,7 @@ class CEDS:
         return {"n_sites": len(self.mols), "edges": edges, "edge_group": groups, "kind": "crystal", "periodic": True}
 
     def tlt(self, res, carrier="hole", T=None, hbar_tau=0.005, sizes=None, keep_axes=None, n_real=20, seed=1,
-            sigma_scale=1.0, sigma_E=0.0):
+            sigma_scale=1.0, sigma_E=0.0, local=None):
         from .transport import bond_index, tlt_mobility
         T = T or next(iter(v["T"] for v in res.values() if "T" in v))
         g = self.graph(res, carrier)
@@ -608,13 +608,19 @@ class CEDS:
             sizes = tuple(L if a in keep_axes else 1 for a in range(3))
         idx = bond_index(g, keep_axes)
         sigma = {k: sigma_scale * res[g["edge_group"][e]][carrier]["std"] / 1000.0 for k, e in enumerate(idx)}
-        out = tlt_mobility(g, T, carrier, sigma, hbar_tau, sizes, keep_axes, n_real, seed, sigma_E=sigma_E)
+        from .localmodes import resolve
+        jmax = max((abs(e[3]) for e in g["edges"]), default=0.0)
+        fj, sE, lc = resolve(local, carrier, T, jmax)      # local intramolecular modes: narrowing and σ_E
+        sE = float(np.hypot(sigma_E, sE))
+        out = tlt_mobility(g, T, carrier, sigma, hbar_tau, sizes, keep_axes, n_real, seed, sigma_E=sE, jscale=fj)
         out.update(keep_axes=keep_axes, sizes=sizes)
+        if lc:
+            out["local_modes"] = lc
         return out
 
 
 def temperature_series(ceds, surfaces, temps, carriers=CARRIERS, hbar_tau=0.005, n_samples=1500, thin=10, burn=None,
-                       n_real=16, on_progress=None, static=True):
+                       n_real=16, on_progress=None, static=True, local=None):
     """逐温度：MC → ⟨V⟩、σ_V → TLT。static=True 时另算 σ = 0 (只有平均耦合) 的 TLT 作对照。"""
     rows = []
     for T in temps:
@@ -625,6 +631,10 @@ def temperature_series(ceds, surfaces, temps, carriers=CARRIERS, hbar_tau=0.005,
         for c in carriers:
             t = ceds.tlt(res, c, T, hbar_tau, n_real=n_real)
             row[f"mu_{c}"] = float(t["mu_principal"][0])
+            if local and local.get(c):
+                tl = ceds.tlt(res, c, T, hbar_tau, n_real=n_real, local=local)
+                row[f"mu_local_{c}"] = float(tl["mu_principal"][0])
+                row[f"local_{c}"] = tl["local_modes"]
             row[f"mu2_{c}"] = float(t["mu_principal"][1]) if len(t["mu_principal"]) > 1 else float("nan")
             row[f"L_{c}"] = t["L_A"]
             if static:

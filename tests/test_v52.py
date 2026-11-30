@@ -10,6 +10,10 @@ import tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 from mobility_tool import tvcf  # noqa: E402
 from mobility_tool.mobility import HBAR_EVS, KB_EV  # noqa: E402
 
@@ -215,12 +219,12 @@ def check_fchk_and_cli():
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         r = subprocess.run([sys.executable, "-m", "mobility_tool", "tvcf", "--initial", f"{d}/s1.fchk", "--final",
                             f"{d}/s0.fchk", "--fosc", "0.05", "--nac", f"{d}/nac.txt", "--temps", "100,300",
-                            "--out", f"{d}/b"], cwd=root, capture_output=True, text=True, env=env)
+                            "--out", f"{d}/b"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         print(r.stdout[-600:], r.stderr[-1500:])
         assert r.returncode == 0 and os.path.exists(f"{d}/b_rates.csv") and os.path.exists(f"{d}/b_spectrum.csv")
         r = subprocess.run([sys.executable, "-m", "mobility_tool", "tadf", "--s0", f"{d}/s0.fchk", "--s1",
                             f"{d}/s1.fchk", "--t1", f"{d}/t1.fchk", "--fosc", "0.02", "--soc", "0.8", "--soc-t1s0",
-                            "0.3", "--out", f"{d}/tadf.json"], cwd=root, capture_output=True, text=True, env=env)
+                            "0.3", "--out", f"{d}/tadf.json"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         print(r.stdout[-900:], r.stderr[-1500:])
         assert r.returncode == 0 and "PLQY" in r.stdout
         import json

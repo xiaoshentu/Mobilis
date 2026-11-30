@@ -21,6 +21,83 @@ def marcus_rate(j_ev, lam_ev, temperature, dg_ev=0.0):
         * np.exp(-(lam_ev + dg_ev) ** 2 / (4 * lam_ev * kt))
 
 
+# ----------------------------------------------------------------------------------------------
+# 非绝热–绝热统一速率 (rate="marcus-lz")
+#   k = κ_el ν_n exp[−(ΔE_a − Δ)/kT]   (Brunschwig, Logan, Newton, Sutin, JACS 1980, 102, 5798;
+#                                        Oberhofer, Blumberger, PCCP 2012, 14, 13846)
+#   κ_el = 2P/(1+P)，P = 1 − exp(−2πγ)，2πγ = π^(3/2) J² / (h ν_n √(λkT))   (Landau–Zener，多次穿越)
+#   势垒 ΔE‡：二态模型 (E₁ = λx²，E₂ = λ(1−x)² + ΔG，耦合 J) 下绝热面的精确势垒。ΔG = 0 时 ΔE‡ = (λ − 2J)²/4λ；
+#     文献式 ΔE‡ = E²/4λ − Δ，Δ = |J| + E/2 − √(E²/4 + J²) (E = λ + ΔG) 假定势垒顶在交叉点：ΔG = 0 时与精确值
+#     差 O(J⁴/λ³)，但 2J/λ ≳ 0.6 时偏低 (2J/λ = 0.8 时已把势垒降为 0，精确值仍为 λ/20)；ΔG ≠ 0 时势垒顶离开
+#     交叉点，精确的一阶降低为 J√(1 − ΔG²/λ²) 而非 J。
+#   J → 0：κ_el → 2·2πγ，k → Marcus；J 大：κ_el → 1，k → ν_n exp(−ΔE‡/kT)，不再随 J² 增长。
+#   ν_n 为反应坐标的有效频率 (reorg-decomp 模式的 λ 加权均方根频率，或手动给出)。
+#   2J ≥ λ 时势垒消失、电荷离域，跳跃速率不再有定义 (势垒截断为 0，并在结果中标出)。
+#   细致平衡：先算下坡速率，上坡速率 = 下坡速率 · exp(−ΔG/kT) (原式的正反势垒差不严格等于 ΔG)。
+# ----------------------------------------------------------------------------------------------
+C_CM_S = 2.99792458e10          # cm/s
+CM_TO_EV = 1.239841984e-4
+RATE_MODELS = ("marcus", "marcus-lz")
+
+
+def omega_eff_from_modes(modes):
+    """[(ω / cm⁻¹, S)] → λ 加权的均方根频率 ω_eff = √(Σλ_jω_j² / Σλ_j) / cm⁻¹ (λ_j = S_j ħω_j)。"""
+    f = np.array([m[0] for m in modes], float)
+    lam = f * CM_TO_EV * np.array([m[1] for m in modes], float)
+    if lam.sum() <= 0:
+        raise ValueError("模式文件中没有正的重组能贡献")
+    return float(np.sqrt(np.sum(lam * f ** 2) / lam.sum()))
+
+
+def adiabatic_barrier(j_ev, lam_ev, dg_ev=0.0):
+    """二态模型下绝热基态面从反应物极小到过渡态的势垒 (eV)；ΔG ≤ 0 (下坡) 方向。无内部极大时为 0。"""
+    scalar = np.ndim(j_ev) == 0 and np.ndim(dg_ev) == 0
+    j, dg = np.broadcast_arrays(np.atleast_1d(np.abs(np.asarray(j_ev, float))),
+                                np.atleast_1d(-np.abs(np.asarray(dg_ev, float))))
+    out = np.maximum(lam_ev - 2 * j, 0.0) ** 2 / (4 * lam_ev)          # ΔG = 0：解析解
+    x = np.linspace(-0.3, 1.3, 16001)
+    for idx in zip(*np.nonzero(dg != 0)):
+        e1, e2 = lam_ev * x ** 2, lam_ev * (1 - x) ** 2 + dg[idx]
+        lo = (e1 + e2) / 2 - np.sqrt((e2 - e1) ** 2 / 4 + j[idx] ** 2)
+        d = np.diff(lo)
+        tops = np.nonzero((d[:-1] > 0) & (d[1:] <= 0))[0] + 1
+        if len(tops) == 0:
+            out[idx] = 0.0
+            continue
+        t = tops[0]
+        out[idx] = max(float(lo[t] - lo[:t].min()), 0.0)
+    return float(out[0]) if scalar else out
+
+
+def lz_details(j_ev, lam_ev, temperature, dg_ev=0.0, omega_cm=None):
+    """Landau–Zener 统一速率及其组成：返回 dict(k, kappa, barrier_eV, P_LZ, two_J_over_lambda, barrierless)。"""
+    if not omega_cm or omega_cm <= 0:
+        raise ValueError("marcus-lz 速率需要反应坐标的有效频率 ω_eff (cm⁻¹)")
+    j = np.abs(np.asarray(j_ev, float))
+    dg = np.asarray(dg_ev, float)
+    kt = KB_EV * temperature
+    nu = C_CM_S * omega_cm
+    barrier = np.asarray(adiabatic_barrier(j, lam_ev, dg), float)       # 下坡方向
+    g2pi = np.pi ** 1.5 * j ** 2 / (2 * np.pi * HBAR_EVS * nu * np.sqrt(lam_ev * kt))
+    p = -np.expm1(-g2pi)
+    kappa = 2 * p / (1 + p)
+    k = kappa * nu * np.exp(-barrier / kt) * np.exp(-np.maximum(dg, 0.0) / kt)
+    return {"k": k, "kappa": kappa, "barrier_eV": barrier, "P_LZ": p,
+            "two_J_over_lambda": 2 * j / lam_ev, "barrierless": barrier <= 0}
+
+
+def lz_rate(j_ev, lam_ev, temperature, dg_ev=0.0, omega_cm=None):
+    return lz_details(j_ev, lam_ev, temperature, dg_ev, omega_cm)["k"]
+
+
+def hopping_rate(j_ev, lam_ev, temperature, dg_ev=0.0, rate="marcus", omega_cm=None):
+    if rate == "marcus":
+        return marcus_rate(j_ev, lam_ev, temperature, dg_ev)
+    if rate == "marcus-lz":
+        return lz_rate(j_ev, lam_ev, temperature, dg_ev, omega_cm)
+    raise ValueError(f"未知的速率模型 {rate} (可选 {', '.join(RATE_MODELS)})")
+
+
 def _pathway_j_ev(p):
     if "J_meV" in p:
         return abs(p["J_meV"]) / 1000
@@ -29,10 +106,12 @@ def _pathway_j_ev(p):
     raise ValueError(f"路径 {p.get('name', '?')} 缺少 J_meV 或 J_eV")
 
 
-def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.0, point_ops=None):
+def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.0, point_ops=None, rate="marcus",
+                     omega_cm=None):
     """pathways: [{name, J_meV|J_eV, r (Å) 或 vector [x,y,z] (Å), count (等价近邻数, 默认 1)}]
     point_ops: 晶体点群的笛卡尔转动矩阵 (dimers.json 的 point_ops)。给出时张量按晶体对称性平均：
-    每个晶胞多于两个分子 (如 Z = 4 的苝、芘) 时，单个参考分子的近邻不满足晶体对称性。"""
+    每个晶胞多于两个分子 (如 Z = 4 的苝、芘) 时，单个参考分子的近邻不满足晶体对称性。
+    rate: "marcus" (默认) 或 "marcus-lz" (Landau–Zener 非绝热–绝热统一速率，需要 omega_cm)。"""
     kt = KB_EV * temperature
     rows, k_list, r_list, m_list, vecs = [], [], [], [], []
     for p in pathways:
@@ -40,9 +119,16 @@ def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.
         vec = np.array(p["vector"], float) if "vector" in p else None
         r = float(np.linalg.norm(vec)) if vec is not None else float(p["r"])
         m = int(p.get("count", 1))
-        k = marcus_rate(j, lam_ev, temperature, dg_ev)
-        rows.append({"name": p.get("name", f"P{len(rows) + 1}"), "r_A": r, "J_meV": j * 1000,
-                     "count": m, "k_s-1": k})
+        k = float(hopping_rate(j, lam_ev, temperature, dg_ev, rate, omega_cm))
+        row = {"name": p.get("name", f"P{len(rows) + 1}"), "r_A": r, "J_meV": j * 1000, "count": m, "k_s-1": k,
+               "two_J_over_lambda": 2 * j / lam_ev}
+        if rate == "marcus-lz":
+            d = lz_details(j, lam_ev, temperature, dg_ev, omega_cm)
+            km = float(marcus_rate(j, lam_ev, temperature, dg_ev))
+            row.update({"kappa_el": float(d["kappa"]), "barrier_meV": 1000 * float(d["barrier_eV"]),
+                        "k_Marcus_s-1": km, "k_over_Marcus": k / km if km > 0 else float("inf"),
+                        "barrierless": bool(d["barrierless"])})
+        rows.append(row)
         k_list.append(k), r_list.append(r * ANG2CM), m_list.append(m), vecs.append(vec)
 
     k, r, m = map(np.array, (k_list, r_list, m_list))
@@ -62,6 +148,12 @@ def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.
         "D_DG_cm2_s": d_dg, "mobility_DG_cm2_Vs": d_dg / kt,
         "scalar_formula": "D = (1/2n) Σ m k r² (random walk); DG = Deng–Goddard (1/2n) Σ m k r² P, comparison only",
     }
+    out["rate"] = rate
+    if rate == "marcus-lz":
+        out["omega_eff_cm-1"] = float(omega_cm)
+        out["barrierless_paths"] = [rw["name"] for rw in rows if rw["barrierless"]]
+        km = np.array([rw["k_Marcus_s-1"] for rw in rows])
+        out["mobility_Marcus_cm2_Vs"] = float(np.sum(m * r ** 2 * km) / (2 * dimension)) / kt
 
     if all(v is not None for v in vecs):
         tensor = np.zeros((3, 3))
@@ -86,7 +178,8 @@ def mobility_from_config(path):
     cfg = json.loads(Path(path).read_text())
     temps = cfg.get("temperatures") or [cfg.get("temperature", 298.15)]
     return [compute_mobility(cfg["lambda_eV"], cfg["pathways"], t, cfg.get("dimension", 3),
-                             cfg.get("deltaG_eV", 0.0)) for t in temps]
+                             cfg.get("deltaG_eV", 0.0), rate=cfg.get("rate", "marcus"),
+                             omega_cm=cfg.get("omega_eff_cm")) for t in temps]
 
 
 def angular_mobility(tensor, plane="xy", n=361):
@@ -138,7 +231,8 @@ def plane_angles(vector, plane="xy"):
     return r, theta, gamma
 
 
-def angular_mobility_2d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", n=361, dg_ev=0.0, model="tensor"):
+def angular_mobility_2d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", n=361, dg_ev=0.0, model="tensor",
+                        rate="marcus", omega_cm=None):
     """pathways: [{name, r (Å), theta (°), gamma (°, 默认 0), <coupling_key>: eV, count}]。
     返回 φ 网格、μ(φ)、各路径速率与概率、最大/最小迁移率等。"""
     kt = KB_EV * temperature
@@ -151,7 +245,7 @@ def angular_mobility_2d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV
         r.append(float(p["r"]) * ANG2CM)
         th.append(np.radians(float(p.get("theta", 0.0))))
         ga.append(np.radians(float(p.get("gamma", 0.0))))
-        w.append(marcus_rate(abs(float(v)), lam_ev, temperature, dg_ev))
+        w.append(float(hopping_rate(abs(float(v)), lam_ev, temperature, dg_ev, rate, omega_cm)))
         m.append(int(p.get("count", 1)))
     if not w:
         raise ValueError(f"没有可用的转移积分 ({coupling_key})")
@@ -181,7 +275,8 @@ def angular_mobility_2d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV
 #     M = e/(2k_BT) Σ_i m_i W_i P_i r_i r_iᵀ；n̂ 取在传输平面内时即二维角分辨迁移率 μ_φ。
 #   无规行走迁移率张量：μ = e/(k_BT) · ½ Σ_i m_i W_i r_i r_iᵀ (与 KMC 的扩散张量对应)。
 # ----------------------------------------------------------------------------------------------
-def mobility_3d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", model="tensor", dg_ev=0.0):
+def mobility_3d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", model="tensor", dg_ev=0.0, rate="marcus",
+                omega_cm=None):
     """pathways: [{name, vector [x,y,z] (Å), <coupling_key>: eV, count}]。model: "tensor" (修正式 / 无规行走，默认)
     或 "wen" (Wen 原式的三维推广，仅供与文献对比)。
     返回二阶张量 M (cm² V⁻¹ s⁻¹) 及其主值、主轴、最大 / 最小方向。"""
@@ -194,7 +289,7 @@ def mobility_3d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", model
         if p.get("vector") is None:
             raise ValueError(f"路径 {p.get('name', i + 1)} 没有三维跳跃矢量 (x, y, z)")
         vecs.append(np.asarray(p["vector"], float) * ANG2CM)
-        w.append(marcus_rate(abs(float(v)), lam_ev, temperature, dg_ev))
+        w.append(float(hopping_rate(abs(float(v)), lam_ev, temperature, dg_ev, rate, omega_cm)))
         m.append(int(p.get("count", 1)))
         names.append(p.get("name", f"P{i + 1}"))
     if not w:

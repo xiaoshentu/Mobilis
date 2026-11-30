@@ -60,7 +60,7 @@ def main():
         assert np.allclose(sab, E.overlap_matrix(sa, na, shells_b=sb, nbf_b=nb))
     finally:
         F.HAVE_NUMBA, F.overlap_block = have, ob
-    assert os.path.exists(os.path.join(ROOT, "tools_bench_eht.py"))
+    assert os.path.exists(os.path.join(ROOT, "tools", "bench_eht.py"))
     print(f"kernel = numpy to {worst:.1e}; numba installed: {have}")
 
 

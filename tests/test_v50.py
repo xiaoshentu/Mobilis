@@ -10,6 +10,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
 HAN = re.compile(r"[一-鿿]")
 SENT = re.compile(r"\b[a-z]{3,}\b(?:[ ,;:]+\b[a-z]{2,}\b){2,}")       # three or more lower-case English words
 CALLS = {"print", "progress", "on_progress", "report", "SystemExit", "ValueError", "RuntimeError", "FileNotFoundError",
@@ -74,6 +78,7 @@ def main():
                                  text=True, encoding="utf-8", env=env, timeout=600).stdout
             assert out.strip(), args
             for ln in out.splitlines():
+                ln = ln.replace(cif, "").replace(ROOT, "")            # the path itself may contain Chinese
                 if "{" in ln and "," in ln and "}" in ln:            # argparse lists of choices
                     continue
                 if lang == "en":

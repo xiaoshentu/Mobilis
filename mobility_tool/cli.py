@@ -90,8 +90,19 @@ def _print_mobility(res):
     for p in res["pathways"]:
         print(f"  {p['name']:<10}{p['r_A']:9.3f}{p['J_meV']:10.3f}{p['count']:6d}"
               f"{p['k_s-1']:13.4e}{p['P']:9.4f}")
+    if res.get("rate") == "marcus-lz":
+        print(f"  Landau–Zener 统一速率 (ω_eff = {res['omega_eff_cm-1']:.0f} cm⁻¹)：")
+        print(f"  {'路径':<10}{'2J/λ':>8}{'κ_el':>8}{'势垒/meV':>10}{'k/k_Marcus':>12}")
+        for p in res["pathways"]:
+            print(f"  {p['name']:<10}{p['two_J_over_lambda']:8.3f}{p['kappa_el']:8.3f}{p['barrier_meV']:10.1f}"
+                  f"{p['k_over_Marcus']:12.3f}" + ("  无势垒" if p["barrierless"] else ""))
+        if res["barrierless_paths"]:
+            print(f"  [警告] 路径 {', '.join(res['barrierless_paths'])} 的 2J ≥ λ 或绝热势垒为零：电荷离域，"
+                  f"跳跃模型不适用，请用 tlt / frame-tlt")
     print(f"  扩散系数 D = {res['D_cm2_s']:.4e} cm^2/s   [无规行走 D = Σ k r²/2n]")
     print(f"  迁移率   μ = {res['mobility_cm2_Vs']:.4f} cm^2/(V·s)")
+    if "mobility_Marcus_cm2_Vs" in res:
+        print(f"  (对比) 非绝热 Marcus：μ = {res['mobility_Marcus_cm2_Vs']:.4f} cm^2/(V·s)")
     if "mobility_DG_cm2_Vs" in res:
         print(f"  (对比) Deng–Goddard 式 D = Σ r²kP/2n：μ = {res['mobility_DG_cm2_Vs']:.4f} cm^2/(V·s)，"
               f"偏小 {res['mobility_cm2_Vs'] / max(res['mobility_DG_cm2_Vs'], 1e-300):.1f} 倍")
@@ -101,7 +112,23 @@ def _print_mobility(res):
               f"平均 {res['mobility_tensor_average_cm2_Vs']:.4f}")
 
 
+def _omega_eff(a):
+    """--omega-eff, or the λ-weighted rms frequency of the reorg-decomp mode files (--modes); None for --rate marcus."""
+    if getattr(a, "rate", "marcus") != "marcus-lz":
+        return None
+    if getattr(a, "omega_eff", None):
+        return float(a.omega_eff)
+    if getattr(a, "modes", None):
+        from .mobility import omega_eff_from_modes
+        from .tunneling import modes_from_files
+        w = omega_eff_from_modes(modes_from_files(a.modes))
+        print(f"反应坐标有效频率 ω_eff = {w:.0f} cm⁻¹ (由模式文件 λ 加权)")
+        return w
+    raise SystemExit("--rate marcus-lz 需要 --omega-eff (cm⁻¹) 或 --modes (reorg-decomp 写出的模式文件)")
+
+
 def cmd_mobility(a):
+    om = _omega_eff(a)
     if a.dimers:
         if a.lam is None:
             raise SystemExit("使用 --dimers 时需要 --lam")
@@ -119,7 +146,7 @@ def cmd_mobility(a):
             ops = point_ops_cart(read_cif(a.cif))
         if not ops:
             print("  [提示] dimers.json 中没有晶体点群 (v1.21.2 以前导出)；每个晶胞多于两个分子时请加 --cif 以对称化张量")
-        results = [compute_mobility(a.lam, paths, a.temp, a.dim, point_ops=ops)]
+        results = [compute_mobility(a.lam, paths, a.temp, a.dim, point_ops=ops, rate=a.rate, omega_cm=om)]
     elif a.config:
         results = mobility_from_config(a.config)
     else:
@@ -129,7 +156,7 @@ def cmd_mobility(a):
         for i, s in enumerate(a.path):
             v = [float(x) for x in s.split(",")]
             paths.append({"name": f"P{i + 1}", "r": v[0], "J_meV": v[1], "count": int(v[2]) if len(v) > 2 else 1})
-        results = [compute_mobility(a.lam, paths, a.temp, a.dim)]
+        results = [compute_mobility(a.lam, paths, a.temp, a.dim, rate=a.rate, omega_cm=om)]
     for r in results:
         _print_mobility(r)
     if a.json:
@@ -145,6 +172,8 @@ def cmd_decomp(a):
         print(f"  {lab:<22}{r['lambda_normal_modes_meV']:12.2f}{r['lambda_internal_meV']:11.2f}{r['rmsd_A']:10.4f}")
         if r["n_imaginary"]:
             print(f"  [警告] 存在 {r['n_imaginary']} 个虚频")
+        for w in r.get("warnings", []):
+            print(f"  [警告] {lab}: {w}")
     print(f"  {'合计':<22}{res['lambda_total_normal_modes_meV']:12.2f}{res['lambda_total_internal_meV']:11.2f}")
     for key, lab in (("neutral", "λ1"), ("ion", "λ2")):
         r = res[key]
@@ -206,6 +235,163 @@ def cmd_ipea(a):
     if a.orbitals:
         orb = frontier_orbitals(a.orbitals)
     print(format_ip_ea(ip_ea_from_energies(energies), orb))
+
+
+def cmd_hirshfeld(a):
+    """Hirshfeld surfaces of molecules in their crystals (promolecular densities): d_norm, fingerprints, contacts,
+    publication panels; several CIFs give one multi-row figure as well."""
+    from . import crystenv as CE
+    items = []
+    for k, cif in enumerate(a.cif):
+        items.append(_hirshfeld_one(a, cif, CE, len(a.cif) > 1))
+    if len(items) > 1:
+        out = a.panel or os.path.join(os.path.dirname(os.path.abspath(a.cif[0])), "hirshfeld_panel.png")
+        files = CE.hirshfeld_panel(items, out, cmap=a.fp_cmap, dpi=a.dpi, neighbours=not a.no_neighbours)
+        print(f"多分子组图 (每行：表面 | 接触百分比 | 指纹图)：{', '.join(files)}")
+
+
+def _hirshfeld_one(a, cif, CE, many):
+    from .crysprep import formula
+    cl, info = CE.hirshfeld_cluster(cif, a.radius)
+    hs = CE.hirshfeld_surface(cl, spacing=a.spacing)
+    solv = np.array([formula(cl[k][0]) != info["host"] for k in hs["env_mol"]])
+    solv_pct = 100 * hs["varea"][solv].sum() / hs["varea"].sum()
+    stem = (a.out + "_" + os.path.splitext(os.path.basename(cif))[0]) if (a.out and many) else \
+        (a.out or os.path.splitext(cif)[0] + "_hirshfeld")
+    name = os.path.splitext(os.path.basename(cif))[0]
+    print(f"{cif}: 中心分子 {len(cl[0][0])} 个原子，周围 {len(cl) - 1} 个分子")
+    print(f"  Hirshfeld 表面积 {hs['area_A2']:.1f} Å²，体积 {hs['volume_A3']:.1f} Å³；"
+          f"d_norm 最小 {hs['dnorm_min']:.3f}，d_norm < 0 (短于范德华半径和) 的面积 {hs['n_red_area_A2']:.1f} Å²")
+    s_in, i_in, s_out, d = hs["closest_contact"]
+    print(f"  最近接触：{s_in}{i_in}···{s_out}，d_i + d_e = {d:.2f} Å")
+    print("  接触类型占表面积的百分比：")
+    for k, v in hs["contacts_percent"].items():
+        if v >= 0.1:
+            print(f"    {k:<8s} {v:5.1f} %")
+    if info["solvent"]:
+        print(f"  溶剂分子 ({', '.join(info['solvent'])}) 占表面接触的 {solv_pct:.1f} %：晶体堆积受溶剂影响，"
+              "不一定代表薄膜中的堆积")
+    cc = hs["contacts_percent"].get("C···C", 0.0)
+    print(f"  C···C (π–π 堆积) {cc:.1f} %" + ("：存在明显 π–π 堆积" if cc > 8 else "：π–π 堆积很少"))
+    CE.hirshfeld_figure(hs, stem + "_overview.png", color=a.color, title=name, dpi=min(a.dpi, 300))
+    files = CE.hirshfeld_paper(hs, stem, name, cmap=a.fp_cmap, dpi=a.dpi, neighbours=not a.no_neighbours)
+    files += CE.write_surface_files(hs, stem)
+    with open(stem + "_contacts.csv", "w", encoding="utf-8") as fh:
+        fh.write("contact,percent\n" + "".join(f"{k},{v:.2f}\n" for k, v in hs["contacts_percent"].items()))
+    print(f"已写出 {os.path.basename(stem)}_overview.png、{', '.join(os.path.basename(f) for f in files)}、"
+          f"{os.path.basename(stem)}_contacts.csv (条形图与指纹图另有 PDF / SVG 矢量图)")
+    return name, hs
+
+
+def cmd_embed_gen(a):
+    """TD-DFT of the molecule in the crystal field (CHELPG background charges) against the gas phase."""
+    from . import crystenv as CE
+    meta_p = os.path.join(a.out, "embed.json")
+    if a.cif and not os.path.exists(meta_p) or a.cif and a.restart:
+        info = CE.write_stage1(a.cif, a.out, a.radius, a.level_opt, a.nproc, a.mem)
+        print(f"{a.cif}: 中心分子 {info['n_atoms']} 个原子，{a.radius:g} Å 内的环境 {info['n_env']} 个分子 "
+              f"({info['n_env_atoms']} 个原子)")
+        print(f"第 1 步：已写出 {info['stem']}_01_optH.gjf (只优化 H，重原子固定在晶体位置；再算 CHELPG 电荷)")
+        if not a.charges:
+            print(f"  算完后把 {info['stem']}_01_optH.log 放回 {a.out}，再运行：mobilis embed-gen --out {a.out}")
+            return
+    if not os.path.exists(meta_p):
+        raise SystemExit("先用 --cif 生成第 1 步")
+    import json
+    meta = json.load(open(meta_p, encoding="utf-8"))
+    stem = meta["stem"]
+    cry, gas = CE.find_logs(a.out, stem, "02_crystal_td"), CE.find_logs(a.out, stem, "03_gas_td")
+    if cry and gas and not a.restart:
+        rows, dEST = CE.compare_td(cry, gas)
+        print(f"晶体场 (背景电荷) 与气相的激发能 (同一几何、同一方法)：")
+        print(f"  {'态':<4s} {'晶体 / eV':>10s} {'气相 / eV':>10s} {'位移 / meV':>11s} {'f 晶体':>8s} {'f 气相':>8s}")
+        for r in rows:
+            print(f"  {r['state']:<4s} {r['E_crystal']:10.3f} {r['E_gas']:10.3f} {r['shift_meV']:11.0f} "
+                  f"{r['f_crystal']:8.4f} {r['f_gas']:8.4f}")
+        if dEST:
+            print(f"  ΔE(S1–T1)：晶体 {dEST[0]:.3f} eV，气相 {dEST[1]:.3f} eV")
+        print("  晶体场的 fchk 可直接用于 hole-electron / orbital-fig (环境不在波函数中)")
+        return
+    log = CE.find_logs(a.out, stem, "01_optH")
+    q = None
+    if a.charges:
+        from .oniom import read_charges
+        q = read_charges(a.charges)
+    if log is None and q is None:
+        raise SystemExit(f"{a.out} 中没有 {stem}_01_optH.log；或用 --charges 直接给出单体电荷")
+    info = CE.write_stage2(a.out, log, q, a.nstates, a.level, a.radius if a.radius != 6.0 else None)
+    print(f"第 2 步：{info['n_env']} 个环境分子 → {info['n_charges']} 个背景电荷 (单分子电荷和 {info['sum_q']:+.3f})；"
+          f"{info['note']}")
+    print(f"已写出 {stem}_02_crystal_td.gjf (晶体场) 与 {stem}_03_gas_td.gjf (气相，同一几何)、{stem}_cluster.xyz")
+    print(f"  算完后把两个 log 放回 {a.out}，再运行：mobilis embed-gen --out {a.out}  → 激发能位移")
+
+
+def cmd_orbital_fig(a):
+    import os
+    from . import orbplot as OP
+    from .wavefunction import Wavefunction
+    w = Wavefunction(a.fchk)
+    stem = os.path.splitext(a.fchk)[0]
+    out = a.out or stem + "_orbitals.png"
+    orbs = [x.strip() for x in a.orbitals.split(",") if x.strip()]
+    info = OP.orbital_figure(w, out, orbs, a.iso, a.iso_frac, a.spacing, a.scheme, style=a.style,
+                             levels=not a.no_levels, cube_prefix=stem if a.cubes else None, dpi=a.dpi)
+    for lab, e, iso in zip(info["orbitals"], info["energies_eV"], info["isovalues"]):
+        print(f"{lab:<8s} {e:8.3f} eV   等值 {iso:.4f}")
+    if "gap_eV" in info:
+        print(f"HOMO–LUMO 能隙 {info['gap_eV']:.3f} eV；|φ_H| 与 |φ_L| 的重叠 {info['overlap_abs']:.3f}，"
+              f"|φ|² 质心距离 {info['centroid_distance_A']:.2f} Å")
+    if a.cubes:
+        cubes = [f"{stem}_{lab}.cub" for lab in info["orbitals"]]
+        iso = float(np.mean(info["isovalues"]))
+        OP.write_vmd(stem + "_orbitals.vmd", cubes, iso)
+        OP.write_pml(stem + "_orbitals.pml", cubes, iso)
+        print(f"已写出 cube 文件与 {stem}_orbitals.vmd (VMD: source)、{stem}_orbitals.pml (PyMOL: run)")
+    print(f"已写出 {out}")
+
+
+def cmd_hole_electron(a):
+    import os
+    from . import orbplot as OP
+    from .wavefunction import Wavefunction, write_cube
+    w = Wavefunction(a.fchk)
+    res, ch, ce = OP.hole_electron(w, a.log, a.state, a.spacing)
+    mult = res["multiplicity"].split("-")[0]
+    print(f"Excited State {a.state} ({mult}, {res['E_eV']:.3f} eV)：{res['n_configs']} 个组态，打印出的权重 "
+          f"{res['weight_printed']:.3f}")
+    print(f"  Sr = {res['Sr']:.3f}，Sm = {res['Sm']:.3f}，D = {res['D_A']:.2f} Å，H = {res['H_A']:.2f} Å，t = {res['t_A']:.2f} Å，"
+          f"Δσ = {res['delta_sigma_A']:.2f} Å")
+    print(f"  性质：{OP.classify(res)}")
+    if res["weight_printed"] < 0.45:
+        print("  [注意] 输出只列出系数 > 0.1 的组态；需要完整组态时在 TD 计算中加 iop(9/40=4)")
+    stem = os.path.splitext(a.log)[0]
+    out = a.out or f"{stem}_S{a.state}_hole_electron.png"
+    OP.hole_electron_figure(w, res, ch, ce, out)
+    if a.cubes:
+        write_cube(f"{stem}_S{a.state}_hole.cub", ch)
+        write_cube(f"{stem}_S{a.state}_electron.cub", ce)
+    print(f"已写出 {out}")
+
+
+def cmd_geom_diff(a):
+    import os
+    from . import orbplot as OP
+    from .bench import molecule_from_file
+    sym, X0 = molecule_from_file(a.ref)
+    for f in a.others:
+        s2, X = molecule_from_file(f)
+        if [x.capitalize() for x in s2] != [x.capitalize() for x in sym]:
+            raise SystemExit(f"{f}: 原子顺序或元素与 {a.ref} 不同")
+        gc = OP.geometry_change(sym, X0, X, not a.all_atoms_fit)
+        lab = f"{os.path.basename(f)} vs {os.path.basename(a.ref)}"
+        print(f"{lab}: RMSD {gc['rmsd_all']:.3f} Å (重原子 {gc['rmsd_heavy']:.3f} Å)，最大位移 {gc['max_disp']:.3f} Å "
+              f"({sym[gc['max_atom']]}{gc['max_atom'] + 1})")
+        for i, j, si, sj, b0, b1, db in gc["bonds"][:a.top]:
+            print(f"    {si}{i + 1}–{sj}{j + 1}: {b0:.3f} → {b1:.3f} Å ({db:+.3f})")
+        if a.out:
+            p = f"{a.out}_{os.path.splitext(os.path.basename(f))[0]}.png"
+            OP.geometry_figure(sym, X0, gc, p, lab)
+            print(f"    已写出 {p}")
 
 
 def cmd_orbitals(a):
@@ -420,7 +606,7 @@ def cmd_kmc(a):
               f"ΔG = 0 时 k/k_Marcus = {sm['ratio_to_marcus_dG0']:.3f}")
     r = run_kmc(g, lam, a.temp, method=a.rate, lam_out=a.lam_out, hw=a.hw, carrier=a.carrier, sigma=a.sigma,
                 supercell=a.supercell, field=[float(x) for x in a.field.split()], walkers=a.walkers, steps=a.steps,
-                fgr=fgr)
+                fgr=fgr, omega_cm=_omega_eff(a))
     print(f"KMC ({a.carrier}, {a.rate}, EHT 转移积分, 位点 {r['n_sites']}, 跳跃 {r['hops']:,})")
     print("迁移率主值 / cm²V⁻¹s⁻¹: " + ", ".join(f"{w:.4g}" for w in r["mu_principal"]) +
           f"   平均 {r['mu_avg']:.4g} ± {r['mu_avg_err']:.2g}")
@@ -499,7 +685,7 @@ def _tvcf_pair(initial, final, modes, floor_cm):
 
 def _tvcf_couplings(a, pair):
     """Couplings of the tvcf command from its options (None where not given)."""
-    from .tvcf import ht_from_au, mu_from_fosc, read_mode_table, read_vector
+    from .tvcf import ht_from_au, mu_from_fosc, read_mode_table
     mu = None
     if a.mu:
         mu = np.array([float(x) for x in a.mu.replace(";", ",").split(",") if x.strip()])
@@ -511,7 +697,8 @@ def _tvcf_couplings(a, pair):
     ht_mu = ht_from_au(pair, read_mode_table(a.ht_dipole, 3)) if a.ht_dipole else None
     nac = None
     if a.nac:
-        nac = pair.project_cartesian(read_vector(a.nac, len(getattr(pair, "masses", [])) or None))
+        from .socnac import read_nac
+        nac = pair.project_cartesian(read_nac(a.nac, len(getattr(pair, "masses", [])) or None))
     elif a.nac_modes:
         nac = ht_from_au(pair, read_mode_table(a.nac_modes, 1)[:, 0])
     ht_soc = ht_from_au(pair, read_mode_table(a.ht_soc, 1)[:, 0]) if a.ht_soc else None
@@ -577,32 +764,2127 @@ def cmd_tvcf(a):
 
 
 def cmd_tadf(a):
-    """S1/T1 kinetics of a (TADF) emitter: k_r, k_IC, k_ISC, k_RISC, k_nr(T1), k_p by TVCF, then lifetimes and PLQY."""
+    """S1/T1(/T2/T3…) kinetics of a (TADF) emitter: k_r, k_IC, k_ISC, k_RISC, k_nr(T1), k_p by TVCF, then lifetimes
+    and PLQY; with higher triplets the multistate kinetics and the rates an experiment would extract from them."""
     import json as _json
     from .tvcf import DEBYE_AU, Emitter
     f = DEBYE_AU if a.mu_debye else 1.0
-    em = Emitter(a.s0, a.s1, a.t1, a.soc, a.fosc, a.e_vert, (a.mu_s1 or 0.0) * f, (a.mu_t1 or 0.0) * f, a.soc_t1s0,
-                 a.nac or None, a.e_s1, a.e_t1, a.n_refr, a.floor_cm, a.damping_fs)
+    table = {}
+    if a.soc_file:
+        from .socnac import read_soc, soc_summary, soc_value
+        table = read_soc(a.soc_file)
+        print(f"SOC ({os.path.basename(a.soc_file)}): {soc_summary(table)} cm⁻¹")
+
+    def pick(val, s, t):
+        if val is not None:
+            return val
+        return soc_value(table, s, t) if table else None
+    if a.energies:
+        en = json.load(open(a.energies, encoding="utf-8"))
+        a.e_s1 = a.e_s1 if a.e_s1 is not None else en["E_S1"]
+        a.e_t1 = a.e_t1 if a.e_t1 is not None else en["E_T1"]
+        if a.e_t2 is None and "E_T2" in en and (a.soc_t2 is not None or a.soc_file):
+            a.e_t2 = en["E_T2"]
+        if a.e_t3 is None and "E_T3" in en and (a.soc_t3 is not None or a.soc_file):
+            a.e_t3 = en["E_T3"]
+        print(f"能量 ({os.path.basename(a.energies)})：S1 {a.e_s1:.3f}，T1 {a.e_t1:.3f}"
+              + (f"，T2 {a.e_t2:.3f}" if a.e_t2 is not None else "") + (f"，T3 {a.e_t3:.3f}" if a.e_t3 is not None else "")
+              + " eV")
+    soc = pick(a.soc, "S1", "T1")
+    if soc is None:
+        raise SystemExit("需要 S1–T1 的 SOC：--soc 或 --soc-file")
+    soc_t1s0 = pick(a.soc_t1s0, "S0", "T1") or 0.0
+    trip = []
+    for n, fchk, e, v in (("T2", a.t2, a.e_t2, a.soc_t2), ("T3", a.t3, a.e_t3, a.soc_t3)):
+        if fchk or e is not None:
+            if e is None and not fchk:
+                continue
+            sv = pick(v, "S1", n)
+            if sv is None:
+                raise SystemExit(f"需要 S1–{n} 的 SOC：--soc-{n.lower()} 或 --soc-file 中的 S1 {n}")
+            trip.append({"name": n, "fchk": fchk or None, "e": e, "soc": sv})
+    if any(t["fchk"] and t["e"] is None for t in trip):
+        from .tvcf import Pair
+        for t in trip:
+            if t["e"] is None:
+                t["e"] = Pair.from_fchk(t["fchk"], a.s0).dE_fchk
+    em = Emitter(a.s0, a.s1, a.t1, soc, a.fosc, a.e_vert, (a.mu_s1 or 0.0) * f, (a.mu_t1 or 0.0) * f, soc_t1s0,
+                 a.nac or None, a.e_s1, a.e_t1, a.n_refr, a.floor_cm, a.damping_fs, triplets=trip, k_tt=a.k_tt,
+                 ht_mu=a.ht_dipole or None, ht_soc=a.ht_soc or None, ht_sv=a.ht_sv or None,
+                 sv_samples=a.sv_samples, atoms=range(a.qm_atoms) if a.qm_atoms else None,
+                 freeze_below=a.freeze_below, curvilinear=a.curvilinear, env=_env_cage(a),
+                 duschinsky=a.duschinsky)
     sm = em.summary()
     print(f"S1 = {sm['E_S1_eV']:.3f} eV, T1 = {sm['E_T1_eV']:.3f} eV, ΔE_ST = {1000 * sm['dE_ST_eV']:.0f} meV; "
           f"λ(S1→S0) = {1000 * sm['lambda_S1S0_eV']:.0f} meV, λ(S1→T1) = {1000 * sm['lambda_S1T1_eV']:.0f} meV, "
           f"λ(T1→S0) = {1000 * sm['lambda_T1S0_eV']:.0f} meV")
+    for t in em.triplets:
+        print(f"{t['name']} = {t['e']:.3f} eV (S1 − {t['name']} = {1000 * (em.e_s1 - t['e']):.0f} meV), "
+              f"SOC(S1,{t['name']}) = {t['soc']:.3g} cm⁻¹, " + ("自身的 fchk" if t["pair"] else "使用 T1 的势能面"))
+    if em.triplets:
+        print(f"三重态之间的内转换 T(n+1) → T(n)：{a.k_tt:.1e} s⁻¹ (反向按细致平衡)")
     for w in em.warnings:
         print("注意：" + w)
     res = []
-    for T in [float(x) for x in str(a.temps).replace(";", ",").split(",") if x.strip()]:
+    temps = [float(x) for x in str(a.temps).replace(";", ",").split(",") if x.strip()]
+    exp_t = None
+    if getattr(a, "exp_temp", ""):
+        from . import tempcmp as TC
+        exp_t = TC.read_exp_temp(a.exp_temp)
+        temps = sorted(set(temps) | set(float(t) for t in exp_t["T"]))
+        print(f"变温实验 ({os.path.basename(a.exp_temp)})：{len(exp_t['T'])} 个温度，"
+              f"{', '.join(TC.LABEL[k] for k in exp_t if k != 'T')}")
+    for T in temps:
         r = em.rates(T)
+        r["T_K"] = T
         print(f"T = {T:.0f} K: k_r = {r['k_r_S1']:.2e}, k_IC = {r['k_IC_S1']:.2e}, k_ISC = {r['k_ISC']:.2e}, "
               f"k_RISC = {r['k_RISC']:.2e}, k_p = {r['k_p_T1']:.2e}, k_nr(T1) = {r['k_nr_T1']:.2e} s⁻¹")
-        print(f"        τ_瞬时 = {r['tau_prompt_s'] * 1e9:.3g} ns，τ_延迟 = {r['tau_delayed_s'] * 1e6:.3g} μs，"
-              f"PLQY = {r['PLQY_total']:.3f} (瞬时 {r['PLQY_prompt']:.3f}，延迟 {r['PLQY_delayed']:.3f})")
+        if "k_ISC_range" in r:
+            print(f"        HT + 自旋–振动 (二阶，经 T2)：k_ISC = {r['k_ISC']:.2e} ({r['k_ISC_range'][0]:.2e}–"
+                  f"{r['k_ISC_range'][1]:.2e})，k_RISC = {r['k_RISC']:.2e} ({r['k_RISC_range'][0]:.2e}–"
+                  f"{r['k_RISC_range'][1]:.2e}) s⁻¹；FC：k_ISC {r['k_ISC_FC']:.2e}，k_RISC {r['k_RISC_FC']:.2e}；"
+                  f"范围来自 {r['sv_samples']} 组随机相对符号")
+        elif "k_ISC_FC" in r:
+            print(f"        Herzberg–Teller：k_ISC = {r['k_ISC']:.2e} (FC {r['k_ISC_FC']:.2e})，"
+                  f"k_RISC = {r['k_RISC']:.2e} (FC {r['k_RISC_FC']:.2e}) s⁻¹")
+        if "k_r_S1_FC" in r and r["k_r_S1_FC"]:
+            print(f"        Herzberg–Teller：k_r = {r['k_r_S1']:.2e} (FC {r['k_r_S1_FC']:.2e}) s⁻¹")
+        if "multistate" in r:
+            ms = r["multistate"]
+            for t in em.triplets:
+                n = t["name"]
+                print(f"        S1 → {n}: k_ISC = {r[f'k_ISC_S1{n}']:.2e}, {n} → S1: k_RISC = {r[f'k_RISC_{n}S1']:.2e} s⁻¹")
+            share = "，".join(f"{k} {100 * v:.0f}%" for k, v in sorted(ms["RISC_share"].items()))
+            print(f"        多态动力学：τ_瞬时 = {ms['tau_prompt_s'] * 1e9:.3g} ns，τ_延迟 = {ms['tau_delayed_s'] * 1e6:.3g} μs，"
+                  f"PLQY = {ms['PLQY_total']:.3f} (瞬时 {ms['PLQY_prompt']:.3f}，延迟 {ms['PLQY_delayed']:.3f})")
+            print(f"        RISC 通量：{share}；三重态预平衡 k_RISC = {ms['k_RISC_eq']:.2e} s⁻¹")
+            if "k_RISC_app" in ms:
+                print(f"        按实验方法 (τ、Φ 两态模型) 提取：k_r = {ms['k_r_app']:.2e}，k_ISC = {ms['k_ISC_app']:.2e}，"
+                      f"k_RISC = {ms['k_RISC_app']:.2e} s⁻¹")
+        else:
+            print(f"        τ_瞬时 = {r['tau_prompt_s'] * 1e9:.3g} ns，τ_延迟 = {r['tau_delayed_s'] * 1e6:.3g} μs，"
+                  f"PLQY = {r['PLQY_total']:.3f} (瞬时 {r['PLQY_prompt']:.3f}，延迟 {r['PLQY_delayed']:.3f})")
         if r["peak_nm"]:
             print(f"        S1 发射峰 {r['peak_nm']:.0f} nm")
+        if a.unc_gap or a.unc_soc or (a.unc_ktt and em.triplets):
+            ktt = tuple(float(x) for x in a.unc_ktt.split(",")) if a.unc_ktt else None
+            u = em.uncertainty(T, a.unc_samples, a.unc_gap, a.unc_soc, ktt, a.unc_tn, nominal=r)
+            print(f"        不确定度 ({a.unc_samples} 次抽样；ΔE_ST ± {1000 * a.unc_gap:.0f} meV，SOC × e^(±{a.unc_soc:g})"
+                  + (f"，Tn − T1 ± {1000 * a.unc_tn:.0f} meV，k_TT {ktt[0]:.0e}–{ktt[1]:.0e}" if em.triplets and ktt else "")
+                  + ")：中位数 [68% 区间] (95% 区间)")
+            for key, lab, f in (("k_ISC", "k_ISC", 1), ("k_RISC", "k_RISC (T1→S1)", 1), ("k_RISC_app", "k_RISC (实验提取)", 1),
+                                ("k_ISC_app", "k_ISC (实验提取)", 1), ("tau_prompt_s", "τ_瞬时 / ns", 1e9),
+                                ("tau_delayed_s", "τ_延迟 / μs", 1e6), ("PLQY_total", "PLQY", 1)):
+                if key in u:
+                    v = [x * f for x in u[key]]
+                    print(f"          {lab:<18s} {v[2]:.3g} [{v[1]:.3g}–{v[3]:.3g}] ({v[0]:.3g}–{v[4]:.3g})")
+            r["uncertainty"] = u
+        if a.disorder:
+            from . import disorder as DS
+            sh = DS.load(a.disorder, a.disorder_samples, a.disorder_res, a.t2_shift, a.disorder_center)
+            dz = em.disorder(T, sh, nominal=r)
+            ms = r.get("multistate") or {}
+            print(f"        静态无序 ({dz['n_sites']} 个位点；σ(S1) {1000 * dz['sigma_S1_eV']:.0f}，σ(T1) "
+                  f"{1000 * dz['sigma_T1_eV']:.0f}，σ(T2) {1000 * dz['sigma_T2_eV']:.0f} meV；ΔE_ST {1000 * dz['gap_mean_eV']:.0f} ± "
+                  f"{1000 * dz['gap_sigma_eV']:.0f} meV)：系综瞬态，瞬时、延迟部分分别按实验方法分析")
+            for key, lab, f in (("tau_prompt_s", "τ_瞬时 / ns", 1e9), ("tau_delayed_s", "τ_延迟 / μs", 1e6),
+                                ("k_ISC_app", "k_ISC (实验提取)", 1), ("k_RISC_app", "k_RISC (实验提取)", 1),
+                                ("PLQY_total", "PLQY", 1)):
+                one = ms.get(key, r.get(key))
+                if dz.get(key) is not None:
+                    print(f"          {lab:<18s} 系综 {dz[key] * f:.3g}" + (f"   (单一位点 {one * f:.3g})" if one else ""))
+            if dz.get("k_RISC_app_range"):
+                lo_, hi_ = dz["k_RISC_app_range"]
+                print(f"          延迟衰减非单指数 (拟合 rms log {dz['fit_rms_log_delayed']:.2f})：τ_延迟 按强度平均 "
+                      f"{dz['tau_delayed_int_s'] * 1e6:.3g} μs、按初始衰减 {dz['tau_delayed_amp_s'] * 1e6:.3g} μs → "
+                      f"k_RISC (实验提取) {lo_:.3g}–{hi_:.3g} s⁻¹ (取决于实验的拟合窗口)")
+            pc = dz["k_RISC_site_percentiles"]
+            print(f"          各位点 k_RISC：中位数 {pc[2]:.3g}，68% {pc[1]:.3g}–{pc[3]:.3g}，平均 {dz['mean_of_site_k_RISC']:.3g} s⁻¹")
+            r["disorder"] = dz
         res.append({k: v for k, v in r.items() if k not in ("E_eV", "spectrum")})
+        if a.ablate:
+            from . import ablation as AB
+            exp = {kv.split("=")[0].strip(): float(kv.split("=")[1]) for kv in a.exp.split(",") if "=" in kv}
+            rows = AB.run(em, T, exp or None)
+            print(f"        消融分析 (T = {T:.0f} K)：逐项关闭后的速率；倍数 = k_RISC / 完整模型")
+            print(f"        {'模型':<28s} {'ΔE_ST/meV':>9} {'k_r':>9} {'k_ISC':>9} {'k_RISC':>9} {'倍数':>7} {'τ_d/μs':>8} "
+                  f"{'PLQY':>5}" + ("  rms log10(计算/实验)" if exp else ""))
+            for x in rows:
+                print(f"        {x['label']:<28s} {1000 * x['dE_ST_eV']:9.0f} {x['k_r_S1']:9.2e} {x['k_ISC']:9.2e} "
+                      f"{x['k_RISC_obs']:9.2e} {x['ratio_k_RISC']:7.2f} {x['tau_delayed_s'] * 1e6:8.3g} "
+                      f"{x['PLQY_total']:5.2f}" + (f"  {x['rms_log_err']:.2f}" if exp and x.get("rms_log_err") is not None
+                                                  else ""))
+            res[-1]["ablation"] = rows
+    tcmp = None
+    if exp_t is not None:
+        tcmp = TC.compare(res, exp_t)
+        print("计算与变温实验 (Arrhenius 拟合 ln k = ln A − E_a / k_B T)：")
+        for k, r in tcmp.items():
+            if k == "plqy":
+                continue
+            ea_e, ea_c = r.get("arrhenius_exp"), r.get("arrhenius_calc")
+            print(f"  {TC.LABEL[k]:<7s} E_a：实验 {ea_e['Ea_meV']:.0f} meV (R² {ea_e['r2']:.2f})，" if ea_e else
+                  f"  {TC.LABEL[k]:<7s} E_a：实验 —，", end="")
+            print(f"计算 {ea_c['Ea_meV']:.0f} meV" if ea_c else "计算 —", end="")
+            print(f"；rms log10(计算/实验) = {r['rms_log10']:.2f}" if "rms_log10" in r else "")
+        figp = (os.path.splitext(a.out)[0] if a.out else "tadf") + "_arrhenius.png"
+        if TC.figure(tcmp, figp, os.path.basename(a.s1)):
+            print(f"已写出 {figp}")
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
-            _json.dump({**sm, "SOC_cm-1": a.soc, "results": res}, fh, indent=1)
+            _json.dump({**sm, "SOC_cm-1": soc, "SOC_T1S0_cm-1": soc_t1s0, "k_TT_s-1": a.k_tt if em.triplets else None,
+                        "results": res, "temperature_comparison": tcmp}, fh, indent=1, default=float)
         print(f"已写出 {a.out}")
+
+
+def cmd_spectrum(a):
+    """Vibronic absorption / fluorescence / phosphorescence spectra: peak, FWHM, Stokes shift, comparison with
+    measured spectra (CSV + PNG)."""
+    from . import spectra as SP
+    from .tvcf import DEBYE_AU, Pair, ht_from_au, mu_from_fosc, _mode_table
+    exps = {}
+    for name, path in (("absorption", a.exp_abs), ("fluorescence", a.exp_fl), ("phosphorescence", a.exp_phos)):
+        if path:
+            exps[name] = SP.read_spectrum(path)
+    ht = None
+    if a.ht_dipole:
+        pr = Pair.from_fchk(a.s1, a.s0, floor_cm=a.floor_cm)
+        ht = ht_from_au(pr, _mode_table(a.ht_dipole, pr.n, 3))
+    mu = None
+    if a.fosc is not None:
+        ev = a.e_vert or a.e_s1 or Pair.from_fchk(a.s1, a.s0).dE_fchk
+        mu = mu_from_fosc(a.fosc, ev)
+    elif a.mu is not None:
+        mu = a.mu * (DEBYE_AU if a.mu_debye else 1.0)
+    if ht is not None and mu is None:
+        raise SystemExit("--ht-dipole 需要 --fosc 或 --mu (HT 项相对于 FC 项的大小)")
+    rows = []
+    prefix = a.out or "spectrum"
+    env = _env_cage(a)
+    for T in [float(x) for x in str(a.temps).replace(";", ",").split(",") if x.strip()]:
+        b = SP.emitter_spectra(a.s0, a.s1, a.t1 or None, T, a.e_s1, a.e_t1, mu, ht, a.damping_fs, a.broaden,
+                               a.floor_cm, atoms=range(a.qm_atoms) if a.qm_atoms else None,
+                               freeze_below=a.freeze_below, curvilinear=a.curvilinear, env=env,
+                               duschinsky=a.duschinsky)
+        print(f"T = {T:g} K (E00(S1) = {b['E00_S1_eV']:.3f} eV" + (f"，展宽 FWHM {a.broaden:g} meV" if a.broaden else "") + ")")
+        bands = {k: v for k, v in b.items() if k in ("absorption", "fluorescence", "phosphorescence")}
+        summ = {}
+        for name, (E, I) in bands.items():
+            sm = SP.summarize(E, I)
+            summ[name] = sm
+            line = (f"  {name:<16s} 峰 {sm['peak_nm']:.1f} nm ({sm['peak_eV']:.3f} eV)，FWHM {sm['fwhm_nm']:.1f} nm / "
+                    f"{sm['fwhm_meV']:.0f} meV")
+            if name in exps:
+                c = SP.compare(E, I, *exps[name], shift=a.shift)
+                line += (f"；实验 峰 {c['exp']['peak_nm']:.1f} nm，FWHM {c['exp']['fwhm_nm']:.1f} nm / "
+                         f"{c['exp']['fwhm_meV']:.0f} meV → Δ峰 {c['d_peak_nm']:+.1f} nm ({c['d_peak_meV']:+.0f} meV)，"
+                         f"ΔFWHM {c['d_fwhm_nm']:+.1f} nm，形状重叠 {c['overlap']:.3f}"
+                         + (f" (计算谱平移 {c['shift_meV']:+.0f} meV)" if a.shift else ""))
+                summ[name]["compare"] = c
+            print(line)
+            if name != "absorption":
+                shp = SP.band_shape(E, I)
+                summ[name]["shape"] = shp
+                shs = [f"{'低能侧肩峰' if k == 'low' else '高能侧肩峰'} {v['height']:.2f} (距峰 {v['offset_meV']:.0f} meV)"
+                       for k, v in shp["shoulders"].items() if v]
+                print(f"      主峰宽度 {shp['main_peak_fwhm_meV']:.0f} meV"
+                      + (" (肩峰一侧用另一侧的半宽镜像)" if shp["main_peak_mirrored_side"] else "")
+                      + f"；0.55 / 0.45 高度处的宽度 {shp['fwhm_055_meV']:.0f} / {shp['fwhm_045_meV']:.0f} meV"
+                      + ("；" + "，".join(shs) if shs else ""))
+                for w in shp["warnings"]:
+                    print(f"      [提示] {w}")
+                lf = b.get("low_frequency", {}).get(name)
+                if lf:
+                    summ[name]["low_frequency"] = lf
+                    print(f"      低频模 (< {lf['cut_cm-1']:.0f} cm⁻¹)：λ {lf['lambda_low_meV']:.0f} / {lf['lambda_meV']:.0f} meV；"
+                          f"它们使每条振动峰 (含 0-0 峰) 展宽约 {lf['fwhm_gauss_low_meV']:.0f} meV (位移振子估计)")
+                    if lf["soft_modes"]:
+                        print("      S > 0.5 的软模：" + "，".join(f"{m['freq_cm-1']:.0f} cm⁻¹ S {m['S']:.2f}"
+                                                         for m in lf["soft_modes"][:6])
+                              + " (大振幅扭转，对简谐近似与环境敏感)")
+        if "absorption" in summ and "fluorescence" in summ:
+            st = summ["absorption"]["peak_eV"] - summ["fluorescence"]["peak_eV"]
+            print(f"  Stokes 位移 {1000 * st:.0f} meV ({summ['fluorescence']['peak_nm'] - summ['absorption']['peak_nm']:.1f} nm)")
+        tag = f"{prefix}_{T:g}K"
+        with open(tag + ".csv", "w", encoding="utf-8") as fh:
+            names = list(bands)
+            fh.write("E_eV," + ",".join(names) + "\n")
+            grid = np.linspace(min(E.min() for E, _ in bands.values()), max(E.max() for E, _ in bands.values()), 3000)
+            cols = [np.interp(grid, E, I, left=0, right=0) for E, I in bands.values()]
+            for k, e in enumerate(grid):
+                fh.write(f"{e:.5f}," + ",".join(f"{c[k]:.6e}" for c in cols) + "\n")
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(5, 3.4))
+        if a.shift:
+            for name in exps:
+                if name in summ:
+                    d = summ[name]["compare"]["shift_meV"] / 1000
+                    E, I = bands[name]
+                    bands[name] = (E + d, I)
+        SP.plot(ax, bands, exps, unit=a.unit)
+        ax.set_title(f"{os.path.basename(prefix)}  {T:g} K", fontsize=9)
+        fig.tight_layout()
+        fig.savefig(tag + ".png", dpi=300)
+        plt.close(fig)
+        print(f"  已写出 {tag}.csv、{tag}.png")
+        rows.append({"T": T, **{k: {kk: vv for kk, vv in v.items()} for k, v in summ.items()}})
+    with open(prefix + "_summary.json", "w", encoding="utf-8") as fh:
+        json.dump(rows, fh, indent=1, default=float)
+
+
+def cmd_ht_gen(a):
+    """Displaced-geometry Gaussian inputs for Herzberg–Teller derivatives (dipole or SOC)."""
+    from . import htderiv as H
+    man = H.write_jobs(a.fchk, a.out, a.kind, a.modes, a.top, a.step or None, a.route or None, a.nproc, a.mem, a.charge,
+                       a.mult, a.fmin, a.fmax or None, a.temp)
+    n = len(man["jobs"])
+    print(f"{a.fchk}: {man['n_modes']} 个简正模，选 {n} 个 ({a.modes}"
+          + (f"，按核平面外位移 × 热振幅排序取前 {a.top}" if a.modes == "auto" and a.kind == "soc" else "") + ")")
+    print("  模: " + ", ".join(f"{j['mode']} ({j['freq_cm']:.0f})" for j in man["jobs"]))
+    print(f"已写出 {2 * n + 1} 个 Gaussian 输入、run_ht.bat 与 manifest.json 到 {a.out}")
+    print(f"路由：{man['route']}")
+    if a.kind == "soc":
+        print("每个作业算完后用 PySOC 得到 SOC (run_ht.bat 中已写好)；也可以把 ORCA 或表格结果存为 作业名_soc.csv")
+    print(f"全部算完后运行：python -m mobility_tool ht-read {a.out}")
+
+
+def cmd_ht_read(a):
+    """dμ/dQ or dSOC/dQ from the finished displaced-geometry jobs → table for tvcf / tadf / spectrum."""
+    from . import htderiv as H
+    res = H.read_jobs(a.dir, a.state, tuple(x.strip() for x in a.pair.split(",")))
+    out = a.out or os.path.join(a.dir, f"ht_{res['kind']}.csv")
+    H.write_table(res, out)
+    man = json.load(open(os.path.join(a.dir, "manifest.json"), encoding="utf-8"))
+    st = H.ht_strength(res, man["fchk"], a.temp)
+    unit = "a.u." if res["kind"] == "dipole" else "cm⁻¹"
+    v0 = np.linalg.norm(res["v0"]) if res["kind"] == "dipole" else res["v0"]
+    print(f"参考结构：|{'μ' if res['kind'] == 'dipole' else 'SOC'}0| = {v0:.4g} {unit}；"
+          f"{len(res['rows'])} 个模的热 HT 项 Σ g²⟨Q²⟩ = {st['HT_sq']:.3g} ({unit})²，与 |V0|² 之比 {st['ratio']:.3g} ({a.temp:g} K)")
+    for k, f, c in st["modes"][:10]:
+        print(f"  模 {k:4d}  {f:7.1f} cm⁻¹  g²⟨Q²⟩ = {c:.3g}  ({100 * c / max(st['HT_sq'], 1e-300):.0f}%)")
+    if res["kind"] == "dipole":
+        bad = [r for r in res["rows"] if r["nonlinearity"] > 0.3]
+        if bad:
+            print(f"注意：{len(bad)} 个模的 ±δ 差别非线性 (> 30%)，可减小 --step 重算：" + ", ".join(str(r['mode']) for r in bad[:10]))
+    print(f"已写出 {out} (用于 tadf / tvcf / spectrum 的 --ht-{'dipole' if res['kind'] == 'dipole' else 'soc'})")
+    if res.get("lambda_T1T2") is not None:
+        svp = os.path.join(os.path.dirname(out) or ".", "ht_sv.csv")
+        H.write_sv_table(res, svp)
+        lam = res["lambda_T1T2"]
+        top = np.argsort(-lam)[:5]
+        print(f"T1–T2 振动耦合 (线性振动耦合模型，T2−T1 = {1000 * res['T1T2_gap_eV']:.0f} meV)：λ 最大的模 (eV / √amu·a0) "
+              + ", ".join(f"{k + 1} ({lam[k]:.3g})" for k in top if lam[k] > 0))
+        if res.get("SOC_S1T2"):
+            print(f"⟨S1|H_SO|T2⟩ = {res['SOC_S1T2']:.3g} cm⁻¹ → 自旋–振动耦合表 {svp} (tadf --ht-sv)")
+        else:
+            print("参考结构的 SOC 文件中没有 S1–T2，无法写出自旋–振动耦合 (只写出了 λ)")
+
+
+def cmd_hl_gen(a):
+    """ORCA input for STEOM-DLPNO-CCSD (or bt-PNO-STEOM-CCSD) singlet and triplet excitation energies."""
+    from .hlenergy import write_orca_input
+    p = write_orca_input(a.geom, a.out, a.method, a.nroots, a.nproc, a.maxcore, a.charge, a.mult, a.solvent or None)
+    print(f"已写出 {p} ({a.method}，单重态与三重态各 {a.nroots} 个根)；在同一结构上做一次 Gaussian TD (50-50) 作为 DFT 垂直能量，")
+    print("然后运行 hl-energies --dft-vert <Gaussian 输出> --hl-vert <ORCA 输出> --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk")
+
+
+def cmd_hl_energies(a):
+    """Adiabatic S1/T1/T2/T3 energies with the vertical correction of a higher-level method."""
+    from .hlenergy import composite
+    from .tvcf import Pair
+    e_s1 = a.e_s1 if a.e_s1 is not None else Pair.from_fchk(a.s1, a.s0).dE_fchk
+    e_t1 = a.e_t1 if a.e_t1 is not None else Pair.from_fchk(a.t1, a.s0).dE_fchk
+    r = composite(a.dft_vert, a.hl_vert, e_s1, e_t1, a.n_triplets)
+    print(f"DFT 绝热：S1 {e_s1:.3f} eV，T1 {e_t1:.3f} eV，ΔE_ST {1000 * r['dEST_DFT_adiab']:.0f} meV")
+    print(f"垂直 ΔE_ST：DFT {1000 * r['dEST_DFT_vert']:.0f} meV，高精度 {1000 * r['dEST_HL_vert']:.0f} meV；"
+          f"校正 S1 {1000 * r['corr_S1']:+.0f} meV，T1 {1000 * r['corr_T1']:+.0f} meV")
+    print(f"校正后绝热：S1 {r['E_S1']:.3f} eV，T1 {r['E_T1']:.3f} eV"
+          + "".join(f"，T{n} {r[f'E_T{n}']:.3f} eV" for n in range(2, a.n_triplets + 1) if f"E_T{n}" in r)
+          + f"；ΔE_ST {1000 * r['dEST']:.0f} meV")
+    with open(a.out, "w", encoding="utf-8") as fh:
+        json.dump(r, fh, indent=1)
+    print(f"已写出 {a.out} (tadf --energies {a.out})")
+
+
+def cmd_aggregate(a):
+    """Vibronic exciton spectra of the crystal (Holstein, one-particle approximation): Davydov splitting, H/J
+    character, 0–0/0–1 ratios, coherence number, FWHM of absorption and emission, with dilution (doped films) and
+    static or dynamic disorder."""
+    from . import aggregate as AG
+    from . import exciton as EX
+    from .ceds import CEDS
+    from .crystal import find_molecules, read_cif
+    from .spectra import summarize
+    crys = read_cif(a.cif)
+    ce = CEDS(crys, find_molecules(crys), cutoff=a.cutoff)
+    Y = np.asarray(ce.Y, float)
+    if a.charges and a.charges.lower() != "indo":
+        sym, q = EX.read_gaussian_transition_charges(a.charges, n_atoms=len(ce.sym))
+        src = os.path.basename(a.charges)
+    else:
+        r = EX.indo_cis(ce.sym, Y, n_states=4, n_occ=a.active, n_virt=a.active)
+        k = next((i for i, st in enumerate(r["states"]) if st["f"] >= 0.05), 0)
+        q = r["states"][k]["q"]
+        src = f"INDO/S–CIS S{k + 1}"
+    q = EX.neutralize(q)
+    if a.mu:
+        q = EX.rescale(q, Y, a.mu)
+    f_scr = a.screening if a.screening is not None else (1.0 / a.n_refr ** 2 if a.n_refr else 1.0)
+    # effective vibronic mode
+    if a.s0 and a.s1:
+        from .tvcf import Pair
+        pr = Pair.from_fchk(a.s1, a.s0)
+        em = AG.effective_mode(pr, a.cut_cm, a.temp)
+        w0, S = em["omega_eV"], em["S"]
+        e00 = a.e00 if a.e00 else pr.dE_fchk
+        sig = a.sigma / 1000 if a.sigma else max(em["sigma_low_eV"], 0.005)
+        print(f"有效振动模 (> {a.cut_cm:g} cm⁻¹)：ħω0 = {1000 * w0:.0f} meV ({w0 * 8065.54:.0f} cm⁻¹)，S = {S:.3f}；"
+              f"低频模 λ = {1000 * em['lambda_low_eV']:.0f} meV，谱线高斯宽度 σ = {1000 * sig:.1f} meV")
+    else:
+        w0, S = a.omega / 1000, a.hr
+        e00 = a.e00 or 3.0
+        sig = (a.sigma or 20.0) / 1000
+    nmol = len(ce.frames)
+    rows = EX.lattice_couplings(ce, Y, q, f_scr, r_max=a.r_max)
+    wd, _ = EX.davydov(rows, nmol)
+    print(f"{a.cif}: 跃迁电荷 {src}，|μ| = {np.linalg.norm(q @ Y) * EX.DEBYE:.2f} D，屏蔽 {f_scr:.3f}；"
+          f"k = 0 激子带 " + ", ".join(f"{x:.1f}" for x in wd) + " meV"
+          + (f"，Davydov 劈裂 {wd[-1] - wd[0]:.1f} meV" if nmol > 1 else ""))
+    md_stats = None
+    sc = tuple(int(x) for x in a.supercell.replace(",", " ").split())
+    if a.md_ps:
+        from .rigidmd import DEFAULTS, RigidCrystalMD, run_temperature
+        md = RigidCrystalMD(ce.crys, ce.frames, (ce.sym, ce.Y), sc)
+        fr = run_temperature(md, a.temp, dict(DEFAULTS, equil_ps=a.md_equil, prod_ps=a.md_ps))
+        md_stats = EX.md_coupling_stats(ce, md, fr, Y, q, f_scr)
+        print(f"刚体 MD {a.md_ps:g} ps：接触二聚体激子耦合的 σ_V 最大 {max(v['std'] for v in md_stats.values()):.2f} meV")
+    E = np.linspace(e00 - 0.25 - 4 * w0, e00 + 4 * w0 + 0.25, 3000)
+    rng = np.random.default_rng(a.seed)
+    J0, u, pos = AG.crystal_aggregate(ce, Y, q, sc, f_scr, a.r_max)
+    agg0 = AG.Aggregate(J0, u, e00, w0, S, a.vmax)
+    mono = agg0.monomer_reference(E, sig, a.temp)
+    ms_a, ms_e = summarize(E, mono["absorption"]), summarize(E, mono["emission"])
+    r_mono = mono["I00"] / mono["I0nu"][0]
+    print(f"单体：吸收 FWHM {ms_a['fwhm_meV']:.0f} meV，发射峰 {ms_e['peak_nm']:.1f} nm，FWHM {ms_e['fwhm_nm']:.1f} nm / "
+          f"{ms_e['fwhm_meV']:.0f} meV，I00/I01 = {r_mono:.3f}")
+    concs = [float(x) for x in a.conc.replace(";", ",").split(",") if x.strip()]
+    results = []
+    lines = {"monomer": (mono["absorption"], mono["emission"])}
+    for c in concs:
+        A = np.zeros_like(E)
+        I = np.zeros_like(E)
+        i00 = i01 = 0.0
+        nsite = nused = 0
+        nrep = a.realizations if (c < 1 or a.sigma_static or md_stats) else 1
+        for _ in range(nrep):
+            J = J0 if md_stats is None else AG.crystal_aggregate(ce, Y, q, sc, f_scr, a.r_max, md_stats, rng)[0]
+            occ = rng.random(len(J)) < c if c < 1 else None
+            if occ is not None and not occ.any():
+                continue
+            eps = rng.normal(0, a.sigma_static / 1000, len(J)) if a.sigma_static else None
+            sp = AG.Aggregate(J, u, e00, w0, S, a.vmax).spectra(E, sig, a.temp, occ, eps)
+            A += sp["absorption"]
+            I += sp["emission"]
+            i00 += sp["I00"]
+            i01 += sp["I0nu"][0]
+            nsite += sp["n_sites"]
+            nused += 1
+        sa, se = summarize(E, A), summarize(E, I)
+        ratio = i00 / i01 if i01 else float("nan")
+        ncoh = i00 / nused / mono["I00"] if nused else float("nan")      # 0–0 emission of one exciton vs one molecule
+        kind = "J 型 (0–0 增强)" if ratio > 1.05 * r_mono else ("H 型 (0–0 减弱)" if ratio < 0.95 * r_mono else "弱耦合")
+        print(f"c = {c:g}：吸收峰 {sa['peak_nm']:.1f} nm，FWHM {sa['fwhm_meV']:.0f} meV；发射峰 {se['peak_nm']:.1f} nm，"
+              f"FWHM {se['fwhm_nm']:.1f} nm / {se['fwhm_meV']:.0f} meV；I00/I01 = {ratio:.3f} (单体 {r_mono:.3f})，"
+              f"0–0 发射为单体的 {ncoh:.2f} 倍 (相干数) → {kind}")
+        results.append({"conc": c, "absorption": sa, "emission": se, "I00_I01": ratio, "N_coh": ncoh,
+                        "character": kind})
+        lines[f"c={c:g}"] = (A, I)
+    if a.out:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from .spectra import to_nm
+        fig, axs = plt.subplots(1, 2, figsize=(8, 3.2))
+        for name, (A, I) in lines.items():
+            for ax, y in zip(axs, (A, I)):
+                x, yy = to_nm(E, y)
+                ax.plot(x, yy, lw=1.4 if name != "monomer" else 1.0, ls="--" if name == "monomer" else "-", label=name)
+        axs[0].set_title("absorption", fontsize=9)
+        axs[1].set_title("emission", fontsize=9)
+        for ax in axs:
+            ax.set_xlabel("wavelength / nm")
+            ax.legend(fontsize=7, frameon=False)
+        fig.tight_layout()
+        fig.savefig(os.path.splitext(a.out)[0] + ".png", dpi=300)
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump({"cif": a.cif, "davydov_meV": [float(x) for x in wd], "omega_eV": w0, "S": S, "e00": e00,
+                       "sigma_eV": sig, "monomer": {"absorption": ms_a, "emission": ms_e, "I00_I01": r_mono},
+                       "results": results}, fh, indent=1, default=float)
+        print(f"已写出 {a.out} 与 {os.path.splitext(a.out)[0]}.png")
+
+
+def cmd_oniom_gen(a):
+    """ONIOM cluster (molecule in its crystal environment) for S0 / S1 / T1 optimizations and frequencies."""
+    from .ceds import CEDS
+    from .crystal import find_molecules, read_cif
+    from .oniom import build_cluster, read_charges, write_gjf
+    crys = read_cif(a.cif)
+    ce = CEDS(crys, [m for m in find_molecules(crys) if len(m["symbols"]) > 0.5 * max(len(x["symbols"]) for x in
+                                                                                       find_molecules(crys))])
+    cl = build_cluster(ce, a.radius)
+    q = read_charges(a.charges, len(ce.sym)) if a.charges else None
+    lv = a.level
+    jobs = {"S0": f"#p opt freq oniom({lv}:uff){'=embedcharge' if q is not None else ''} nosymm",
+            "S1": f"#p opt freq td(nstates=5,root=1) oniom({lv}:uff){'=embedcharge' if q is not None else ''} nosymm",
+            "T1": f"#p opt freq td(triplets,nstates=5,root=1) oniom({lv}:uff){'=embedcharge' if q is not None else ''} "
+                  "nosymm"}
+    os.makedirs(a.out, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(a.cif))[0]
+    for st, route in jobs.items():
+        info = write_gjf(os.path.join(a.out, f"{stem}_oniom_{st}.gjf"), cl, route, q, a.nproc, a.mem,
+                         f"{stem} {st} in the crystal (ONIOM, {a.radius:g} A shell)")
+    print(f"{a.cif}: 中心分子 {info['n_qm']} 个原子 (QM)，环境 {info['n_mol'] - 1} 个分子 (UFF，冻结)，共 {info['n_atoms']} 个原子；"
+          f"{'静电嵌入 (RESP 等电荷)' if q is not None else '机械嵌入 (无电荷；用 --charges 给出单体电荷可改为静电嵌入)'}")
+    print(f"已写出 S0/S1/T1 三个 ONIOM 输入到 {a.out}；算完 formchk 后：tadf / spectrum ... --qm-atoms {info['n_qm']}")
+
+
+def cmd_modes(a):
+    """Mode-resolved diagnostics of one transition: λ per mode, large-amplitude low-frequency modes, Duschinsky
+    purity, leave-one-out rates; Cartesian against curvilinear displacements."""
+    from . import modediag as MD
+    from .tvcf import Pair
+    p = Pair.from_fchk(a.initial, a.final, floor_cm=a.floor_cm, curvilinear=a.curvilinear, duschinsky=a.duschinsky)
+    for w in p.warnings:
+        print(w)
+    dE = a.de if a.de is not None else p.dE_fchk
+    nac = None
+    if a.nac:
+        from .socnac import read_nac
+        nac = p.project_cartesian(read_nac(a.nac, len(p.masses)))
+    r = MD.diagnose(p, a.temp, dE, nac, a.top, a.low_cm, a.damping_fs)
+    pc = Pair.from_fchk(a.initial, a.final, floor_cm=a.floor_cm, curvilinear=True)
+    print(f"{p.n} 个模，ΔE = {dE:.3f} eV，λ = {r['lambda_total_meV']:.0f} meV (其中 < {a.low_cm:g} cm⁻¹："
+          f"{r['lambda_low_meV']:.0f} meV)；内坐标位移给出 λ = {1000 * pc.lambda_f():.0f} meV")
+    risky = [m for m in r["modes"] if m["large_amplitude"]]
+    if risky:
+        print("大振幅低频模 (ω < 150 cm⁻¹ 且 S > 0.5，谐振近似最弱)：" + ", ".join(
+            f"{m['mode']} ({m['freq_cm']:.0f} cm⁻¹, S {m['S']:.2f})" for m in risky[:10]))
+    lab = "k_IC" if nac is not None else "FC 速率"
+    print(f"{lab} = {r['rate']:.3e}；逐一去掉一个模的位移" + ("与 NAC" if nac is not None else "") + " 后：")
+    for m in r["leave_one_out"][:a.top]:
+        print(f"  模 {m['mode']:4d} {m['freq_cm']:7.1f} cm⁻¹  S {m['S']:.3f}  → {m['rate_without']:.3e} "
+              f"({m['ratio']:.2f} 倍)")
+    if a.out:
+        import csv as _csv
+        with open(a.out, "w", newline="", encoding="utf-8") as fh:
+            w = _csv.DictWriter(fh, fieldnames=list(r["modes"][0]))
+            w.writeheader()
+            w.writerows(r["modes"])
+        print(f"已写出 {a.out}")
+
+
+def cmd_cif_clean(a):
+    import json
+    from . import crysprep as CP
+    rep = CP.clean(a.cif, a.out or None, a.probe)
+    print(CP.report_text(rep))
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as fh:
+            json.dump(rep, fh, ensure_ascii=False, indent=1, default=float)
+        print(f"已写出 {a.json}")
+
+
+def cmd_batch2_gen(a):
+    from . import batch2 as B2
+    only = [x.strip().zfill(2) for x in a.only.replace(",", " ").split()] if a.only else None
+    rep = B2.generate(a.root, a.molecules, a.nstates, a.overwrite, only)
+    for n, r in rep.items():
+        print(f"{n}: 写出 {len(r['written'])} 个" + (f"，跳过已有 {len(r['skipped'])} 个" if r["skipped"] else ""))
+        for x in r["notes"]:
+            print("  " + x)
+    print(f"已写出 run_pysoc.bat 与 README_batch2.md ({a.root})；用第一批的 run_g16_windows.bat 运行新作业")
+
+
+def cmd_outcouple(a):
+    import json
+    import os
+    from . import outcoupling as OC
+    text = open(a.stack, encoding="utf-8").read() if os.path.isfile(a.stack) else a.stack
+    files = {}
+    for x in a.nk:
+        k, _, f = x.partition("=")
+        files[k] = OC.read_nk(f)
+    theta = a.theta
+    if theta is None and a.theta_json:
+        theta = json.load(open(a.theta_json, encoding="utf-8"))["theta"]
+    theta = 2 / 3 if theta is None else theta
+    spec = OC.read_spectrum_nm(a.spectrum) if a.spectrum else None
+    if spec is None and a.lam is None:
+        raise SystemExit("outcouple 需要 --lam 或 --spectrum")
+    zf = tuple(float(x) for x in a.z.replace(",", " ").split())
+    rates = OC.rates_from_tadf(a.tadf) if a.tadf else None
+
+    def one(th):
+        o = OC.device(text, spec, a.lam, th, zf, files, a.plqy if a.plqy is not None else 1.0)
+        return o, OC.eqe(o, rates, a.plqy, gamma=a.gamma)
+    o, e = one(theta)
+    print("器件: " + " / ".join(o["stack"]))
+    print(f"Θ = {theta:.3f}；波长 {min(o['lambda_nm']):.0f}–{max(o['lambda_nm']):.0f} nm；发光位置 {a.z}")
+    print(f"Purcell 因子 F = {o['F']:.3f}")
+    print(f"能量去向: 出射到空气 {100 * o['air']:.1f}%，衬底模 {100 * o['substrate']:.1f}%，"
+          f"波导模与吸收 {100 * o['waveguide_absorption']:.1f}%，表面等离激元/倏逝 {100 * o['evanescent_spp']:.1f}%")
+    print(f"η_out = {100 * o['eta_out']:.1f}%")
+    if rates:
+        print(f"TADF 动力学 (k_r × F)：η_激子 = {100 * e['eta_exc']:.1f}%，PLQY {100 * e['PLQY_free']:.1f}% → 腔中 "
+              f"{100 * e['PLQY_cavity']:.1f}%")
+    else:
+        print(f"q_eff = {100 * e['q_eff']:.1f}% (PLQY {100 * e['PLQY_free']:.1f}%，χ = 1)")
+    print(f"EQE (γ = {a.gamma:g}) = {100 * e['EQE']:.1f}%" +
+          (f"；实验 EQE_max {a.exp_eqe:.1f}%" if a.exp_eqe is not None else ""))
+    res = {"name": a.name, "exp_eqe": a.exp_eqe, "theta": theta, "optics": {k: v for k, v in o.items()}, "eqe": e}
+    if a.scan_theta:
+        print(f"{'Θ':>6} {'η_out/%':>8} {'EQE/%':>7}")
+        res["scan"] = []
+        for th in (0.6, 0.67, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0):
+            oo, ee = one(th)
+            res["scan"].append({"theta": th, "eta_out": oo["eta_out"], "EQE": ee["EQE"], "F": oo["F"]})
+            print(f"{th:6.2f} {100 * oo['eta_out']:8.1f} {100 * ee['EQE']:7.1f}")
+    if a.plot:
+        _outcouple_plot(text, spec, a.lam, theta, zf, files, o, a.plot)
+        print(f"已写出 {a.plot}")
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump(res, fh, indent=1, default=float)
+        print(f"已写出 {a.out}")
+
+
+def _outcouple_plot(text, spec, lam, theta, zf, files, o, path):
+    import numpy as np
+    from matplotlib.figure import Figure
+    from . import outcoupling as OC
+    stack, eml = OC.parse_stack(text)
+    L = float(np.average(o["lambda_nm"])) if spec is not None else lam
+    r = OC.dipole_power(stack, eml, L, zf[len(zf) // 2], theta, files)
+    fig = Figure(figsize=(9, 3.6))
+    ax = fig.subplots(1, 2)
+    m = r["u"] < min(r["u"].max(), 1.6)
+    ax[0].semilogy(r["u"][m], np.clip(r["K"][m], 1e-4, None), color="#3b6fb6")
+    for x, lab in ((r["u_air"], "air"), (r["u_glass"], "glass"), (1.0, "EML")):
+        ax[0].axvline(x, color="0.6", ls="--", lw=0.8)
+        ax[0].text(x, ax[0].get_ylim()[1], lab, fontsize=7, ha="right", va="top", rotation=90)
+    ax[0].set_xlabel("u = k∥ / k_EML")
+    ax[0].set_ylabel("K(u)")
+    ax[0].set_title(f"λ = {L:.0f} nm, Θ = {theta:.2f}", fontsize=9)
+    keys = [("air", "air"), ("substrate", "substrate"), ("waveguide_absorption", "waveguide\n+ absorption"),
+            ("evanescent_spp", "SPP /\nevanescent")]
+    ax[1].bar(range(4), [100 * o[k] for k, _ in keys], color=["#2a9d8f", "#e9c46a", "#f4a261", "#d1495b"])
+    ax[1].set_xticks(range(4), [l for _, l in keys], fontsize=8)
+    ax[1].set_ylabel("% of emitted power")
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+
+
+def cmd_theta(a):
+    import json
+    from . import orientation as OR
+    if a.S is not None and not (a.film or a.cif):
+        th = OR.theta_from_S(a.S)
+        print(f"S = {a.S:.3f} → Θ = {th:.3f}")
+        res = {"theta": th, "S": a.S}
+    else:
+        if not a.log:
+            raise SystemExit("theta 需要 --log (TD 计算的 log：跃迁偶极与几何)")
+        sym, X, mu, f = OR.read_tdm_log(a.log, a.state)
+        print(f"跃迁偶极 S{a.state} (au): {mu[0]:.4f} {mu[1]:.4f} {mu[2]:.4f}，|μ| = {np.linalg.norm(mu):.3f}，f = {f:.4f}")
+        if a.film:
+            zw = None if a.zmin is None and a.zmax is None else (a.zmin if a.zmin is not None else -1e9,
+                                                                 a.zmax if a.zmax is not None else 1e9)
+            r = OR.film_theta(a.film, sym, X, mu, a.resname or None, frames=None, z_window=zw)
+            print(f"薄膜: {r['n_molecules']} 个发光分子 × {r['n_frames']} 帧，Θ = {r['theta']:.3f} ± {r['theta_sem']:.3f}，"
+                  f"S = {r['S']:.3f}")
+            for z, t, n in r.get("profile", []):
+                print(f"  z ≈ {z / 10:6.2f} nm: Θ = {t:.3f} ({n})")
+            res = {k: v for k, v in r.items() if k not in ("cos2", "z")}
+        elif a.cif:
+            if a.hkl:
+                hkl = tuple(int(x) for x in (a.hkl.replace(",", " ").split() if ("," in a.hkl or " " in a.hkl)
+                                             else list(a.hkl)))
+                r = OR.crystal_theta(a.cif, sym, X, mu, hkl)
+                print(f"晶面 ({''.join(map(str, hkl))}) 平行于衬底：Θ = {r['theta']:.3f} (S = {r['S']:.3f}，"
+                      f"{r['n_molecules']} 个分子)")
+                res = {k: v for k, v in r.items() if k != "cos2"}
+            else:
+                rows = OR.scan_facets(a.cif, sym, X, mu)
+                print("晶面 (hkl) 平行于衬底时的 Θ：")
+                for v, t in rows:
+                    print(f"  ({' '.join(map(str, v))})  Θ = {t:.3f}")
+                res = {"theta": rows[0][1], "hkl": rows[0][0], "scan": [(list(v), t) for v, t in rows]}
+        else:
+            raise SystemExit("theta 需要 --film、--cif 或 --S")
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump(res, fh, indent=1, default=float)
+        print(f"已写出 {a.out}")
+
+
+def cmd_film_setup(a):
+    from . import film as FM
+    if len(a.host_itp) != len(a.host_geom):
+        raise SystemExit("--host-itp 与 --host-geom 的个数必须相同")
+    ratio = [float(x) for x in a.host_ratio.replace(",", " ").split()] if a.host_ratio else None
+    box = tuple(float(x) for x in a.box.replace(",", " ").split())
+    if len(box) == 1:
+        box = (box[0], box[0])                      # one value: square box
+    if len(box) != 2:
+        raise SystemExit("--box needs one value (square) or two (x,y) / nm")
+    rec = FM.setup(a.outdir, (a.guest_itp, a.guest_geom), list(zip(a.host_itp, a.host_geom)), a.wt / 100, a.n, box,
+                   a.per_cycle, a.cycle_ps, a.T_sub, a.T_mol, a.v_dep, a.final_ps, ratio, seed=a.seed,
+                   T_final=a.T_final, cool_ps=a.cool_ps)
+    ng = rec["sequence"].count(0)
+    if not a.host_itp:
+        print(f"纯膜：沉积 {rec['n_total']} 个 {rec['names'][0]} 分子 (--wt 不起作用)；每批 {rec['per_cycle']} 个、"
+              f"{rec['cycle_ps']:g} ps，共 {-(-rec['n_total'] // rec['per_cycle'])} 批 ≈ "
+              f"{rec['n_total'] / rec['per_cycle'] * rec['cycle_ps'] / 1000:.1f} ns")
+    else:
+        print(f"沉积 {rec['n_total']} 个分子：发光体 {ng} 个 (摩尔分数 {100 * rec['x_guest']:.2f}%，{a.wt:g} wt%)，"
+              f"主体 {rec['n_total'] - ng} 个；每批 {rec['per_cycle']} 个、{rec['cycle_ps']:g} ps，共 "
+              f"{-(-rec['n_total'] // rec['per_cycle'])} 批 ≈ "
+              f"{rec['n_total'] / rec['per_cycle'] * rec['cycle_ps'] / 1000:.1f} ns")
+    for f in rec.get("resname_fixed", []):
+        print(f"注意：{f['moltype']}.itp 的残基名 {'/'.join(f['from'])} 在薄膜目录的副本中已改为 {f['to']} "
+              f"(film-run 按残基名识别分子)")
+    for nm, mt in zip(rec["names"], rec["moltypes"]):
+        if nm != mt:
+            print(f"注意：分子名取 moleculetype 名的前 5 个字符：{mt} → {nm} (theta 的 --resname 用 {nm})")
+    print(f"衬底 {rec['n_sub']} 个冻结的 LJ 碳原子，盒子 {box[0]:g} × {box[1]:g} nm；T = {rec['T_sub']:g} K")
+    if rec["cool_ps"] > 0:
+        print(f"沉积后在 {rec['cool_ps']:g} ps 内线性降温到 {rec['T_final']:g} K，再弛豫 {rec['final_ps']:g} ps "
+              f"(final_frames.gro 只取降温后的帧)")
+    print(f"已写出 {a.outdir}: topol.top、itp、deposit.mdp、final.mdp、film.json、run_film.bat / run_film.sh")
+    print(f"运行: python -m mobility_tool film-run {a.outdir} (可中断，再次运行自动续算)；结束后：")
+    print(f"      python -m mobility_tool theta --log <S1 的 TD log> --film {a.outdir}/final_frames.gro "
+          f"--resname {rec['names'][0]} --out theta.json")
+
+
+def cmd_rolloff(a):
+    from . import rolloff as RO
+    if a.tadf:
+        from .outcoupling import rates_from_tadf
+        k = rates_from_tadf(a.tadf)
+    elif a.rates:
+        k = {kv.split("=")[0].strip(): float(kv.split("=")[1]) for kv in a.rates.split(",") if "=" in kv}
+    else:
+        raise SystemExit("rolloff 需要 --tadf 或 --rates")
+    ktt, kst = a.ktt, a.kst
+    pts = [(float(x.split(":")[0]), float(x.split(":")[1])) for x in a.exp.split(",") if ":" in x]
+    if len(pts) >= 2:
+        pts.sort()
+        e0 = a.eqe0 if a.eqe0 is not None else pts[0][1]
+        ft = RO.fit(k, [p[0] for p in pts], [p[1] / e0 for p in pts], a.d, a.F)
+        ktt, kst = ft["k_tt"], ft["k_st"]
+        print(f"由实验点拟合：k_TT = {ktt:.2e}，k_ST = {kst:.2e} cm³ s⁻¹ (相对 EQE 的均方根偏差 {ft['rms']:.3f})")
+    c = RO.curve(k, None, a.d, a.F, ktt, kst)
+    j90, j50 = RO.j_at(c, 0.9), RO.j_at(c, 0.5)
+    print(f"低电流下每个激子发出的光子数 η_激子 = {100 * c['eta_exc0']:.1f}%；稳态三重态寿命 τ_T = {c['tau_T_s'] * 1e6:.3g} μs")
+    print(f"k_TT = {ktt:.1e}，k_ST = {kst:.1e} cm³ s⁻¹，复合区宽度 {a.d:g} nm")
+    print("J90 = " + (f"{j90:.3g}" if j90 else "> 1000") + " mA cm⁻²，J50 = " + (f"{j50:.3g}" if j50 else "> 1000")
+          + " mA cm⁻² (EQE 降到 90%、50% 时的电流密度)")
+    print(f"{'J/mA cm⁻²':>10} {'EQE/EQE0':>9}" + (f" {'EQE/%':>7}" if a.eqe0 else "") + f" {'T/cm⁻³':>10}")
+    for j, r, t in list(zip(c["J_mA_cm2"], c["rel"], c["T"]))[::10]:
+        print(f"{j:10.3g} {r:9.3f}" + (f" {a.eqe0 * r:7.1f}" if a.eqe0 else "") + f" {t:10.2e}")
+    if a.out:
+        import csv
+        with open(a.out, "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["J_mA_cm2", "EQE_rel", "S_cm-3", "T_cm-3"])
+            for row in zip(c["J_mA_cm2"], c["rel"], c["S"], c["T"]):
+                w.writerow([f"{x:.5g}" for x in row])
+        print(f"已写出 {a.out}")
+    if a.plot:
+        from matplotlib.figure import Figure
+        fig = Figure(figsize=(4.6, 3.4))
+        ax = fig.subplots()
+        sc = a.eqe0 or (pts[0][1] if pts else 1.0)
+        ax.semilogx(c["J_mA_cm2"], sc * c["rel"], color="#3b6fb6", label="model")
+        if pts:
+            ax.plot([p[0] for p in pts], [p[1] for p in pts], "ko", ms=4, label="exp.")
+        ax.set_xlabel("J / mA cm⁻²")
+        ax.set_ylabel("EQE / %" if (a.eqe0 or pts) else "EQE / EQE(0)")
+        ax.legend(frameon=False, fontsize=8)
+        fig.tight_layout()
+        fig.savefig(a.plot, dpi=200)
+        print(f"已写出 {a.plot}")
+
+
+def cmd_eqe_series(a):
+    import glob
+    from . import series as SR
+    paths = [p for x in a.json for p in (sorted(glob.glob(x)) or [x])]
+    rows, corr = SR.eqe_rows(paths)
+    csvp, mdp = SR.eqe_write(rows, corr, a.out)
+    png = SR.eqe_plot(rows, a.out + ".png")
+    print(open(mdp, encoding="utf-8").read())
+    print(f"已写出 {csvp}, {mdp}, {png}")
+
+
+def cmd_shape(a):
+    from . import orientation as OR
+    from .film import read_geometry
+    rows = []
+    print(f"{'文件':<28s} {'L1/Å':>6} {'L2/Å':>6} {'L3/Å':>6} {'长宽比':>6} {'离面/Å':>7} {'μ∠长轴/°':>9} {'μ∠平面/°':>9} "
+          f"{'Θ_平躺':>7}")
+    for f in a.files:
+        mu = None
+        try:
+            sym, X, mu, _ = OR.read_tdm_log(f, a.state)
+        except (ValueError, UnicodeDecodeError):
+            sym, X = read_geometry(f)
+        d = OR.shape(sym, X, mu)
+        d["file"] = os.path.basename(f)
+        rows.append(d)
+        print(f"{d['file'][:28]:<28s} {d['L1']:6.1f} {d['L2']:6.1f} {d['L3']:6.1f} {d['aspect']:6.2f} {d['rms_plane']:7.2f} "
+              + (f"{d['angle_long_deg']:9.1f} {d['angle_plane_deg']:9.1f} {d['theta_flat']:7.3f}" if mu is not None
+                 else f"{'–':>9} {'–':>9} {'–':>7}"))
+    if a.out:
+        import csv
+        keys = ["file", "L1", "L2", "L3", "aspect", "disc", "flatness", "rms_plane", "angle_long_deg",
+                "angle_plane_deg", "theta_flat", "theta_long"]
+        with open(a.out, "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.writer(fh)
+            w.writerow(keys)
+            for d in rows:
+                w.writerow([d.get(k, "") if not isinstance(d.get(k), float) else f"{d[k]:.4g}" for k in keys])
+        print(f"已写出 {a.out}")
+
+
+def cmd_film_run(a):
+    from . import film as FM
+    import shlex
+    FM.run(a.dir, a.gmx, a.nt, a.cycles, mdrun_args=shlex.split(a.mdrun_args or "", posix=True))
+
+
+FD_FRAME = "帧"
+FD_VOID6 = "，> 0.6 nm："
+
+
+def cmd_bulk_setup(a):
+    from . import bulk as BK
+    if len(a.itp) != len(a.geom):
+        raise SystemExit("--itp 与 --geom 的个数必须相同")
+    counts = [int(x) for x in a.n.replace(",", " ").split()]
+    if len(counts) == 1 and len(a.itp) > 1:
+        raise SystemExit("--n：每个分子给一个个数，例如 --n 90,10")
+    rec = BK.setup(a.outdir, list(zip(a.itp, a.geom)), counts, a.T, a.T_melt, a.rho0, a.melt_ps, a.cool_ps,
+                   a.prod_ps, seed=a.seed)
+    tot = sum(counts)
+    ns = (0.05 + 2 * rec["melt_ps"] + rec["cool_ps"] + rec["prod_ps"]) / 1000
+    print("体相参照：" + "、".join(f"{c} 个 {n}" for n, c in zip(rec["names"], counts))
+          + f"，初始盒子 {rec['box0_nm']:.2f} nm (ρ₀ = {rec['rho0']:g} g/cm³)")
+    print(f"流程：EM → {rec['T_melt']:g} K NVT → 1000 bar 压缩 → 1 bar 熔体 → 降温至 {rec['T']:g} K "
+          f"→ {rec['T']:g} K NPT，共 {ns:.1f} ns")
+    print(f"已写出 {a.outdir}: bulk_init.gro、topol.top、itp、6 个 mdp、bulk.json、run_bulk.bat / run_bulk.sh")
+    print(f"运行: python -m mobility_tool bulk-run {a.outdir} --gmx <gmx> --nt <线程数> (可中断，再次运行自动续算)")
+    _ = tot
+
+
+def cmd_bulk_run(a):
+    from . import bulk as BK
+    import shlex
+    BK.run(a.dir, a.gmx, a.nt, mdrun_args=shlex.split(a.mdrun_args or "", posix=True))
+
+
+def cmd_film_density(a):
+    from . import bulk as BK
+    r = BK.film_density(a.gro, sub=a.sub, dz=a.dz, margin=a.margin, frame=a.frame)
+    ref = None
+    if a.bulk:
+        b = json.load(open(a.bulk))
+        if "density_g_cm3" not in b:
+            raise SystemExit(f"{a.bulk} 还没有体相密度 (bulk-run 尚未完成)")
+        ref = b["density_g_cm3"]
+        r["bulk_density_g_cm3"] = ref
+        r["ratio_to_bulk"] = r["density_interior_g_cm3"] / ref
+    print(f"{a.gro}: {FD_FRAME} {r['frame'] + 1} / {r['frames']}，盒子 {r['box_nm'][0]:g} × {r['box_nm'][1]:g} nm，"
+          f"膜面 (99% 原子) 在衬底上 {r['film_top_nm']:.2f} nm")
+    print(f"  {'z / nm':>10}{'ρ / g cm⁻³':>14}")
+    for z, d in r["profile"]:
+        print(f"  {z:10.2f}{d:14.3f}")
+    lo, hi = r["interior_nm"]
+    print(f"膜内 ({lo:.1f}–{hi:.1f} nm)：ρ = {r['density_interior_g_cm3']:.3f} g/cm³；"
+          f"离原子 > 0.4 nm 的体积 {100 * r['void_fraction_0.4nm']:.1f}%{FD_VOID6}{100 * r['void_fraction_0.6nm']:.1f}%")
+    if ref:
+        print(f"体相参照 ρ = {ref:.3f} g/cm³ → 膜/体相 = {r['ratio_to_bulk']:.3f}")
+    if a.out:
+        json.dump(r, open(a.out, "w", encoding="utf-8"), indent=1)
+        print(f"已写出 {a.out}")
+
+
+def _omega_grid(s):
+    s = s.strip()
+    if ":" in s:
+        a, b, h = (float(x) for x in s.split(":"))
+        return [round(a + k * h, 4) for k in range(int(round((b - a) / h)) + 1)]
+    return [float(x) for x in s.replace(",", " ").split()]
+
+
+def cmd_omega_gen(a):
+    """Inputs for the optimal tuning of ω (IP tuning): N, N−1, N+1 single points over a grid of ω."""
+    from . import bench as BN
+    from . import omegatune as OT
+    sym, X = BN.molecule_from_file(a.geom)
+    w = _omega_grid(a.omegas)
+    files = OT.write_omega(a.outdir, a.name, sym, X, w, a.functional, a.basis, a.nproc, a.mem, a.solvent or None,
+                           a.charge, a.mult)
+    BN.copy_scripts(a.outdir)
+    print(f"{a.name}: {len(sym)} 个原子；ω = {', '.join(f'{x:.3f}' for x in w)} bohr⁻¹ ({a.functional}/{a.basis})")
+    print(f"已写出 {a.outdir}/{a.name} 中 {len(files)} 个输入 (每个含中性、阳离子、阴离子三个单点) 与 run_g16_windows.bat")
+    print(f"  算完后运行：mobilis omega-read {a.outdir}/{a.name}")
+
+
+def cmd_omega_read(a):
+    """J(ω) from the tuning outputs, the optimal ω and the IOp / --method string for the following jobs."""
+    import json
+    from . import omegatune as OT
+    rows = OT.read_omega(a.folder, neutral_charge=a.charge)
+    if not rows:
+        raise SystemExit(f"{a.folder}: 没有 *_wNNNN.out / .log")
+    print(f"{'ω':>7s} {'IP':>7s} {'EA':>7s} {'J_IP':>7s} {'J_EA':>7s} {'J':>7s}  (eV)")
+    for r in rows:
+        if r["complete"]:
+            print(f"{r['omega']:7.3f} {r['IP_eV']:7.3f} {r['EA_eV']:7.3f} {r['J_IP']:7.3f} {r['J_EA']:7.3f} {r['J']:7.3f}")
+        else:
+            print(f"{r['omega']:7.3f}  未完成 ({r['file']})")
+    best = OT.optimal_omega(rows)
+    if not best:
+        raise SystemExit("完成的 ω 少于 2 个")
+    edge = "" if best["interior"] else "；最小值在网格边缘，请扩大 ω 范围"
+    print(f"最优 ω* = {best['omega']:.4f} bohr⁻¹ (J = {best['J']:.3f} eV){edge}")
+    iop = OT.omega_iop(best["omega"])
+    print(f"  Gaussian：{iop}")
+    print(f"  后续作业：mobilis batch1-gen ... --method \"{a.functional}/{a.basis} {iop}\"")
+    out = a.out or os.path.join(a.folder, "omega_tuning")
+    OT.omega_figure(rows, best, out + ".png", os.path.basename(os.path.normpath(a.folder)))
+    with open(out + ".json", "w", encoding="utf-8") as fh:
+        json.dump({"rows": rows, "best": best, "iop": iop}, fh, indent=1)
+    print(f"已写出 {out}.png、{out}.json")
+
+
+_ENV_CACHE = {}
+
+
+def _env_cage(a):
+    """EnvCage from --env-cage / --env-modes (None without them); printed once."""
+    if getattr(a, "env_cage", None) is None and not getattr(a, "env_modes", ""):
+        return None
+    from . import envcage as EC
+    key = (a.env_cage, a.env_modes, a.env_below)
+    if key not in _ENV_CACHE:
+        c = EC.EnvCage.from_json(a.env_modes) if a.env_modes else EC.EnvCage.uniform(a.s0, a.env_cage, a.env_below)
+        print(f"环境对低频模的束缚：{c.describe()}")
+        for r in c.rows[:12]:
+            print(f"    S0 模 {r['mode'] + 1:3d}：{r['w_cm']:7.1f} → {r['w_new_cm']:7.1f} cm⁻¹")
+        if len(c.rows) > 12:
+            print(f"    … 共 {len(c.rows)} 个模")
+        _ENV_CACHE[key] = c
+    return _ENV_CACHE[key]
+
+
+def cmd_lowmode_env(a):
+    from . import envcage as EC
+    from .gaussian_io import read_fchk_hessian
+    sym = read_fchk_hessian(a.s0)["symbols"]
+    env = EC.samples_from_traj(a.traj, sym, a.res, a.frames)
+    ref = EC.samples_from_traj(a.ref, sym, a.ref_res or a.res, a.frames) if a.ref else None
+    c = EC.EnvCage.from_md(a.s0, env, ref, a.temp, a.below)
+    print(c.describe())
+    print(f"{'S0 模':>6} {'ω(DFT)':>9} {'ω_MD 环境':>10}" + (f" {'ω_MD 参考':>10} {'变硬倍数':>8}" if ref is not None else "")
+          + f" {'ω 采用':>9}  (cm⁻¹)")
+    for r in c.rows:
+        print(f"{r['mode'] + 1:6d} {r['w_cm']:9.1f} {r['w_md_env_cm']:10.1f}"
+              + (f" {r['w_md_ref_cm']:10.1f} {r['stiffening']:8.2f}" if ref is not None else "") + f" {r['w_new_cm']:9.1f}")
+    out = a.out or "lowmode_env.json"
+    c.to_json(out)
+    print(f"已写出 {out} (tadf / spectrum / emitter-report --env-modes {out})")
+    if ref is None:
+        print("没有参考轨迹：环境中的有效频率直接取自力场 MD，力场对低频模的误差不能抵消；建议加 --ref (同一力场的气相或稀溶液 MD)")
+
+
+def cmd_risc_rank(a):
+    """Rank the measured k_RISC of a series with computed levels and S1–Tn spin–orbit couplings."""
+    from . import riscrank as RR
+    kexp = {}
+    for it in a.k_exp or []:
+        n_, v = it.split("=", 1)
+        kexp[n_.strip()] = float(v)
+    refs = {}
+    for it in a.ref or []:
+        n_, f_ = it.split("=", 1)
+        refs[n_.strip()] = f_.strip()
+    mols = []
+    for item in a.mol:
+        if len(item) not in (2, 3):
+            raise SystemExit("--mol 名称 能级文件 [SOC 文件]")
+        name, lev = item[0], item[1]
+        lv = RR.read_levels(lev, a.triplets)
+        src = {"levels": lev}
+        if len(item) == 3:
+            socf = item[2]
+            src["soc"] = item[2]
+        elif name in refs:
+            socf = refs[name]
+            src["soc"] = f"{refs[name]} (参考)"
+        else:
+            raise SystemExit(f"{name}：没有 SOC (给 SOC 文件，或用 --ref {name}=文件 取参考值)")
+        sc = RR.read_socs(socf, a.triplets)
+        warns = []
+        if os.path.abspath(socf) != os.path.abspath(lev):   # SOC of another calculation: same triplets by number?
+            try:
+                other = RR.read_levels(socf, 10)
+            except (ValueError, OSError):
+                other = None
+            w = RR.state_match(RR.read_levels(lev, 10), other)
+            if w:
+                warns.append(w)
+        for it in a.set or []:                     # what-if: NAME:T2=3.12 (eV) or NAME:SOC_T2=0.6 (cm⁻¹)
+            n_, kv = it.split(":", 1)
+            k_, v = kv.split("=", 1)
+            if n_.strip() == name:
+                if k_.upper().startswith("SOC_"):
+                    sc[k_[4:].upper()] = float(v)
+                else:
+                    lv[k_.upper()] = float(v)
+                src.setdefault("set", []).append(kv)
+        mols.append({"name": name, "levels": lv, "socs": sc, "source": src, "warnings": warns})
+    lams = tuple(a.lam)
+    dexp = {}
+    for it in a.dest_exp or []:
+        n_, v = it.split("=", 1)
+        dexp[n_.strip()] = float(v)
+    res = RR.analyse(mols, kexp, lams, a.temperature, dexp)
+    out = {"calc": res}
+    txt = RR.markdown(res, "k_RISC 排序：本文计算")
+    if refs:
+        rm = [{"name": n_, "levels": RR.read_levels(f_, a.triplets), "socs": RR.read_socs(f_, a.triplets),
+               "source": {"levels": f_, "soc": f_}} for n_, f_ in refs.items()]
+        out["reference"] = RR.analyse(rm, kexp, lams, a.temperature, dexp)
+        txt += "\n" + RR.markdown(out["reference"], "k_RISC 排序：参考值 (--ref)")
+    print(txt)
+    if any(len(i) == 2 for i in a.mol):
+        print("注意：部分分子的 SOC 取自参考值，只有能级是本文计算的")
+    if a.set:
+        print("假设 (--set)：" + "，".join(a.set))
+    print("说明：速率用垂直能级与 Marcus 公式，绝对值只表示数量级；判断的是排序 (Spearman ρ = 1 表示完全一致)")
+    o = a.out or "risc_rank"
+    RR.write_json(o + ".json", out)
+    with open(o + ".md", "w", encoding="utf-8") as fh:
+        fh.write(txt)
+    print(f"已写出 {o}.json、{o}.md")
+
+
+def cmd_emitter_report(a):
+    from . import emitreport as ER
+    exp = ER.read_exp(a.exp)
+    rep = ER.run(a.folder, a.name, a.mode, ER.parse_pairs(a.levels), a.t2_gap, ER.parse_pairs(a.soc) or None,
+                 a.fosc, a.e_vert, exp, a.temps, a.unc_gap, a.unc_soc, a.unc_tn, a.unc_samples, a.broaden,
+                 a.exp_temp, a.out or None, disorder=a.disorder or None, disorder_res=a.disorder_res,
+                 t2_shift=a.t2_shift, env_cage=a.env_cage, env_modes=a.env_modes or None, env_below=a.env_below,
+                 vib_model=a.vib_model)
+    print(open(rep["out"] + ".md", encoding="utf-8").read())
+    print(f"已写出 {rep['out']}.json、.md" + ("、.png" if rep.get("figure") else "")
+          + f"；tadf 与 spectrum 的输出与日志：{rep['out']}_tadf.*、{rep['out']}_spectrum*")
+
+
+def cmd_status(a):
+    from . import jobstatus as JS
+    if a.merge_from:
+        cp, sk = JS.merge_outputs(a.merge_from, a.root, dry=a.dry_run)
+        head = "将复制" if a.dry_run else "已复制"
+        print(f"{head} {len(cp)} 个输出 (连同 fchk) 从 {a.merge_from}" + (f"；{len(sk)} 个不比本地更完整，未复制" if sk else ""))
+        for f in cp:
+            print(f"  {f}")
+    g = JS.scan(a.root, running_min=a.running_min)
+    if not g:
+        raise SystemExit(f"{a.root}: 没有找到 .gjf / .com / .inp 输入")
+    print(JS.table(g))
+    c = JS.summary(g)
+    print("\n共 " + "，".join(f"{JS.LABEL[k]} {v}" for k, v in c.items() if v))
+    h = JS.next_steps(g)
+    if h:
+        print("\n下一步：")
+        for grp, t in h:
+            print(f"  [{grp}] {t}")
+    out = a.csv or os.path.join(a.root, "job_status.csv")
+    JS.write_csv(g, out)
+    print(f"\n已写出 {out}")
+
+
+def cmd_site_charges_gen(a):
+    from . import batch2 as B2
+    from . import bench as BN
+    names = a.molecules or sorted(d for d in os.listdir(a.root) if os.path.isdir(os.path.join(a.root, d))
+                                  and os.path.exists(os.path.join(a.root, d, f"{d}_01_S0_optfreq.gjf")))
+    for n in names:
+        r = B2.write_site_charges(os.path.join(a.root, n), n, a.overwrite)
+        print(f"{n}: 写出 {', '.join(r['written']) or '—'}" + (f"；已存在 {', '.join(r['skipped'])}" if r["skipped"] else ""))
+    BN.copy_scripts(a.root)
+    print("这些作业读取 01 的 chk (S0 结构)，在 01 算完后运行；结果供 film-sites 使用")
+
+
+def _parse_species(items):
+    from . import filmexc as FE
+    sp = {}
+    for it in items:
+        res, path = it.split("=", 1)
+        sp[res.strip()] = FE.load_species(path.strip())
+    return sp
+
+
+def _parse_gas(items):
+    g = {}
+    for it in items or []:
+        res, rest = it.split(":", 1)
+        g[res.strip()] = {k.strip(): float(v) for k, v in (x.split("=") for x in rest.split(","))}
+    return g
+
+
+def cmd_film_sites(a):
+    """Site energies in a doped film: disorder, solid-state levels, trap depths, inhomogeneous broadening."""
+    from . import filmexc as FE
+    from .morphology import read_gro
+    species = _parse_species(a.species)
+    for r, s in species.items():
+        print(f"{r}: {s['name']} ({len(s['symbols'])} 个原子)；态：{', '.join(s['dq']) or '—'}")
+        for n in s["notes"]:
+            print(f"    注意：{n}")
+    frames = []
+    for g in a.gro:
+        fr = read_gro(g)
+        frames += fr[-a.frames:] if a.frames else fr
+    targets = {r: (None if r == a.guest else a.sample_hosts) for r in species}
+    recs = FE.film_sites(frames, species, targets, a.radius,
+                         on_progress=(None if a.quiet else (lambda m: print("  " + m, flush=True))),
+                         r_pol=a.r_pol or None, r_dd=a.r_dd or None)
+    gas = _parse_gas(a.gas)
+    sm = FE.summarize(recs, gas)
+    print(f"\n{len(frames)} 帧，团簇半径 {a.radius:g} Å (x, y 周期)：能量变化 ΔE = 薄膜中 − 气相 (eV)，平均值 ± σ")
+    for r, d in sm.items():
+        line = f"  {r:<6s} n = {d['n']:3d}  " + "  ".join(
+            f"{st} {d[st]['mean']:+.3f} ± {d[st]['sigma']:.3f}" for st in FE.STATES if st in d)
+        print(line)
+        lv = [f"{k.replace('_solid', '')} {v:.2f}" for k, v in d.items() if k.endswith("_solid")]
+        if lv:
+            print("         固态能级 (eV)：" + "，".join(lv))
+    if a.guest in sm and "S1" in sm[a.guest]:
+        s = sm[a.guest]["S1"]["sigma"]
+        print(f"发光分子 {a.guest} 的 S1 能量无序 σ = {1000 * s:.0f} meV → 非均匀展宽 FWHM = {sm[a.guest]['FWHM_inh_meV']:.0f} meV")
+        if a.spectrum:
+            E, I, J, w0, w1 = FE.broaden(a.spectrum, s)
+            print(f"  计算光谱 {os.path.basename(a.spectrum)}：FWHM {1000 * w0:.0f} → {1000 * w1:.0f} meV (卷积后)")
+            sm[a.guest]["FWHM_spectrum_meV"] = [1000 * w0, 1000 * w1]
+    hosts = [r for r in species if r != a.guest]
+    tr = FE.trap_depths(sm, a.guest, hosts)
+    for h, d in tr.items():
+        if d:
+            print(f"  {a.guest} 在 {h} 中的陷阱深度 (eV，> 0 为陷阱)：" + "，".join(f"{k} {v:+.2f}" for k, v in d.items()))
+    out = a.out or "film_sites"
+    FE.write_json(out + ".json", {"records": recs, "summary": sm, "traps": tr, "radius": a.radius,
+                                  "gro": a.gro, "guest": a.guest})
+    _film_sites_plot(recs, sm, out + ".png")
+    print(f"已写出 {out}.json、{out}.png")
+
+
+def cmd_site_disorder(a):
+    """Energetic disorder of a film: polarizable site energies of every molecule, σ (static / dynamic), C(r)."""
+    from . import sitedisorder as SD
+    from .morphology import read_gro
+    species = _parse_species(a.species)
+    for r, s in species.items():
+        print(f"{r}: {s['name']} ({len(s['symbols'])} 个原子)；态：{', '.join(s['dq']) or '—'}")
+        for n in s["notes"]:
+            print(f"    注意：{n}")
+    frames = []
+    for g in a.gro:
+        fr = read_gro(g)
+        frames += fr[-a.frames:] if a.frames else fr
+    res = set(a.res) if a.res else None
+    recs, boxes = SD.film_all_sites(frames, species, res, a.radius, tuple(a.states), a.mode, a.max_sites,
+                                    on_progress=(None if a.quiet else (lambda m: print("  " + m, flush=True))),
+                                    geometry=a.geometry, r_pol=a.r_pol or None, r_dd=a.r_dd or None,
+                                    z_period=_z_period(a.z_period), trim=a.trim_z, n_jobs=a.jobs)
+    if not recs:
+        raise SystemExit("没有可计算的分子 (检查 --res 与 --states)")
+    model = "电荷 + Thole 诱导" if a.mode == "full" else "仅永久电荷"
+    if a.mode == "full":
+        model += (f"，偶极–偶极截断 {a.r_dd:g} Å" if a.r_dd else "，稠密求解") + (f"，自洽区 {a.r_pol:g} Å" if a.r_pol else "")
+    print(f"\n{len(frames)} 帧，{len(recs)} 个位点能 ({model})，团簇半径 {a.radius:g} Å (x, y 周期)"
+          + (f"；{a.jobs} 个进程并行" if a.jobs > 1 else ""))
+    stats, corr = [], []
+    groups = sorted({r["res"] for r in recs})
+    for st in a.states:
+        if not any(st in r for r in recs):
+            continue
+        for g in ([None] + groups if len(groups) > 1 else [None]):
+            d = SD.disorder_stats(recs, st, g)
+            stats.append(d)
+            line = f"  {st:<7s} {d['res']:<5s} n = {d['n']:4d}  σ = {1000 * d['sigma_total_eV']:.0f} meV"
+            if d.get("sigma_static_eV") is not None:
+                line += (f"  (静态 σ {1000 * d['sigma_static_eV']:.0f}，动态 σ {1000 * d['sigma_dyn_eV']:.0f}，"
+                         f"{d['frames']} 帧)")
+            print(line)
+            comp = [f"{k} {1000 * d['sigma_part_' + k + '_eV']:.0f}" for k in ("static", "cross", "pol")
+                    if f"sigma_part_{k}_eV" in d]
+            if comp and g is None:
+                print("          分项宽度 (meV)：" + "，".join(comp) + "  (static 为永久电荷，cross、pol 为诱导)")
+        c = SD.spatial_correlation(recs, boxes, st, None, a.r_max, a.dr, a.r_nn or None,
+                                   average_frames=(a.static_corr and len(frames) > 1))
+        corr.append(c)
+        txt = (f"          空间相关：近邻 (r ≤ {c['r_nn_A']:.1f} Å) C = {c['C_nn']:.2f}，"
+               f"σ_ΔE = {1000 * c['sigma_dE_nn_eV']:.0f} meV (无相关时 √2σ = {1000 * c['sigma_dE_uncorrelated_eV']:.0f})")
+        if c.get("xi_A"):
+            txt += f"，相关长度 ξ = {c['xi_A']:.1f} Å"
+        print(txt)
+        sig = next(d for d in stats if d["state"] == st and d["res"] == "all")
+        s_use = sig.get("sigma_static_eV") or sig["sigma_total_eV"]
+        g = SD.gdm_ratio(s_use, a.temperature)
+        print(f"          GDM：σ/kT = {g['sigma_over_kT']:.2f}，μ/μ∞ = {g['mu_over_mu_inf']:.2e} (零场，{a.temperature:g} K)")
+    out = a.out or "site_disorder"
+    SD.write_sites_csv(out + "_sites.csv", recs, list(a.states))
+    SD.write_json(out + ".json", {"stats": stats, "correlation": corr, "mode": a.mode, "radius": a.radius,
+                                  "frames": len(frames), "gro": a.gro, "temperature": a.temperature,
+                                  "boxes": [np.asarray(b).tolist() for b in boxes]})
+    SD.plot(out + ".png", recs, stats, corr, a.temperature)
+    print(f"已写出 {out}.json、{out}_sites.csv (各位点坐标与能量，供 KMC 使用)、{out}.png")
+
+
+def cmd_film_couplings(a):
+    """Transfer integrals of all neighbour pairs of a film over several frames; static and dynamic J disorder."""
+    from . import filmcoupling as FC
+    from .morphology import read_gro
+    species = _parse_species(a.species)
+    for r, s in species.items():
+        print(f"{r}: {s['name']} ({len(s['symbols'])} 个原子)")
+    frames = []
+    for g in a.gro:
+        fr = read_gro(g)
+        frames += fr[-a.frames:] if a.frames else fr
+    res = set(a.res) if a.res else None
+    if a.pairs:
+        recs = FC.read_pairs_csv(a.pairs)
+        nmol = [len(_film_mols(fr, species)) for fr in frames]
+        info = {"frames": len(frames), "molecules": nmol, "geometry": "(读入)", "cutoff_A": a.cutoff, "warnings": []}
+        print(f"读入 {a.pairs}：{len(recs)} 个近邻对")
+    else:
+        recs, info = FC.film_couplings(frames, species, res, a.cutoff, a.geometry, a.pi, a.max_pairs,
+                                       on_progress=(None if a.quiet else (lambda m: print("  " + m, flush=True))),
+                                       z_period=_z_period(a.z_period), trim=a.trim_z)
+        if _z_period(a.z_period):
+            zl = info["boxes"][0][3][2]
+            dz = info["z_interface_dmin_A"]
+            print(f"z 方向周期 {zl:.1f} Å；跨周期边界的最短重原子距离 "
+                  + ("—" if dz is None else f"{dz:.2f} Å"))
+            if dz is not None and dz < 2.5:
+                print("注意：叠层交界处原子太近 (< 2.5 Å)，用 --z-period 给出更大的周期，或加大 --trim-z")
+        for w in info["warnings"]:
+            print(f"注意：{w}")
+        if info["rmsd_max_A"] > 0.5 and a.geometry == "qm":
+            print(f"注意：参考结构与 MD 分子叠合的最大 RMSD {info['rmsd_max_A']:.2f} Å (构象变化大时可用 --geometry md)")
+    if not recs:
+        raise SystemExit("没有近邻对 (检查 --cutoff 与 --res)")
+    src = "EHT"
+    calib = None
+    if a.calibrate:
+        ref = FC.read_dimers(a.calibrate, len(recs))
+        calib = FC.calibrate(recs, ref, replace=not a.calib_no_replace)
+        src = f"EHT × k (DFT 校准，{max(c['n'] for c in calib.values())} 对)"
+        for c, lab in (("hole", "空穴"), ("electron", "电子")):
+            d = calib[c]
+            r2 = "—" if d["R2"] is None else f"{d['R2']:.3f}"
+            print(f"校准 {lab}：k = {d['k']:.3f} (n = {d['n']}，R² = {r2})，|J| 相对误差 "
+                  f"{100 * d['rel_err_before']:.0f}% → {100 * d['rel_err_after']:.0f}%")
+    elif a.scale_h is not None or a.scale_e is not None:
+        kh = 1.0 if a.scale_h is None else a.scale_h
+        ke = 1.0 if a.scale_e is None else a.scale_e
+        FC.scale(recs, kh, ke)
+        src = f"EHT × k (k_h = {kh:g}，k_e = {ke:g})"
+    nf = len({r["frame"] for r in recs})
+    print(f"\n{nf} 帧，{len(recs)} 个近邻对 (最短重原子距离 < {info['cutoff_A']:g} Å，x、y 周期)，J 来源：{src}")
+    stats, dyn = [], []
+    for c, lab in (("hole", "空穴"), ("electron", "电子")):
+        st = FC.coupling_stats(recs, c)
+        stats.append(st)
+        al = st["all"]
+        line = (f"  {lab}：rms J = {al['rms_meV']:.1f} meV，|J| 中位数 {al['median_abs_meV']:.2f} meV，"
+                f"|J| > 1 meV 的对 {100 * al['frac_above_1meV']:.0f}%")
+        print(line)
+        if "std_lnJ2" in al:
+            t = f"        非对角无序：std(ln J²) = {al['std_lnJ2']:.2f}，GDM Σ = {al['Sigma_GDM']:.2f}"
+            if "beta_per_A" in al:
+                t += f"；ln|J| 随最短距离衰减 β = {al['beta_per_A']:.2f} Å⁻¹"
+            print(t)
+        if len(st["types"]) > 1:
+            for ty, b in st["types"].items():
+                print(f"        {ty:<9s} n = {b['n']:5d}  rms J = {b['rms_meV']:.1f} meV  |J| 中位数 {b['median_abs_meV']:.2f} meV")
+        dd = FC.dynamic_disorder(recs, c)
+        dyn.append(dd)
+        if dd and dd.get("n_pairs"):
+            som = dd["median_sigma_over_mean"]
+            print(f"        动态无序 ({dd['n_pairs']} 对在全部 {dd['frames']} 帧中都存在，"
+                  f"为全部近邻对的 {100 * dd['persistent_frac']:.0f}%)：σ_J/|⟨J⟩| 的中位数 = {('—' if som is None else f'{som:.2f}')}，"
+                  f"⟨J⟩²/⟨J²⟩ = {dd['coherence_J2_weighted']:.2f} (按 J² 加权)；"
+                  f"速率用 ⟨J²⟩：√⟨J²⟩ = {dd['rms_J_meV']:.1f} meV，√⟨⟨J⟩²⟩ = {dd['rms_meanJ_meV']:.1f} meV")
+    co = FC.coordination(recs, info.get("kept") or info["molecules"])
+    print(f"  每个分子的近邻 {co['mean']:.1f} ± {co['std']:.1f}，其中空穴 |J| > 1 meV 的 {co['mean_strong']:.1f}；"
+          f"没有这样近邻的分子 {100 * co['isolated_frac']:.0f}%")
+    out = a.out or "film_couplings"
+    if a.export_dimers:
+        idx = FC.pick_calibration(recs, a.calib_pairs)
+        method, basis = (a.level.split("/", 1) if a.level else ("B3LYP", "6-31G(d)"))
+        made = FC.export_dimers(a.export_dimers, frames, species, recs, idx, method, basis,
+                                boxes=info.get("boxes"))
+        print(f"已为 {len(made)} 个代表性近邻对 (|J| 从弱到强) 写出 Gaussian 投影法输入：{a.export_dimers}")
+        print(f"  算完后：film-couplings ... --pairs {out}_pairs.csv --calibrate {a.export_dimers}")
+    pcsv = out + "_pairs.csv"
+    if a.pairs and os.path.abspath(pcsv) == os.path.abspath(a.pairs):
+        pcsv = out + "_calib_pairs.csv"          # never overwrite the uncalibrated input
+    FC.write_pairs_csv(pcsv, recs)
+    FC.write_json(out + ".json", {"stats": stats, "dynamic": dyn, "coordination": co, "calibration": calib,
+                                  "source": src, "info": info, "gro": a.gro})
+    FC.plot(out + ".png", recs, stats, dyn)
+    print(f"已写出 {pcsv} (各帧近邻对与 J，分子序号与 site-disorder 一致)、{out}.json、{out}.png")
+
+
+def _film_mols(frame, species):
+    from . import filmexc as FE
+    return FE.map_film(frame, species)
+
+
+def _z_period(v):
+    """--z-period: none / box / auto / length in Å."""
+    v = (v or "none").strip().lower()
+    if v in ("none", "box", "auto"):
+        return None if v == "none" else v
+    return float(v)
+
+
+def _parse_lam(items):
+    """'0.15' (all species) or RES=0.15 ..."""
+    if len(items) == 1 and "=" not in items[0]:
+        return float(items[0])
+    return {k.strip(): float(v) for k, v in (x.split("=", 1) for x in items)}
+
+
+def _film_cell_area(a, net, what):
+    """In-plane cell area of the film network from the site-disorder JSON (SCLC, dilute traps)."""
+    import json as _json
+    if not net.get("z_periodic"):
+        raise SystemExit(f"{what} {FK_ZPER}")
+    sj = a.site_json or (a.sites[:-len("_sites.csv")] + ".json" if a.sites.endswith("_sites.csv") else "")
+    if not sj or not os.path.exists(sj):
+        raise SystemExit(f"{what} {FK_AREA}")
+    sjd = _json.load(open(sj, encoding="utf-8"))
+    if "boxes" not in sjd:
+        raise SystemExit(f"{sj} 不是 site-disorder 的 JSON (没有晶胞信息)：film-couplings 用了同一个 --out 前缀而覆盖了它？"
+                         "重算 site-disorder，或给 film-couplings 另一个前缀")
+    bx = np.asarray(sjd["boxes"][0], float)
+    net["cell_area_A2"] = float(np.linalg.norm(np.cross(bx[0], bx[1])))
+
+
+FK_ZPER = "需要 z 方向周期的网络：site-disorder 与 film-couplings 都加 --z-period"
+FK_AREA = "需要晶胞面积：给出 site-disorder 的 JSON (--site-json)"
+
+
+def cmd_film_kmc(a):
+    """Mobility of a film from computed site energies and couplings: exact zero-field network solution, ablations,
+    KMC with field."""
+    import json as _json
+    from . import filmcoupling as FC
+    from . import filmkmc as K
+    sites = K.read_sites(a.sites)
+    pairs = FC.read_pairs_csv(a.pairs)
+    LJ = _json.load(open(a.lambda_json, encoding="utf-8")) if a.lambda_json else None
+    if not a.lam and LJ is None:
+        raise SystemExit("给出 --lam (内重组能) 或 --lambda-json (film-lambda 的结果)")
+    lam_cmd = _parse_lam(a.lam) if a.lam else None
+    gas_cmd = _parse_gas(a.gas)
+    if (a.trap_fraction or a.trap_conc) and a.trap_depth is None:
+        raise SystemExit("--trap-fraction / --trap-conc 需要 --trap-depth (陷阱在态密度中心以下的深度 / eV)")
+    if a.trap_fraction and a.trap_conc:
+        raise SystemExit("--trap-fraction (显式陷阱格点) 与 --trap-conc (稀陷阱) 只能选一个")
+    res_all = sorted({s["res"] for s in sites})
+    frames = sorted({s["frame"] for s in sites})
+    pf = sorted({p["frame"] for p in pairs})
+    if frames != pf:
+        print(f"注意：位点 CSV 的帧 {frames} 与近邻对 CSV 的帧 {pf} 不同，只用共同的帧")
+        common = sorted(set(frames) & set(pf))
+        sites = [s for s in sites if s["frame"] in common]
+        pairs = [p for p in pairs if p["frame"] in common]
+        frames = common
+
+    def params(car):
+        """λ, λ_out, gas-phase levels of one carrier: command line first, then film-lambda JSON."""
+        kp = (LJ or {}).get("kmc", {}).get(car, {})
+        lam = lam_cmd if lam_cmd is not None else kp.get("lam")
+        if isinstance(lam, dict):
+            miss = [r for r in res_all if r not in lam]
+            if miss:
+                raise SystemExit(f"缺少重组能 λ：{', '.join(miss)} (--lam RES=值)")
+        lo = a.lam_out if a.lam_out is not None else (kp.get("lam_out") if kp.get("lam_out") is not None else 0.0)
+        gas = dict(kp.get("gas", {}))
+        for r_, d in gas_cmd.items():
+            gas.setdefault(r_, {}).update(d)
+        return lam, lo, gas
+
+    def lam_text(lam):
+        if not isinstance(lam, dict):
+            return f"{lam:g}"
+        return "，".join(f"{k} {v:g}" if not isinstance(v, dict) else
+                        f"{k} {v['q'] + v.get('cl', 0):.3f} (量子 {v['q']:.3f}，ħω {v.get('hw', a.hw):.3f}；经典 "
+                        f"{v.get('cl', 0):.3f})" for k, v in lam.items())
+    model = {"mlj": "MLJ", "mlj0": "MLJ (T = 0 形式，不满足细致平衡，仅作对照)", "marcus": "Marcus",
+             "miller": "Miller–Abrahams"}[a.rate]
+    print(f"速率：{model}；T = {a.temperature:g} K；"
+          f"帧数 {len(frames)} ({'能量与 J² 按帧平均' if a.frame_mode == 'average' else '逐帧计算'})")
+    out = {"rate": a.rate, "hw": a.hw, "T": a.temperature, "carriers": {}, "parameters": {}}
+    for car in a.carriers:
+        lab = "空穴" if car == "hole" else "电子"
+        lam, lam_out, gas = params(car)
+        out["parameters"][car] = {"lam": lam, "lam_out": lam_out, "gas": gas}
+        split = isinstance(lam, dict) and any(isinstance(v, dict) for v in lam.values())
+        print(f"\n{lab}：λ_int (eV)：{lam_text(lam)}；λ_out = {lam_out:.3f} eV"
+              + (f"；ħω = {a.hw:g} eV" if a.rate in ("mlj", "mlj0") and not split else ""))
+        if lam_out == 0 and a.rate in ("mlj", "mlj0"):
+            print("注意：λ_out = 0 时 MLJ 的经典部分用 0.1 meV 代替 (几乎没有经典热激活)；外重组能 (第 4 步) 算出后用 --lam-out 给出")
+        runs = [None] if a.frame_mode == "average" else frames
+        rows = []
+        for f in runs:
+            net = K.build_network(sites, pairs, car, gas, "average" if f is None else "single", f, a.trim)
+            if not len(net["i"]):
+                raise SystemExit(f"{lab}：没有可用的跳跃 (检查两个 CSV 是否来自同一薄膜与同一 --species)")
+            if a.trap_fraction:
+                try:
+                    net = K.add_trap_sites(net, a.trap_fraction, a.trap_depth, a.trap_width, a.trap_seed)
+                except ValueError as e:
+                    raise SystemExit(str(e))
+            r, edges = K.solve(net, lam, lam_out, a.temperature, a.rate, a.hw)
+            r["frame"] = "average" if f is None else f
+            r["dropped_pairs"] = net["dropped_pairs"]
+            r["trimmed_sites"] = net["trimmed"]
+            r["field"] = []
+            dirs = ((1, 0, 0), (0, 1, 0)) + (((0, 0, 1),) if net.get("z_periodic") else ())
+            for F in a.fields:                      # exact stationary drift along x, y (and z when periodic)
+                mm = [K.steady_state_mobility(net, *K.edge_rates(net, lam, lam_out, a.temperature, a.rate, a.hw,
+                                                                 tuple(F * np.array(v))), tuple(F * np.array(v)),
+                                              T=a.temperature)["mu_field"]
+                      for v in dirs]
+                fd = {"field_V_cm": F, "mu_x": mm[0], "mu_y": mm[1], "mu": float(np.mean(mm[:2]))}
+                if len(mm) == 3:
+                    fd["mu_z"] = mm[2]
+                r["field"].append(fd)
+            if a.temperatures and f is None:          # μ(T) of the frozen film, analysed like experimental data
+                r["mu_T"] = K.temperature_scan(net, lam, lam_out, a.temperatures, a.rate, a.hw)
+                r["mu_T_fit"] = K.fit_temperature([x["T"] for x in r["mu_T"]], [x["mu_inplane"] for x in r["mu_T"]],
+                                                  r["sigma_eV"], [x["n_eff_sites"] for x in r["mu_T"]])
+                if net.get("z_periodic"):
+                    r["mu_T_fit_zz"] = K.fit_temperature([x["T"] for x in r["mu_T"]], [x["mu_zz"] for x in r["mu_T"]],
+                                                         r["sigma_eV"], [x["n_eff_sites"] for x in r["mu_T"]])
+            if a.kmc:
+                r["kmc"] = []
+                for F in [0.0] + list(a.fields):
+                    Fv = (F, 0.0, 0.0)
+                    e2 = K.edge_rates(net, lam, lam_out, a.temperature, a.rate, a.hw, Fv) if F else edges
+                    km = K.kmc(net, *e2, a.temperature, a.walkers, a.hops, a.seed, Fv)
+                    km["field_V_cm"] = F
+                    r["kmc"].append(km)
+            if a.tof_thickness and f is None:
+                if not net.get("z_periodic"):
+                    raise SystemExit("TOF 需要 z 方向周期的网络：site-disorder 与 film-couplings 都加 --z-period")
+                from . import filmdevice as FD
+                r["tof"] = []
+                for L in a.tof_thickness:
+                    for F in (a.tof_fields or [1e5]):
+                        tr = FD.tof(net, L, F, lam, lam_out, a.temperature, a.rate, a.hw, a.tof_depth,
+                                    transient_curve=not a.tof_no_transient)
+                        r["tof"].append(tr)
+            if a.trap_conc and f is None:                # dilute traps: trap-limited zero-field mobility
+                from . import filmsclc as FS
+                _film_cell_area(a, net, "--trap-conc")
+                Ns = FS.site_density(net)
+                th, ratio = K.trap_factor(net["eps"], a.temperature, a.trap_conc / Ns, a.trap_depth, a.trap_width)
+                r["trap_limited"] = {"conc_cm3": a.trap_conc, "site_density_cm3": Ns, "c_t": a.trap_conc / Ns,
+                                     "depth_eV": a.trap_depth, "width_eV": a.trap_width, "factor": th,
+                                     "Z_trap_over_Z_host": ratio, "mu_inplane": th * r["mu_inplane"]}
+                if "mu_zz" in r:
+                    r["trap_limited"]["mu_zz"] = th * r["mu_zz"]
+            if a.sclc_thickness and f is None:
+                from . import filmsclc as FS
+                _film_cell_area(a, net, "SCLC")
+                V = a.sclc_voltages or list(np.logspace(-1, np.log10(20), 14))
+                r["sclc"] = []
+                trp = ({"conc_cm3": a.trap_conc, "depth_eV": a.trap_depth, "width_eV": a.trap_width}
+                       if a.trap_conc else None)
+                for L in a.sclc_thickness:
+                    r["sclc"].append(FS.sclc(net, lam, lam_out, a.temperature, L, V, a.eps_r, a.sclc_barrier,
+                                             model=a.rate, hw=a.hw,
+                                             on_progress=(None if not a.verbose else (lambda m_: print("    " + m_))),
+                                             traps=trp, rc=a.rc))
+            rows.append(r)
+        out["carriers"][car] = rows
+        mu = np.array([x["mu_inplane"] for x in rows])
+        r0 = rows[0]
+        print(f"  {r0['sites']} 个位点，{r0['edges']} 个近邻对"
+              + (f"，修剪表面 {r0['trimmed_sites']} 个位点" if a.trim else "")
+              + (f"；{r0['dropped_pairs']} 对因缺少位点能被略去" if r0["dropped_pairs"] else ""))
+        if len(rows) > 1:
+            g = float(np.exp(np.mean(np.log(np.maximum(mu, 1e-300)))))
+            print(f"  零场迁移率 (面内，精确解)：几何平均 {g:.2e} cm²/Vs，逐帧 {mu.min():.2e} – {mu.max():.2e}")
+            out["carriers"][car + "_geomean"] = g
+        else:
+            print(f"  零场迁移率 (面内，精确解)：μ = {mu[0]:.2e} cm²/Vs "
+                  f"(μ_xx {r0['mu_tensor_cm2_Vs'][0][0]:.2e}，μ_yy {r0['mu_tensor_cm2_Vs'][1][1]:.2e})")
+        if r0.get("z_periodic"):
+            mz = np.array([x["mu_zz"] for x in rows])
+            gz = float(np.exp(np.mean(np.log(np.maximum(mz, 1e-300)))))
+            print(f"  垂直膜面 (z 周期)：μ_zz = {gz:.2e} cm²/Vs，μ_zz / μ_面内 = {gz / max(mu.mean(), 1e-300):.2f}"
+                  "；各向平均 " + f"{float(np.mean([x['mu_isotropic'] for x in rows])):.2e}")
+        print(f"  对照：无能量无序 {r0['mu_no_energy_disorder']:.2e}；能量随机打乱 (同 σ，无空间相关) "
+              f"{r0['mu_shuffled']:.2e} ({r0['mu_shuffled_range'][0]:.1e} – {r0['mu_shuffled_range'][1]:.1e})")
+        print(f"  σ ({r0['sigma_res']}) = {1000 * r0['sigma_eV']:.0f} meV ({r0['sigma_eV'] / (8.617333262e-5 * a.temperature):.1f} kT)；"
+              f"平衡能量 {1000 * r0['eps_eq_eV']:.0f} meV (高斯态密度 −σ²/kT = {1000 * r0['eps_eq_gaussian_eV']:.0f} meV)；"
+              f"有效占据位点数 {r0['n_eff_sites']:.0f}")
+        if len(r0["occupation_by_res"]) > 1:
+            print("  载流子平衡占据：" + "，".join(f"{k} {100 * v:.1f}%" for k, v in r0["occupation_by_res"].items()))
+        if r0["n_eff_sites"] < 20:
+            print("  注意：平衡占据集中在少数几个深位点 (有限尺寸)，结果取决于这些位点；需要更大的薄膜或更多帧")
+        if r0["occupation_largest_cluster"] < 0.9:
+            print(f"  注意：最大连通簇只占平衡占据的 {100 * r0['occupation_largest_cluster']:.0f}% (截断或 J 太小，渗流不足)")
+        if r0.get("mu_T"):
+            zz = "mu_zz" in r0["mu_T"][0]
+            print("  μ(T) (零场精确解；薄膜冻结：位点能、J²、λ_out 取 MD 温度的值)：")
+            for x in r0["mu_T"]:
+                print(f"    T = {x['T']:5.0f} K：μ 面内 {x['mu_inplane']:.2e}" + (f"，μ_zz {x['mu_zz']:.2e}" if zz else "")
+                      + f" cm²/Vs；有效占据位点数 {x['n_eff_sites']:.0f}" + ("  (有限尺寸，不参与拟合)" if x["T"] in
+                                                                     r0["mu_T_fit"].get("T_excluded_finite_size", []) else ""))
+            for key, head in (("mu_T_fit", "    按实验的做法拟合 (面内)：GDM σ = "),
+                              ("mu_T_fit_zz", "    按实验的做法拟合 (垂直膜面)：GDM σ = ")):
+                ft = r0.get(key)
+                if not ft or "sigma_GDM_eV" not in ft:
+                    continue
+                print(head + f"{1000 * ft['sigma_GDM_eV']:.0f} meV (R² {ft['r2_GDM']:.4f})，"
+                      f"相关无序 (CDM) σ = {1000 * ft['sigma_CDM_eV']:.0f} meV；Arrhenius E_a = "
+                      f"{1000 * ft['Ea_arrhenius_eV']:.0f} meV (R² {ft['r2_arrhenius']:.4f})"
+                      + (f"；三参数 E_a = {1000 * ft['Ea_polaron_eV']:.0f} meV，σ = {1000 * ft['sigma_eff_eV']:.0f} meV"
+                         if "Ea_polaron_eV" in ft else "")
+                      + f"；计算的态密度宽度 σ = {1000 * r0['sigma_eV']:.0f} meV")
+            print("    GDM 系数 (2/3)² 是对 Miller–Abrahams、无相关的高斯无序得到的；有重组能和空间相关时，拟合的 σ 不等于"
+                  "态密度宽度。三参数拟合在窄温区内不稳定，只作参考")
+            if r0["mu_T_fit"].get("T_excluded_finite_size"):
+                print("    低温点的有效占据位点数 < 20：μ 由少数深位点决定 (薄膜太小)，已从拟合中去掉")
+        if a.trap_fraction:
+            print(f"  陷阱格点 (分析选项)：{a.trap_fraction:g} 的分子 (本网络 {int(round(a.trap_fraction * r0['sites']))} 个) "
+                  f"在 ⟨ε⟩ − {a.trap_depth:g} eV (宽 {a.trap_width:g} eV)；以上迁移率已包含它们")
+        tl = r0.get("trap_limited")
+        if tl:
+            print(f"  稀陷阱 (分析选项，多重俘获平衡)：{tl['conc_cm3']:.1e} cm⁻³ (每个位点 {tl['c_t']:.1e})，深 "
+                  f"{tl['depth_eV']:g} eV (宽 {tl['width_eV']:g} eV)：Z_陷阱/Z_主体 = {tl['Z_trap_over_Z_host']:.2e}，"
+                  f"μ × {tl['factor']:.3g} → 面内 {tl['mu_inplane']:.2e} cm²/Vs"
+                  + (f"，μ_zz {tl['mu_zz']:.2e}" if "mu_zz" in tl else ""))
+        for fd in r0.get("field", []):
+            print(f"  F = {fd['field_V_cm']:.1e} V/cm (精确稳态解)：μ = {fd['mu']:.2e} cm²/Vs "
+                  f"(沿 x {fd['mu_x']:.2e}，沿 y {fd['mu_y']:.2e}"
+                  + (f"；沿 z {fd['mu_z']:.2e}" if "mu_z" in fd else "") + ")")
+        if r0.get("tof"):
+            print("  TOF (垂直膜面，底部注入、顶部收集；μ = L / F t_tr)：")
+            for tr in r0["tof"]:
+                f_ = lambda x: "—" if x is None else f"{x:.2e}"  # noqa: E731
+                print(f"    L = {tr['thickness_nm']:.0f} nm，F = {tr['field_V_cm']:.1e} V/cm：μ (平均渡越时间) "
+                      f"{f_(tr['mu_mean'])}，μ (t½) {f_(tr.get('mu_half'))}，μ (渐近线交点) {f_(tr.get('mu_asym'))} cm²/Vs；"
+                      f"σ_t / t̄ = {tr['dispersion']:.2f}")
+            fs = sorted({tr["field_V_cm"] for tr in r0["tof"]})
+            for L in sorted({tr["thickness_nm"] for tr in r0["tof"]}):
+                pts = [(tr["field_V_cm"], tr["mu_mean"]) for tr in r0["tof"] if tr["thickness_nm"] == L and tr["mu_mean"]]
+                if len(pts) >= 3:
+                    x, y = np.sqrt([p_[0] for p_ in pts]), np.log([p_[1] for p_ in pts])
+                    g, c0 = np.polyfit(x, y, 1)
+                    print(f"    L = {L:.0f} nm：ln μ = ln μ₀ + γ√F，γ = {g:.2e} (cm/V)^½，μ₀ = {np.exp(c0):.2e} cm²/Vs")
+            if len(fs) and any(tr.get("dispersion", 0) > 0.5 for tr in r0["tof"]):
+                print("    σ_t / t̄ > 0.5：弥散输运，实验取的渡越时间与提取方法有关 (比较 t½ 与渐近线交点)")
+        for sc in r0.get("sclc", []):
+            print(f"  SCLC，L = {sc['thickness_nm']:.0f} nm (单载流子器件，欧姆接触：接触费米能级在态密度中心以下 "
+                  f"{sc['barrier_eV']:g} eV，n_c = {sc['n_contact_cm3']:.1e} cm⁻³；ε_r = {sc['eps_r']:g}；位点密度 "
+                  f"{sc['site_density_cm3']:.2e} cm⁻³)：")
+            tab = np.array(sc["mu_table"])
+            print("    μ(F, n) (cm²/Vs)，行 n/N = " + "、".join(f"{x:.0e}" for x in sc["fracs"]) + "；列 F = "
+                  + "、".join(f"{x:.0e}" for x in sc["fields_V_cm"]) + " V/cm")
+            for fr_, row in zip(sc["fracs"], tab):
+                print(f"      {fr_:7.0e}  " + "  ".join(f"{x:.2e}" for x in row))
+            mg = sc.get("mu_MG")
+            print("    按实验方法提取：Mott–Gurney μ = " + ("—" if mg is None else f"{mg:.2e} cm²/Vs (斜率 ≈ 2 的区间)")
+                  + (f"；Murgatroyd μ₀ = {sc['mu0_Murgatroyd']:.2e} cm²/Vs，γ = {sc['gamma_Murgatroyd']:.2e} (cm/V)^½"
+                     if "mu0_Murgatroyd" in sc else ""))
+            if sc.get("traps"):
+                t_ = sc["traps"]
+                print(f"    含稀陷阱 {t_['conc_cm3']:.1e} cm⁻³ (深 {t_['depth_eV']:g} eV)：陷阱电荷进入泊松方程；单能级陷阱的 "
+                      f"Lampert V_TFL ≈ {t_['V_TFL_V']:.2g} V (参考)")
+            if sc.get("with_rc"):
+                w_ = sc["with_rc"]
+                print(f"    串联接触电阻 R_c = {sc['rc_ohm_cm2']:g} Ω cm²，按外加电压 V + J·R_c 提取：Mott–Gurney μ = "
+                      + ("—" if w_.get("mu_MG") is None else f"{w_['mu_MG']:.2e} cm²/Vs")
+                      + (f"；Murgatroyd μ₀ = {w_['mu0_Murgatroyd']:.2e}" if "mu0_Murgatroyd" in w_ else ""))
+            print("    注意：欧姆接触注入的载流子扩散使 Mott–Gurney 拟合偏高 (常数 μ 时约 10–30%)；ε_r 与接触势垒是假设值")
+        if r0.get("kmc") and r0["n_eff_sites"] < 20:
+            print("  KMC 检查：平衡占据只在少数位点上，少数几次逃逸决定统计，KMC 误差被低估；以精确解为准")
+        for km in r0.get("kmc", []):
+            if km["field_V_cm"]:
+                fd = next(x for x in r0["field"] if x["field_V_cm"] == km["field_V_cm"])
+                print(f"  KMC 检查，F = {km['field_V_cm']:.1e} V/cm (沿 x)：μ = {km['mu_field']:.2e} ± {km['mu_err']:.1e} "
+                      f"(精确 {fd['mu_x']:.2e})")
+            else:
+                print(f"  KMC 检查，零场 (MSD 斜率)：μ = {km['mu_inplane']:.2e} ± {km['mu_err']:.1e} cm²/Vs "
+                      f"(精确 {r0['mu_inplane']:.2e})")
+    o = a.out or "film_kmc"
+    K.write_json(o + ".json", out)
+    scs = [(car, sc) for car in a.carriers for sc in out["carriers"][car][0].get("sclc", [])]
+    if scs:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(4.2, 3.2))
+        for car, sc in scs:
+            V_, J_ = np.array(sc["voltages"]), np.array(sc["J_A_cm2"])
+            ax.loglog(V_, J_, "o-", ms=3, label=f"{car} {sc['thickness_nm']:.0f} nm")
+            if sc.get("mu_MG"):
+                Lc = sc["thickness_nm"] * 1e-7
+                ax.loglog(V_, 9 / 8 * sc["eps_r"] * 8.8541878128e-14 * sc["mu_MG"] * V_ ** 2 / Lc ** 3, ":",
+                          lw=0.8, color="0.4")
+        ax.set_xlabel("V / V")
+        ax.set_ylabel("J / A cm⁻²")
+        ax.legend(frameon=False, fontsize=6)
+        fig.tight_layout()
+        fig.savefig(o + "_sclc.png", dpi=200)
+        plt.close(fig)
+        print(f"已写出 {o}_sclc.png (J–V；点线：Mott–Gurney 拟合)")
+    mts = [(car, out["carriers"][car][0]) for car in a.carriers if out["carriers"][car][0].get("mu_T")]
+    if mts:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(4.2, 3.2))
+        for car, r_ in mts:
+            T_ = np.array([x["T"] for x in r_["mu_T"]])
+            m_ = np.array([x["mu_inplane"] for x in r_["mu_T"]])
+            x_ = (1000 / T_) ** 2
+            ex = np.isin(T_, r_["mu_T_fit"].get("T_excluded_finite_size", []))
+            ln = ax.semilogy(x_[~ex], m_[~ex], "o", ms=4, label=f"{car}")[0]
+            if ex.any():
+                ax.semilogy(x_[ex], m_[ex], "o", ms=4, mfc="none", color=ln.get_color())
+            ft = r_["mu_T_fit"]
+            if "sigma_GDM_eV" in ft:
+                xx = np.linspace(x_.min(), x_.max(), 50)
+                ax.semilogy(xx, ft["mu_inf_GDM"] * np.exp(-(2 * ft["sigma_GDM_eV"] / 3 / (8.617333262e-5 * 1000)) ** 2
+                                                          * xx), "-", lw=0.8, color=ln.get_color())
+        ax.set_xlabel("(1000 / T)² / K⁻²")
+        ax.set_ylabel("μ / cm² V⁻¹ s⁻¹")
+        ax.legend(frameon=False, fontsize=6)
+        fig.tight_layout()
+        fig.savefig(o + "_muT.png", dpi=200)
+        plt.close(fig)
+        print(f"已写出 {o}_muT.png (ln μ 对 1/T²；实线：GDM 拟合；空心点：有限尺寸，未参与拟合)")
+    tofs = [(car, tr) for car in a.carriers for tr in out["carriers"][car][0].get("tof", []) if tr.get("times_s")]
+    if tofs:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(4.2, 3.2))
+        for car, tr in tofs:
+            t_ = np.array(tr["times_s"])
+            I_ = np.array(tr["current"])
+            ok = I_ > 1e-3 * I_.max()
+            ax.loglog(t_[ok], I_[ok] / I_.max(), label=f"{car} {tr['thickness_nm']:.0f} nm, {tr['field_V_cm']:.0e} V/cm")
+            for key, ls in (("t_half_s", ":"), ("t_asym_s", "--")):
+                if tr.get(key):
+                    ax.axvline(tr[key], ls=ls, lw=0.6, color="0.5")
+        ax.set_xlabel("t / s")
+        ax.set_ylabel("I / I_max")
+        ax.legend(frameon=False, fontsize=6)
+        fig.tight_layout()
+        fig.savefig(o + "_tof.png", dpi=200)
+        plt.close(fig)
+        print(f"已写出 {o}_tof.png (瞬态光电流；虚线：渐近线交点，点线：t½)")
+    print(f"已写出 {o}.json")
+    print("说明：面内 (x、y 周期) 迁移率；单个载流子、无库仑相互作用。垂直膜面 (z) 与 TOF / SCLC 对应的提取是第 6 步。")
+
+
+def cmd_film_lambda(a):
+    """Reorganization energies for film-kmc: internal per species (batch folders), outer from the MD frames."""
+    from . import filmcoupling as FC
+    from . import filmkmc as K
+    from . import filmlambda as FL
+    spec = {}
+    for it in a.species:
+        r_, path = it.split("=", 1)
+        spec[r_.strip()] = path.strip()
+    res_l = {}
+    print(f"内重组能 (eV)；MLJ 拆分：频率 > {a.cutoff_cm:g} cm⁻¹ 的模式合并为一个量子模式，其余按经典处理")
+    for r_, folder in spec.items():
+        if not os.path.isdir(folder):
+            raise SystemExit(f"{folder}：不是文件夹 (需要批处理文件夹：01、04、05，可选 08–11)")
+        d = FL.species_lambda(folder, None, a.cutoff_cm)
+        res_l[r_] = d
+        for car, lab in (("hole", "空穴"), ("electron", "电子")):
+            x = d[car]
+            if "lambda_eV" not in x:
+                print(f"  {r_} {lab}：—  ({'；'.join(x['notes'])})")
+                continue
+            meth = "四点法" if x["method"] == "four-point" else "简谐"
+            line = (f"  {r_} {lab}：λ = {x['lambda_eV']:.3f} ({meth}；λ1 {x['lambda1_eV']:.3f}，λ2 {x['lambda2_eV']:.3f})")
+            if "lambda_harmonic_eV" in x and x["method"] == "four-point":
+                line += f"，简谐 {x['lambda_harmonic_eV']:.3f}"
+            if "hw_eV" in x:
+                line += (f"；量子 {x['q_eV']:.3f} (ħω_eff {x['hw_eV']:.3f} eV)，经典 {x['cl_eV']:.3f} "
+                         f"({100 * x['f_classical']:.0f}%)")
+            key = "IP_a_eV" if car == "hole" else "EA_a_eV"
+            if key in x:
+                line += f"；气相绝热 {'IP' if car == 'hole' else 'EA'} {x[key]:.2f} eV"
+            print(line)
+            for n in x["notes"]:
+                print(f"      {n}")
+    outer = {}
+    if a.sites and a.pairs:
+        sites = K.read_sites(a.sites)
+        pairs = FC.read_pairs_csv(a.pairs)
+        nf = len({s["frame"] for s in sites})
+        print(f"\n外重组能：{nf} 帧中能隙 ΔE_ij = E_j − E_i 的涨落，λ_out = ⟨δΔE²⟩/2kT (T = {a.temperature:g} K)")
+        if nf < 10:
+            print(f"注意：只有 {nf} 帧，方差的相对误差约 {100 * np.sqrt(2 / max(nf - 1, 1)):.0f}%；建议 ≥ 20 帧 (平衡 MD)")
+        for car, lab in (("hole", "空穴"), ("electron", "电子")):
+            o, v = FL.lambda_out_fluctuation(sites, pairs, car, a.temperature, a.min_frames)
+            if not o.get("n_pairs"):
+                print(f"  {lab}：没有在 ≥ {a.min_frames} 帧中都有能量的近邻对")
+                continue
+            outer[car] = o
+            print(f"  {lab}：λ_out 中位数 {o['median_eV']:.3f} eV (四分位 {o['q25_eV']:.3f} – {o['q75_eV']:.3f}，"
+                  f"{o['n_pairs']} 对)；按对类型：" + "，".join(f"{t} {x:.3f}" for t, x in o["types"].items()))
+            if "sigma_dyn_eV" in o:
+                print(f"        位点能动态涨落 σ_dyn = {1000 * o['sigma_dyn_eV']:.0f} meV；"
+                      f"若相邻位点不相关 λ_out ≈ {o['uncorrelated_estimate_eV']:.3f} eV")
+        print("  这些帧应是平衡 MD 的快照；位点能用 site-disorder --geometry qm 计算 (不重复计入分子内振动)")
+    kp = {car: FL.kmc_parameters(res_l, outer, car) for car in ("hole", "electron")}
+    o = a.out or "film_lambda"
+    FL.write_json(o + ".json", {"species": res_l, "outer": outer, "kmc": kp, "cutoff_cm": a.cutoff_cm,
+                                "temperature": a.temperature})
+    print(f"已写出 {o}.json (film-kmc --lambda-json {o}.json)")
+
+
+def cmd_film_workflow(a):
+    """Write run_film.bat: site-disorder → film-couplings → film-lambda → film-kmc for one film (GBK, CRLF)."""
+    import shlex
+    os.makedirs(a.outdir, exist_ok=True)
+    q = lambda s: '"' + s + '"' if (" " in s and not s.startswith('"')) else s  # noqa: E731
+    gro = " ".join(q(g) for g in a.gro)
+    sp = " ".join(q(s) for s in a.species)
+    lam_sp = " ".join(q(s) for s in (a.lambda_species or a.species))
+    z = f" --z-period {a.z_period}" + (f" --trim-z {a.trim_z:g}" if a.trim_z else "") if a.z_period != "none" else ""
+    fr = f" --frames {a.frames}" if a.frames else ""
+    gas = (" --gas " + " ".join(a.gas)) if a.gas else ""
+    o = a.prefix
+    kmc = [f"--sites {o}_sites.csv", f"--pairs {o}_cpl_pairs.csv", f"--lambda-json {o}_lambda.json", f"--rate {a.rate}",
+           f"--fields {' '.join(f'{x:g}' for x in a.fields)}" if a.fields else ""]
+    if a.tof_thickness:
+        kmc.append("--tof-thickness " + " ".join(f"{x:g}" for x in a.tof_thickness))
+        if a.tof_fields:
+            kmc.append("--tof-fields " + " ".join(f"{x:g}" for x in a.tof_fields))
+    if a.sclc_thickness:
+        kmc.append("--sclc-thickness " + " ".join(f"{x:g}" for x in a.sclc_thickness) + f" --eps-r {a.eps_r:g}"
+                   + f" --sclc-barrier {a.sclc_barrier:g}")
+    kmc_args = " ".join(x for x in kmc if x) + gas + f" --out {o}_kmc"
+    if (a.tof_thickness or a.sclc_thickness) and a.z_period == "none":
+        raise SystemExit("TOF / SCLC 需要 z 方向周期：给出 --z-period (box、auto 或周期长度)")
+    py = a.python
+    steps = [
+        ("1/4 能量无序 site-disorder", f"{o}_sites.csv",
+         f"{py} -m mobility_tool site-disorder --gro {gro} --species {sp} --geometry qm --radius {a.radius:g} "
+         f"--r-dd {a.r_dd:g}{fr}{z} --jobs {a.jobs} --quiet --out {o}"),
+        # own prefix: film-couplings writes <out>.json too, which must not replace the site-disorder JSON (cell size)
+        ("2/4 近邻转移积分 film-couplings", f"{o}_cpl_pairs.csv",
+         f"{py} -m mobility_tool film-couplings --gro {gro} --species {sp}{fr}{z} --quiet --out {o}_cpl"),
+        ("3/4 重组能 film-lambda", f"{o}_lambda.json",
+         f"{py} -m mobility_tool film-lambda --species {lam_sp} --sites {o}_sites.csv --pairs {o}_cpl_pairs.csv "
+         f"--temperature {a.temperature:g} --out {o}_lambda"),
+        ("4/4 迁移率 film-kmc", f"{o}_kmc.json",
+         f"{py} -m mobility_tool film-kmc {kmc_args} --temperature {a.temperature:g}"),
+    ]
+    L = ["@echo off", "chcp 936 >nul", "setlocal",
+         "rem 薄膜输运一键流程 (Mobilis film-workflow 生成)：能量无序 → 转移积分 → 重组能 → 迁移率",
+         "rem 已有结果的步骤自动跳过；要重算某一步，删掉它的结果文件。日志写入 film_workflow.log",
+         "cd /d %~dp0",
+         f'set "PYTHONPATH={a.mobilis_dir};%PYTHONPATH%"' if a.mobilis_dir else "rem (Mobilis 已安装，不需要 PYTHONPATH)",
+         ""]
+    for title, res, line in steps:
+        # inside "if ( … )" blocks a ")" in echoed text would close the block: titles have no parentheses
+        assert "(" not in title and ")" not in title
+        L += [f'if exist "{res}" (', f"  echo 跳过 {title}：已有 {res}", ") else (",
+              f"  echo 开始 {title}", f"  echo [%date% %time%] {title} >> film_workflow.log",
+              f"  {line} >> film_workflow.log 2>&1",
+              "  if errorlevel 1 (", f"    echo 失败：{title}，见 film_workflow.log", "    pause", "    exit /b 1", "  )",
+              ")", ""]
+    L += ["echo 全部完成。结果：" + f"{o}_kmc.json" + (f"、{o}_kmc_tof.png" if a.tof_thickness else "")
+          + (f"、{o}_kmc_sclc.png" if a.sclc_thickness else ""), "pause" if not a.nopause else "rem", ""]
+    path = os.path.join(a.outdir, "run_film.bat")
+    txt = "\r\n".join(L)
+    txt.encode("gbk")                                            # every character must exist in GBK
+    with open(path, "wb") as fh:
+        fh.write(txt.encode("gbk"))
+    print(f"已写出 {path}")
+    for title, res, line in steps:
+        print(f"  {title} → {res}")
+    print("把 .gro 与各分子的批处理文件夹放在 run_film.bat 所在目录，或在 --gro、--species 中写绝对路径；然后双击运行。")
+
+
+def _film_sites_plot(recs, sm, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from . import filmexc as FE
+    sts = [st for st in FE.STATES if any(st in r for r in recs)]
+    if not sts:
+        return
+    fig, axs = plt.subplots(1, len(sts), figsize=(3.0 * len(sts), 2.6), squeeze=False)
+    cols = ["#3C5DA8", "#C8423B", "#4E9F6E", "#D4A23A", "#7B5EA7"]
+    for ax, st in zip(axs[0], sts):
+        for k, res in enumerate(sm):
+            v = [r[st] for r in recs if r["res"] == res and st in r]
+            if v:
+                ax.hist(v, bins=12, alpha=0.6, color=cols[k % len(cols)], label=f"{res} (σ {1000 * np.std(v):.0f} meV)")
+        ax.set_title(st, fontsize=9)
+        ax.set_xlabel("ΔE (eV)")
+        ax.legend(frameon=False, fontsize=6)
+    fig.tight_layout()
+    fig.savefig(path, dpi=250, facecolor="white")
+    plt.close(fig)
+
+
+def cmd_film_exciton(a):
+    """Exciton hopping between the emitters of a doped film: Förster (S1) and Dexter (T1) couplings, KMC diffusion,
+    diffusion lengths and the diffusion-limited annihilation constants."""
+    import json as _json
+    from . import filmexc as FE
+    from .morphology import read_gro
+    species = _parse_species(a.species)
+    sp = species[a.guest]
+    mu = None
+    if a.mu_s1:
+        if os.path.exists(a.mu_s1):
+            from .morphology import kabsch_batch
+            from .orientation import read_tdm_log
+            s_, X_, mu_, f_ = read_tdm_log(a.mu_s1)
+            if list(s_) != list(sp["symbols"]):
+                raise SystemExit(f"{a.mu_s1}: 原子顺序与 {sp['name']} 不同")
+            Rm, _, rmsd = kabsch_batch(np.asarray(sp["Y"])[None], np.asarray(X_, float))
+            mu = Rm[0] @ np.asarray(mu_, float)
+            print(f"S1 跃迁偶极 |μ| = {np.linalg.norm(mu):.2f} a.u. (f = {f_:.3f})，转到参考结构 (叠合 RMSD {rmsd[0]:.2f} Å)")
+        else:
+            mu = np.array([float(x) for x in a.mu_s1.split(",")])
+    sites = {}
+    if a.sites:
+        js = _json.load(open(a.sites, encoding="utf-8"))
+        for r in js["records"]:
+            if r["res"] == a.guest:
+                sites.setdefault(r["frame"], {})[r["mol"]] = {k: r[k] for k in ("S1", "T1") if k in r}
+    frames = []
+    for g in a.gro:
+        fr = read_gro(g)
+        frames += fr[-a.frames:] if a.frames else fr
+    res = {"S1": [], "T1": []}
+    for f, fr in enumerate(frames):
+        net = FE.emitter_network(fr, species, a.guest, sites.get(f), mu, a.r_forster, a.r_dexter, a.n_refr, a.de_ct,
+                                 a.lam_s, a.lam_t, a.temp)
+        if not net["n"]:
+            continue
+        nS = len(net["edges_S"])
+        nT = len(net["edges_T"])
+        kS = FE.kmc_diffusion(net["n"], net["edges_S"], walkers=a.walkers) if nS else {"D_cm2_s": 0.0,
+                                                                                       "isolated_fraction": 1.0}
+        kT = FE.kmc_diffusion(net["n"], net["edges_T"], walkers=a.walkers) if nT else {"D_cm2_s": 0.0,
+                                                                                       "isolated_fraction": 1.0}
+        VT = [abs(e[3]) for e in net["edges_T"]]
+        print(f"帧 {f + 1}: {net['n']} 个发光分子；S1 对 {nS}，T1 (Dexter, ≤ {a.r_dexter:g} Å) 对 {nT}"
+              + (f"，|V_T| 中位数 {1e3 * np.median(VT):.3g} meV" if VT else ""))
+        res["S1"].append(kS)
+        res["T1"].append(kT)
+    out = {}
+    for st, tau, lab in (("S1", a.tau_s * 1e-9, "单重态"), ("T1", a.tau_t * 1e-6, "三重态")):
+        if not res[st]:
+            continue
+        D = float(np.mean([x["D_cm2_s"] for x in res[st]]))
+        iso = float(np.mean([x["isolated_fraction"] for x in res[st]]))
+        L = float(np.sqrt(D * tau)) * 1e7 if tau > 0 else float("nan")
+        k = FE.annihilation_constant(D, a.capture)
+        out[st] = {"D_cm2_s": D, "isolated_fraction": iso, "L_D_nm": L, "k_annih_cm3_s": k, "tau_s": tau}
+        print(f"{lab}：D = {D:.2e} cm² s⁻¹，孤立分子 {100 * iso:.0f}%，L_D = √(Dτ) = {L:.2f} nm "
+              f"(τ = {tau:.2e} s)，扩散控制湮灭 k = 8πDa = {k:.2e} cm³ s⁻¹ (a = {a.capture:g} nm)")
+    if "T1" in out:
+        print(f"  rolloff 可用：--ktt {out['T1']['k_annih_cm3_s']:.2e} (只含发光分子之间的 Dexter 跳跃；主体介导和 "
+              "Förster 型湮灭未计入)")
+    FE.write_json((a.out or "film_exciton") + ".json", {"results": out, "guest": a.guest, "gro": a.gro})
+    print(f"已写出 {(a.out or 'film_exciton')}.json")
+
+
+def cmd_inline_geom(a):
+    """Inputs that read a chk (%oldchk + geom=check) rewritten with the geometry from the source output / fchk."""
+    from . import chkfree as CF
+    if a.source and len(a.inputs) > 1:
+        raise SystemExit("--source 只能配一个输入文件")
+    n = 0
+    for path in a.inputs:
+        out = None
+        if a.outdir:
+            os.makedirs(a.outdir, exist_ok=True)
+            out = os.path.join(a.outdir, os.path.basename(path))
+        elif not a.in_place:
+            b, e = os.path.splitext(path)
+            out = b + "_nochk" + e
+        try:
+            f, rep = CF.inline_geometry(path, out, a.source or None, a.calcfc)
+        except ValueError as e:
+            print(f"{os.path.basename(path)}：{e}")
+            continue
+        if f is None:
+            print(f"{os.path.basename(path)}：不读 chk，跳过")
+            continue
+        n += 1
+        print(f"{os.path.basename(path)} → {f}：结构取自 {os.path.basename(rep['source'])} ({rep['natoms']} 个原子，"
+              f"{rep['newline']})")
+        print(f"  {rep['route']}")
+        for x in rep["notes"]:
+            print(f"  · {x}")
+        for w in rep["warnings"]:
+            print(f"  [警告] {w}")
+    print(f"共写出 {n} 个不需要 chk 的输入")
+
+
+def cmd_reopt_gen(a):
+    """Re-optimization inputs displaced along the imaginary modes of Gaussian opt+freq outputs."""
+    from . import reopt as RO
+    for path in a.outputs:
+        try:
+            f, rep = RO.write_reopt(path, None if not a.outdir else None, a.amp, -1.0 if a.reverse else 1.0,
+                                    "calcfc" if a.calcfc else "readfc", a.nproc, a.mem)
+        except ValueError as e:
+            print(f"{path}：{e}")
+            continue
+        if a.outdir and f:
+            os.makedirs(a.outdir, exist_ok=True)
+            dst = os.path.join(a.outdir, os.path.basename(f))
+            os.replace(f, dst)
+            f = dst
+        name = os.path.basename(path)
+        if rep["kind"] == "minimum":
+            print(f"{name}：没有虚频 (最低 {rep['freqs'][0]:.1f} cm⁻¹，点群 {rep['point_group']})，不需要重算")
+            continue
+        fs = "、".join(f"{v:.1f} ({s_})" for v, s_ in zip(rep["imag"], rep["imag_symmetry"]))
+        print(f"{name}：{len(rep['imag'])} 个虚频 {fs} cm⁻¹，点群 {rep['point_group']}")
+        if rep["kind"] == "symmetric saddle":
+            print("  对称鞍点：优化保持了点群对称性，虚频模式破坏这一对称性 (常见于晶体中位于对称中心的分子)。"
+                  "已加 nosymm；用这个结构的后续作业 (离子 04/05、单点 08–12、电荷 17–21，或从它起算的 S1/T1) 也要用新结构重算")
+        else:
+            print("  平坦模式：默认收敛标准下软扭转没有优化到底；只需重优化这一个结构")
+        print(f"  已写出 {f}：{rep['route']}")
+        if rep.get("oldchk"):
+            print(f"  需要与 {rep['oldchk']} 在同一目录 (只有 fchk 时先 unfchk；chk 已删除时用 --calcfc)")
+
+
+def cmd_batch1_gen(a):
+    from . import bench as BN
+    tags = {"S0": "01_S0_optfreq", "S1": "02_S1_optfreq", "T1": "03_T1_optfreq", "CATION": "04_cation_optfreq",
+            "ANION": "05_anion_optfreq"}
+    jobs = [tags[j.strip().upper()] for j in a.states.replace(",", " ").split()]
+    sym, X = BN.molecule_from_file(a.geom)
+    from .reopt import symmetry_elements
+    ops = symmetry_elements(sym, X)
+    nosym = bool(ops) and not a.keep_symmetry
+    if a.transport:
+        nl = "\n" if a.newline == "lf" else "\r\n"
+        files = BN.write_transport(a.outdir, a.name, sym, X, a.nproc, a.mem, a.method, nosym, nl, os.path.basename(a.geom))
+        print(f"{a.name}：{len(sym)} 个原子；输运用的 {len(files)} 个输入写入 {os.path.join(a.outdir, a.name)}：01 S0；"
+              "04/05 离子 (从 01 的结构起算)；08–11 四点法单点；12 极化率；17/20/21 CHELPG 电荷")
+        print("  01 以外的作业通过 %oldchk 读前一个作业的 chk：01 算完再交 04/05/08/09/12/17/20/21，04、05 算完再交 10、11 "
+              "(同一目录)。结果供 site-disorder、film-lambda 使用")
+        if ops:
+            print(f"注意：起始结构有对称性 ({', '.join(ops)})" + ("；已加 nosymm" if nosym else "；--keep-symmetry：未加 nosymm"))
+        return
+    w = BN.write_batch1(a.outdir, a.name, sym, X, jobs, a.nproc, a.mem, os.path.basename(a.geom), a.method,
+                        a.solvent or None, nosymm=nosym)
+    if ops:
+        print(f"注意：起始结构有对称性 ({', '.join(ops)})，例如分子位于晶体的对称中心上。Gaussian 会在优化中保持这一对称性，"
+              "结果可能是带虚频的鞍点" + ("；已在所有输入中加 nosymm" if nosym else "；--keep-symmetry：未加 nosymm"))
+    BN.copy_scripts(a.outdir)
+    from collections import Counter
+    c = Counter(sym)
+    print(f"{a.name}: {len(sym)} 个原子 ({' '.join(f'{k}{v}' for k, v in sorted(c.items()))})；写出 {', '.join(w)}")
+    print(f"  方法：{BN.method_route(a.method)}" + (f"，溶剂 {a.solvent} (PCM)" if a.solvent else ""))
+    print(f"已写出 {a.outdir}/{a.name} 以及 run_g16_windows.bat、set_resources.bat")
+
+
+def cmd_bench_gen(a):
+    from . import bench as BN
+    extra = dict(x.split("=", 1) for x in a.add)
+    rep = BN.bench_gen(a.outdir, a.nproc, a.mem, extra)
+    for n, w in rep.items():
+        print(f"{n}: {', '.join(w)}")
+    print(f"已写出 {a.outdir}: reference.json、README_benchmark.md、run_g16_windows.bat、set_resources.bat")
+    print("4CzIPN、DABNA-1、ν-DABNA 的结构请用 --add NAME=结构文件 (CIF / xyz) 加入")
+
+
+def cmd_bench_run(a):
+    import json
+    from . import bench as BN
+    names = sorted(d for d in os.listdir(a.root) if os.path.isdir(os.path.join(a.root, d)))
+    allrows, md = {}, ["| 分子 | 量 | 计算 | 实验 | log10(计算/实验) | 文献 TVCF |", "|---|---|---|---|---|---|"]
+    for n in names:
+        r, info = BN.run_one(a.root, n, a.T)
+        if r is None:
+            print(f"{n}: 跳过 ({info})")
+            continue
+        rows = BN.compare(n, r)
+        allrows[n] = {"rows": rows, "info": info}
+        print(f"{n}: ΔE_ST = {1000 * info['dE_ST_eV']:.0f} meV，SOC(S1,T1) = {info['soc_S1T1']:.3g} cm⁻¹"
+              + (f"，{len(info['triplets'])} 个高三重态" if info["triplets"] else "") + ("，含 NAC" if info["nac"] else ""))
+        for x in rows:
+            lit = "; ".join(f"{g} {v:.3g}" for g, v in x["published_TVCF"].items())
+            lr = f"{x['log10_ratio']:+.2f}" if x["log10_ratio"] is not None else "–"
+            print(f"    {x['quantity']:<14s} 计算 {x['calc']:.3g}  实验 {x['exp']:.3g}  log10 比 {lr}" + (f"  文献 {lit}" if lit else ""))
+            md.append(f"| {n} | {x['quantity']} | {x['calc']:.3g} | {x['exp']:.3g} | {lr} | {lit or '–'} |")
+    lr = [x["log10_ratio"] for v in allrows.values() for x in v["rows"] if x["log10_ratio"] is not None and
+          x["quantity"].startswith("k_")]
+    if lr:
+        print(f"速率的 log10(计算/实验)：平均 {np.mean(lr):+.2f}，均方根 {np.sqrt(np.mean(np.square(lr))):.2f} (n = {len(lr)})")
+    if a.out:
+        with open(a.out + ".json", "w", encoding="utf-8") as fh:
+            json.dump(allrows, fh, ensure_ascii=False, indent=1, default=float)
+        with open(a.out + ".md", "w", encoding="utf-8") as fh:
+            fh.write("\n".join(md) + "\n")
+        print(f"已写出 {a.out}.json、{a.out}.md")
+
+
+def cmd_series(a):
+    import glob
+    from . import series as SR
+    paths = [p for x in a.json for p in (sorted(glob.glob(x)) or [x])]
+    exp = SR.read_exp(a.exp) if a.exp else None
+    rows, corr = SR.build(paths, exp)
+    csvp, mdp = SR.write(rows, corr, a.out)
+    png = SR.plot(rows, a.out + ".png")
+    print(open(mdp, encoding="utf-8").read())
+    print(f"已写出 {csvp}, {mdp}, {png}")
+
+
+def cmd_md_setup(a):
+    import os
+    from . import mdsetup as MS
+    itps = [MS.read_itp(p) for p in a.itp]
+    sc = tuple(int(x) for x in a.supercell.replace(",", " ").split()) if a.supercell else None
+    sys_ = MS.build(a.cif, itps, sc, None, a.rc, a.keep_solvent)
+    name = a.name or os.path.splitext(os.path.basename(a.cif))[0]
+    name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in name)
+    temps = [float(x) for x in a.temps.replace(",", " ").split()]
+    MS.write(sys_, a.outdir, name, temps, a.rc, a.nvt_ps, a.npt_ps, a.prod_ps, a.out_fs)
+    print(MS.summary_text(sys_, a.outdir, name, temps, a.cif))
+
+
+def cmd_hopping(a):
+    from . import hopping as HP
+    lam_h = a.lam_h if a.lam_h is not None else a.lam
+    lam_e = a.lam_e if a.lam_e is not None else a.lam
+    carriers = ("hole", "electron") if a.carrier == "both" else (a.carrier,)
+    lams = {"hole": lam_h, "electron": lam_e}
+    if a.model != "fgr" and any(lams[c] is None for c in carriers):
+        raise SystemExit("hopping 需要 --lam 或 --lam-h / --lam-e")
+    modes = None
+    if a.model == "fgr":
+        from .tunneling import modes_from_files
+        if not a.modes:
+            raise SystemExit("--model fgr 需要 --modes")
+        modes = modes_from_files(a.modes)
+    temps = [float(x) for x in a.temps.replace(",", " ").split()] if a.temps else None
+    stats = HP.read_stats(a.stats)
+    rows = HP.analyze(a.cif, stats, lam_h if lam_h is not None else 0.2, a.model, carriers, temps, a.hw, a.lam_out,
+                      modes, a.classical_below, a.cutoff, a.kmc, lam_by_carrier=lams,
+                      f_classical=a.f_classical)
+    print(f"{'T/K':>6} {'载流子':>8} {'λ/eV':>7} {'V_max':>7} {'σ_max':>7} {'2V/λ':>6} {'μ_static':>10} {'μ_dynamic':>10} "
+          f"{'倍数':>6}" + (f" {'μ_KMC':>10}" if a.kmc else ""))
+    for r in rows:
+        print(f"{r['T']:6.0f} {r['carrier']:>8} {r['lambda_eV']:7.3f} {r['V_max_meV']:7.1f} {r['sigma_max_meV']:7.1f} "
+              f"{r['two_V_over_lambda']:6.2f} {r['mu_static']:10.3g} {r['mu_dyn']:10.3g} {r['enhancement']:6.2f}"
+              + (f" {r['mu_kmc']:10.3g}" if a.kmc else ""))
+        if r["missing_groups"]:
+            print(f"  [注意] 表中缺少这些二聚体组: {r['missing_groups']} (按 V = 0 处理)")
+        if not r["regime_ok"]:
+            print("  [注意] 2√<V²>/λ ≥ 0.5：已超出跳跃模型的适用范围，请改用 ceds md 的 TLT 迁移率")
+    print("μ: 最大主值 / cm² V⁻¹ s⁻¹；μ_static 用 <V>²，μ_dynamic 用 <V>² + σ_V² (快涨落、非 Condon 极限)；"
+          f"速率: {a.model}")
+    if a.out:
+        HP.write_csv(rows, a.out)
+        print(f"已写出 {a.out}")
+
+
+def cmd_optoel(a):
+    """Charge transport and photophysics of one crystal: mobilities of holes and electrons, exciton coupling and
+    aggregate emission, and the TADF rates, in one table."""
+    from . import optoel as OE
+    lam_h = a.lam_h if a.lam_h else (OE.reorganization(a.s0, a.cation) if a.cation else None)
+    lam_e = a.lam_e if a.lam_e else (OE.reorganization(a.s0, a.anion) if a.anion else None)
+    if lam_h is None or lam_e is None:
+        raise SystemExit("需要 λ：--cation/--anion 的 freq fchk，或 --lam-h/--lam-e")
+    print(f"重组能：λ_h = {1000 * lam_h:.0f} meV，λ_e = {1000 * lam_e:.0f} meV"
+          + (" (由中性与离子的 freq fchk，两个势能面之和)" if not (a.lam_h and a.lam_e) else ""))
+    tr = OE.crystal_transport(a.cif, lam_h, lam_e, a.temp, a.j_scale, a.cutoff)
+    soc_kw = {}
+    table = {}
+    if a.soc_file:
+        from .socnac import read_soc, soc_value
+        table = read_soc(a.soc_file)
+    soc = a.soc if a.soc is not None else (soc_value(table, "S1", "T1") if table else None)
+    if soc is None:
+        raise SystemExit("需要 S1–T1 的 SOC：--soc 或 --soc-file")
+    trip = []
+    if a.e_t2 is not None:
+        v = soc_value(table, "S1", "T2") if table else None
+        if v is not None:
+            trip.append({"name": "T2", "e": a.e_t2, "soc": v})
+    en = {}
+    if a.energies:
+        en = json.load(open(a.energies, encoding="utf-8"))
+    ph = OE.photophysics(a.s0, a.s1, a.t1, a.temp, soc=soc, fosc=a.fosc, nac=a.nac or None,
+                         soc_t1s0=(soc_value(table, "S0", "T1") or 0.0) if table else 0.0,
+                         e_s1=en.get("E_S1"), e_t1=en.get("E_T1"), triplets=trip, **soc_kw)
+    ex = OE.crystal_exciton(a.cif, a.s0, a.s1, a.temp) if not a.no_exciton else {"skipped": "--no-exciton"}
+    print(f"\n{'':24s}{'空穴':>12s}{'电子':>12s}")
+    m = tr["mobility"]
+    print(f"{'J_max / meV (EHT×' + format(a.j_scale, 'g') + ')':24s}{tr['J_max_meV']['hole']:12.1f}{tr['J_max_meV']['electron']:12.1f}")
+    print(f"{'2|J|/λ':24s}{m['hole']['two_J_over_lambda']:12.2f}{m['electron']['two_J_over_lambda']:12.2f}")
+    print(f"{'μ_max (Marcus) / cm²/Vs':24s}{m['hole']['mu_max']:12.3g}{m['electron']['mu_max']:12.3g}")
+    print(f"{'输运区间':24s}{m['hole']['regime']:>12s}{m['electron']['regime']:>12s}")
+    fl = ph["fluorescence"]
+    print(f"\n光物理 ({a.temp:g} K)：ΔE_ST {1000 * ph['dE_ST_eV']:.0f} meV；k_r {ph['k_r_S1']:.2e}，k_IC {ph['k_IC_S1']:.2e}，"
+          f"k_ISC {ph['k_ISC']:.2e}，k_RISC {ph['k_RISC']:.2e} s⁻¹" + (f" (实验提取 {ph['k_RISC_app']:.2e})"
+                                                                     if ph.get("k_RISC_app") else ""))
+    print(f"  τ_延迟 {ph['tau_delayed_s'] * 1e6:.3g} μs，PLQY {ph['PLQY_total']:.3f}；单分子荧光 {fl['peak_nm']:.1f} nm，"
+          f"FWHM {fl['fwhm_nm']:.1f} nm / {fl['fwhm_meV']:.0f} meV")
+    if "skipped" in ex:
+        print(f"激子：{ex['skipped']}")
+    else:
+        print(f"激子 ({ex['charges']})：Davydov 劈裂 {ex['split_meV']:.1f} meV；晶体 I00/I01 {ex['I00_I01']:.2f} (单体 "
+              f"{ex['I00_I01_monomer']:.2f})，相干数 {ex['N_coh']:.2f}；晶体发射 FWHM {ex['emission']['fwhm_meV']:.0f} meV "
+              f"(单体 {ex['emission_monomer']['fwhm_meV']:.0f} meV)")
+    out = {"cif": a.cif, "T": a.temp, "lambda_h_eV": lam_h, "lambda_e_eV": lam_e, "transport": tr, "photophysics": ph,
+           "exciton": ex, "j_scale": a.j_scale}
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump(out, fh, indent=1, default=float, ensure_ascii=False)
+        print(f"已写出 {a.out}")
+
 
 def cmd_dp_gen(a):
     """Strained cells for the periodic DFT calculations of deformation-potential theory."""
@@ -990,13 +3272,57 @@ def cmd_tlt(a):
     g = graph_from_crystal(crys, mols, coup, a.cutoff, carrier=a.carrier, signed=True)
     keep = tuple("abc".index(x) for x in a.plane)
     L = a.size or max(8, int(round(np.sqrt(600 / g["n_sites"]))))
-    r = tlt_mobility(g, a.temp, a.carrier, a.sigma, a.htau / 1000, tuple(L if i in keep else 1 for i in range(3)),
-                     keep, a.realizations)
+    sizes = tuple(L if i in keep else 1 for i in range(3))
+    r = tlt_mobility(g, a.temp, a.carrier, a.sigma, a.htau / 1000, sizes, keep, a.realizations)
     print(f"TLT ({a.carrier}, σ/|J|={a.sigma}, ħ/τ={a.htau} meV, 平面 {a.plane}): μ 主值 " +
           ", ".join(f"{w:.4g}" for w in r["mu_principal"][:2]) + f" cm²/Vs, L ≈ {r['L_A']:.1f} Å")
+    if a.local_modes:
+        from .localmodes import from_files, text
+        jmax = max((abs(e[3]) for e in g["edges"]), default=0.0)
+        lc = from_files(a.local_modes, a.temp, a.split_cm, jmax, a.min_cm)
+        rl = tlt_mobility(g, a.temp, a.carrier, a.sigma, a.htau / 1000, sizes, keep, a.realizations,
+                          sigma_E=lc["sigma_E_eV"], jscale=lc["factor"])
+        print(text(lc, a.carrier))
+        print(f"TLT {TLT_LOCAL}" + ", ".join(f"{w:.4g}" for w in rl["mu_principal"][:2])
+              + f" cm²/Vs, L ≈ {rl['L_A']:.1f} Å " + (f"({rl['mu_principal'][0] / r['mu_principal'][0]:.3f} ×)" if r['mu_principal'][0] else LOCAL_NO_RATIO))
     em = effective_mass(g, a.carrier, crys["lattice"], 16)
     print(f"紧束缚带宽 {em['bandwidth_eV'] * 1000:.1f} meV, 有效质量 " +
           ", ".join("∞" if not np.isfinite(m) else f"{m:.3g}" for m in em["masses_me"]) + " m_e")
+
+
+TLT_LOCAL = "+ 局域振动 (窄化 + σ_E)：μ 主值 "
+LOCAL_NO_RATIO = "(μ = 0：没有耦合曲面，检查 --project / 曲面参数)"
+
+
+def _parse_split(x):
+    from .localmodes import parse_split
+    return parse_split(x)
+
+
+def _local_spec(a):
+    """--local-modes-hole / --local-modes-electron / --split-cm → localmodes spec (None without mode files)."""
+    from .localmodes import count_imaginary
+    from .tunneling import modes_from_files
+    h, e = getattr(a, "local_modes_hole", None), getattr(a, "local_modes_electron", None)
+    if not h and not e:
+        return None
+    return {"hole": modes_from_files(h) if h else None, "electron": modes_from_files(e) if e else None,
+            "split_cm": getattr(a, "split_cm", None), "min_cm": getattr(a, "min_cm", 0.0) or 0.0,
+            "n_imag": {"hole": count_imaginary(h) if h else 0, "electron": count_imaginary(e) if e else 0}}
+
+
+def _print_local(rows):
+    """μ with the local intramolecular modes next to the TLT μ, per temperature and carrier."""
+    from .localmodes import text
+    for c, lab in (("hole", "空穴"), ("electron", "电子")):
+        rs = [r for r in rows if f"mu_local_{c}" in r]
+        if not rs:
+            continue
+        print(f"\n{lab} TLT + 局域振动：")
+        for r in rs:
+            m0, m1 = r[f"mu_{c}"], r[f"mu_local_{c}"]
+            ratio = f"({m1 / m0:.3f} ×)" if m0 else LOCAL_NO_RATIO
+            print(f"  T = {r['T']:g} K：μ = {m0:.3g} → {m1:.3g} cm²/Vs {ratio}；" + text(r[f"local_{c}"]))
 
 
 def cmd_vibronic(a):
@@ -1161,8 +3487,8 @@ def cmd_ceds(a):
         print("[提示]", n_)
     temps = [float(x) for x in a.temps.replace(",", " ").split()]
     target = a.ueq or (cif_ueq(a.cif) if a.ueq_from_cif else None)
-    if target and a.action == "md":
-        print(f"[提示] MD 用 OPLS-AA 力场，不做 U_eq 校准；晶体学 U_eq = {target:.4f} Å² 只作对照")
+    if target and a.action in ("md", "traj"):
+        print(f"[提示] MD 不做 U_eq 校准；晶体学 U_eq = {target:.4f} Å² 只作对照")
     elif target:
         h = ce.calibrate(target, T=temps[-1])
         print(f"势能缩放 {h[0][0]:.3f} → {h[-1][0]:.3f}，U_eq {h[0][1]:.4f} → {h[-1][1]:.4f} Å² (目标 {target:.4f})")
@@ -1225,7 +3551,7 @@ def cmd_ceds(a):
             print("[提示] 部分近邻二聚体没有曲面 (例如平行二聚体)，TLT 不完整：只输出 σ_V。平行二聚体可用 "
                   "ceds local 生成局域扫描后加 --project 一起使用 (加 --sigma-only 可省略此提示)")
             a.sigma_only = True
-        if a.action == "md" and len(surf) < len([p for p in ce.pairs if p["r_centroid"] < 7.0]):
+        if a.action in ("md", "traj") and len(surf) < len([p for p in ce.pairs if p["r_centroid"] < 7.0]):
             print("[提示] 部分近邻二聚体没有曲面，TLT 只包含有曲面的键 (μ 偏低或方向不完整)；σ_V 不受影响")
     elif a.source == "eht" or not proj:
         s_ = {m: EHTSurface(ce.sym, ce.Y, mirror=m) for m in (False, True)}
@@ -1249,6 +3575,9 @@ def cmd_ceds(a):
     if a.action == "md":
         _ceds_md(a, ce, surf, temps, mono)
         return
+    if a.action == "traj":
+        _ceds_traj(a, ce, surf, temps)
+        return
     if a.action == "phonons":
         _ceds_phonons(a, ce, surf, temps, mono)
         return
@@ -1266,13 +3595,14 @@ def cmd_ceds(a):
             export_csv(ce, res_T, a.out)
             print("已写出", a.out)
         return
-    rows = temperature_series(ce, surf, temps, hbar_tau=a.htau / 1000, n_samples=a.samples)
+    rows = temperature_series(ce, surf, temps, hbar_tau=a.htau / 1000, n_samples=a.samples, local=_local_spec(a))
     for c in ("hole", "electron"):
         print(f"\n[{c}] T = {temps[-1]:g} K")
         print(summary_table(ce, rows[-1]["res"], c))
     print(f"\n{'T/K':>6}{'mu_h':>10}{'mu_h(s=0)':>11}{'mu_e':>10}{'mu_e(s=0)':>11}")
     for r in rows:
         print(f"{r['T']:6.0f}{r['mu_hole']:10.3g}{r['mu_static_hole']:11.3g}{r['mu_electron']:10.3g}{r['mu_static_electron']:11.3g}")
+    _print_local(rows)
     if a.out:
         export_csv(ce, {r["T"]: r["res"] for r in rows}, a.out, rows)
         print("已写出", a.out)
@@ -1806,13 +4136,14 @@ def _ceds_md(a, ce, surf, temps, mono):
     rows, _ = md_temperature_series(ce, surf, temps, md=md, equil_ps=a.md_equil, prod_ps=a.md_prod, dt=a.md_dt,
                                     every=a.md_every, hbar_tau=a.htau / 1000, hbar_taus=hts, recenter=not a.raw_geometry,
                                     save_dir=traj_dir, frame_tlt=a.frame_tlt, ueq_ref=ueq_ref,
-                                    frame_stride=a.frame_stride or None, reuse_traj=not a.rerun_md,
+                                    frame_stride=a.frame_stride or None, reuse_traj=not a.rerun_md, local=_local_spec(a),
                                     on_progress=lambda m: print(f"  {m}  (已用 {time.time() - t0:.0f} s)", flush=True))
     for c in ("hole", "electron"):
         print(f"\n[{c}] T = {temps[-1]:g} K (MD)")
         print(summary_table(ce, rows[-1]["res"], c))
     print(f"\nMD + TLT (ħ/τ = {a.htau:g} meV){'，力场平均结构' if a.raw_geometry else ''}")
     print(md_summary(rows))
+    _print_local(rows)
     from .rigidmd import series_check, stability_text
     series_check(rows)
     print("\n晶格稳定性" + ("" if ueq_ref else " (CIF 中没有 U_iso / U_aniso，只检查 U_eq 增长与分子偏移)") + "：")
@@ -1844,6 +4175,89 @@ def _ceds_md(a, ce, surf, temps, mono):
         fig.savefig(png, dpi=300)
         print("已写出", a.out, "和", png)
     print(f"用时 {time.time() - t0:.0f} s；默认设置 {DEFAULTS}")
+
+
+def _ceds_traj(a, ce, surf, temps):
+    """ceds traj：外部 MD 轨迹 (GROMACS / OpenMM / LAMMPS / AMBER …) → σ_V(T)、τ_c → TLT μ(T)。"""
+    import os
+    import time
+    from . import exttraj
+    from .ceds import cif_ueq, summary_table
+    from .rigidmd import analyze_frames, export_md_csv, md_summary, plot_md_mu_T, series_check, stability_text
+    trajs = [t for t in a.traj.replace(",", " ").split() if t] if a.traj else []
+    if not trajs and not a.md_top:
+        raise SystemExit("ceds traj 需要 --traj (每个温度一个轨迹) 和/或 --md-top")
+    if not trajs:
+        trajs = [a.md_top]
+    if len(trajs) != len(temps):
+        raise SystemExit(f"--traj 给出 {len(trajs)} 个轨迹，--temps 给出 {len(temps)} 个温度：两者须一一对应")
+    elements = None
+    if a.type_map:
+        elements = dict(x.split(":", 1) for x in a.type_map.replace(" ", "").split(",") if x)
+    core = [int(x) - 1 for x in a.core_atoms.replace(",", " ").split()] if a.core_atoms else None
+    sc = tuple(int(x) for x in a.traj_supercell.replace(",", " ").split()) if a.traj_supercell else None
+    hts = [float(x) / 1000 for x in a.htau_list.replace(",", " ").split()] if a.htau_list else []
+    try:
+        ueq_ref = a.ueq or cif_ueq(a.cif)
+    except Exception:
+        ueq_ref = None
+    t0 = time.time()
+    rows = []
+    for T, tr in zip(temps, trajs):
+        top = a.md_top or tr
+        traj = None if os.path.abspath(top) == os.path.abspath(tr) else tr
+        print(f"\nT = {T:g} K: {os.path.basename(tr)}" + (f" (拓扑 {os.path.basename(top)})" if traj else ""), flush=True)
+        try:
+            md = exttraj.ExternalCrystalMD(ce, top, traj, elements=elements, core=core, resname=a.resname or None,
+                                           supercell=sc, stride=a.traj_stride, skip_ps=a.skip_ps,
+                                           skip_frames=a.skip_frames, dt_frame_fs=a.dt_frame or None,
+                                           timestep_fs=a.timestep or None)
+        except (ValueError, ImportError) as e:
+            raise SystemExit(str(e))
+        print(exttraj.summary_text(md))
+        if a.frame_tlt:
+            from . import frametlt as FT
+            ax = FT.keep_axes(ce, FT.crystal_v0(ce, surf))
+            if min(md.sc[k] for k in ax) < FT.MIN_CELLS:
+                raise SystemExit(f"--frame-tlt 以 MD 盒子作为 TLT 晶格：沿 {' 和 '.join('abc'[k] for k in ax)} 至少需要 "
+                                 f"{FT.MIN_CELLS} 个晶胞，当前为 {'×'.join(map(str, md.sc))}")
+        rows.append(analyze_frames(ce, md, md.frames, surf, T, hbar_tau=a.htau / 1000, hbar_taus=hts,
+                                   recenter=not a.raw_geometry, frame_tlt=a.frame_tlt,
+                                   frame_stride=a.frame_stride or None, ueq_ref=ueq_ref, local=_local_spec(a),
+                                   on_progress=lambda m: print(f"  {m}  (已用 {time.time() - t0:.0f} s)", flush=True)))
+    for c in ("hole", "electron"):
+        print(f"\n[{c}] T = {temps[-1]:g} K (外部 MD)")
+        print(summary_table(ce, rows[-1]["res"], c))
+    print(f"\n外部 MD + TLT (ħ/τ = {a.htau:g} meV){'，力场平均结构' if a.raw_geometry else ''}")
+    print(md_summary(rows))
+    _print_local(rows)
+    series_check(rows)
+    print("\n晶格稳定性" + ("" if ueq_ref else " (CIF 中没有 U_iso / U_aniso，只检查 U_eq 增长与分子偏移)") + "：")
+    for r in rows:
+        print("  " + stability_text(r["T"], r["stability"]))
+    if hts:
+        print("各 ħ/τ 的 μ: " + "; ".join(f"T={r['T']:g}: " + ", ".join(f"{k} {v:.3g}" for k, v in r["mu_tau"].items())
+                                          for r in rows))
+    if a.frame_tlt:
+        from . import frametlt as FT
+        for r in rows:
+            print(f"\nT = {r['T']:g} K")
+            print(FT.report(r["frame_tlt"]))
+        if a.out:
+            fp = os.path.splitext(a.out)[0] + "_frames.csv"
+            FT.export_csv([(r["T"], r["frame_tlt"]) for r in rows], fp)
+            print("Frame-resolved TLT written to", fp)
+    if a.out:
+        export_md_csv(ce, rows, a.out)
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(4.2, 3.4))
+        plot_md_mu_T(ax, rows)
+        ax.set_title("CEDS: external MD + TLT", fontsize=9)
+        fig.tight_layout()
+        png = os.path.splitext(a.out)[0] + ".png"
+        fig.savefig(png, dpi=300)
+        print("已写出", a.out, "和", png)
+    print(f"用时 {time.time() - t0:.0f} s")
 
 
 def _ceds_phonons(a, ce, surf, temps, mono):
@@ -1947,17 +4361,10 @@ def _translate_parser(parser):
                 _translate_parser(sp)
 
 
-def main(argv=None):
+def build_parser():
+    """The full argparse parser (also used by the GUI command panel)."""
     from . import __affiliation__, __author__, __version__
     from . import i18n
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) >= 2 and argv[0] == "--lang":          # python -m mobility_tool --lang zh <subcommand> ...
-        os.environ["MOBILIS_LANG"] = argv[1]
-        argv = argv[2:]
-    i18n.CLI_LANG = i18n.cli_lang_from_env()
-    if not isinstance(sys.stdout, i18n.TranslatingStream):
-        sys.stdout = i18n.TranslatingStream(sys.stdout)
-        sys.stderr = i18n.TranslatingStream(sys.stderr)
     ap = argparse.ArgumentParser(prog="mobility_tool", description="Mobilis 迁跃 — 有机半导体电荷输运与光物理计算平台")
     ap.add_argument("--version", action="version",
                     version=f"Mobilis {__version__}  (开发者: {__author__}, {__affiliation__})")
@@ -2015,6 +4422,13 @@ def main(argv=None):
     p.add_argument("--program", choices=["gaussian", "adf"], default="gaussian")
     p.add_argument("--carrier", choices=["hole", "electron"], default="hole")
     p.add_argument("--cif", help="--dimers：从这个 CIF 取晶体点群对称化张量 (旧的 dimers.json 没有记录点群时)")
+    p.add_argument("--rate", choices=["marcus", "marcus-lz"], default="marcus",
+                   help="hopping rate: marcus (non-adiabatic) or marcus-lz (Landau–Zener transmission with the "
+                        "adiabatic barrier; non-adiabatic to adiabatic)")
+    p.add_argument("--omega-eff", type=float,
+                   help="--rate marcus-lz: effective frequency of the reaction coordinate / cm⁻¹")
+    p.add_argument("--modes", nargs="+", default=[],
+                   help="--rate marcus-lz: reorg-decomp mode files; ω_eff = λ-weighted rms frequency")
     p.add_argument("--json")
     p.set_defaults(func=cmd_mobility)
 
@@ -2066,6 +4480,77 @@ def main(argv=None):
     p = sub.add_parser("orbitals", help="从 fchk/log 读取 HOMO/LUMO")
     p.add_argument("file")
     p.set_defaults(func=cmd_orbitals)
+
+    p = sub.add_parser("hirshfeld", help="Hirshfeld surface of the molecule in its crystal from free-atom densities: "
+                       "d_norm map (red = contacts shorter than the vdW sum), 2D fingerprint plots, contact percentages "
+                       "(C···H, H···H, C···C π–π ...), area, volume")
+    p.add_argument("cif", nargs="+", help="crystal structures (CIF); several give a multi-row figure as well")
+    p.add_argument("--radius", type=float, default=6.0, help="environment: molecules with an atom within this distance "
+                   "of the central molecule / Å")
+    p.add_argument("--spacing", type=float, default=0.2, help="grid spacing / Å")
+    p.add_argument("--color", choices=["dnorm", "rho"], default="dnorm", help="surface colouring: d_norm or "
+                   "promolecular density")
+    p.add_argument("--fp-cmap", default="viridis", help="colour map of the fingerprint plots (viridis, rainbow, "
+                   "turbo, jet ...)")
+    p.add_argument("--no-neighbours", action="store_true", help="surface without the surrounding molecules")
+    p.add_argument("--dpi", type=int, default=600, help="resolution")
+    p.add_argument("--panel", default="", help="file of the multi-molecule figure (default: hirshfeld_panel.png)")
+    p.add_argument("--out", default="", help="prefix of the output files (default: <cif>_hirshfeld)")
+    p.set_defaults(func=cmd_hirshfeld)
+
+    p = sub.add_parser("embed-gen", help="Excitation energies in the crystal field: the central molecule with the "
+                       "environment as CHELPG point charges (Gaussian `charge`), against the gas phase at the same "
+                       "geometry; three steps, run again with --out after each Gaussian job")
+    p.add_argument("--cif", default="", help="Crystal structure (first step)")
+    p.add_argument("--out", required=True, help="folder for the inputs and outputs")
+    p.add_argument("--radius", type=float, default=6.0, help="environment: molecules with an atom within this distance "
+                   "of the central molecule / Å")
+    p.add_argument("--charges", default="", help="per-atom charges of the monomer (Multiwfn .chg or one value per "
+                   "line, crystal atom order) instead of the CHELPG step")
+    p.add_argument("--level-opt", default="B3LYP/6-31G(d) em=GD3BJ", help="method for the H optimization and CHELPG")
+    p.add_argument("--level", default="B3LYP/6-31G(d)", help="method of the TD calculations")
+    p.add_argument("--nstates", type=int, default=10, help="singlets and triplets (td=50-50)")
+    p.add_argument("--nproc", type=int, default=16)
+    p.add_argument("--mem", default="16GB")
+    p.add_argument("--restart", action="store_true", help="write the inputs of the current step again")
+    p.set_defaults(func=cmd_embed_gen)
+
+    p = sub.add_parser("orbital-fig", help="Publication figure of frontier orbitals: smooth isosurfaces (refined grid, "
+                                           "gradient normals), common view with the molecular plane facing the "
+                                           "viewer, energy levels, HOMO/LUMO overlap and centroid distance; cubes, "
+                                           "VMD and PyMOL scripts")
+    p.add_argument("fchk", help="formatted checkpoint (S0, S1 or T1)")
+    p.add_argument("--orbitals", default="HOMO,LUMO", help="e.g. HOMO-1,HOMO,LUMO,LUMO+1 or orbital numbers")
+    p.add_argument("--iso", type=float, default=None, help="isovalue (default: encloses --iso-frac of |ψ|²)")
+    p.add_argument("--iso-frac", type=float, default=0.80, help="fraction of |ψ|² inside the isosurface")
+    p.add_argument("--spacing", type=float, default=0.20, help="grid spacing / Å before the 2× cubic refinement")
+    p.add_argument("--scheme", choices=["blue-red", "teal-orange", "purple-gold", "vmd"], default="blue-red",
+                   help="colours of the two phases")
+    p.add_argument("--style", choices=["stick", "ballstick", "wireframe"], default="stick", help="molecule style")
+    p.add_argument("--no-levels", action="store_true", help="without the energy-level panel")
+    p.add_argument("--cubes", action="store_true", help="also write the cubes and VMD / PyMOL scripts")
+    p.add_argument("--dpi", type=int, default=300, help="resolution")
+    p.add_argument("--out", default="", help="PNG / PDF / SVG (default: <fchk>_orbitals.png)")
+    p.set_defaults(func=cmd_orbital_fig)
+
+    p = sub.add_parser("hole-electron", help="Hole–electron analysis of an excited state from a Gaussian TD output "
+                                             "and its fchk: Sr, D, H, t, Δσ (LE / short-range CT / CT) and a figure")
+    p.add_argument("fchk", help="fchk of the job (same geometry and orbitals as the TD output)")
+    p.add_argument("log", help="Gaussian TD output")
+    p.add_argument("--state", type=int, default=1, help="excited state")
+    p.add_argument("--spacing", type=float, default=0.25, help="grid spacing / Å")
+    p.add_argument("--out", default="", help="PNG of the hole (blue) and electron (green) densities")
+    p.add_argument("--cubes", action="store_true", help="also write hole / electron cubes")
+    p.set_defaults(func=cmd_hole_electron)
+
+    p = sub.add_parser("geom-diff", help="Geometry change between states (S0/S1/T1, cation/anion): RMSD after the "
+                                         "fit, per-atom displacement, largest bond-length changes; figure")
+    p.add_argument("ref", help="reference structure (fchk / log / xyz / gjf), e.g. S0")
+    p.add_argument("others", nargs="+", help="structures to compare, e.g. S1 T1")
+    p.add_argument("--all-atoms-fit", action="store_true", help="fit on all atoms (default: heavy atoms)")
+    p.add_argument("--top", type=int, default=8, help="largest bond-length changes to list")
+    p.add_argument("--out", default="", help="prefix of the PNG figures")
+    p.set_defaults(func=cmd_geom_diff)
 
     p = sub.add_parser("fcht-gen", help="在重组能目录生成 Gaussian FCHT (黄昆因子/Duschinsky) 输入")
     p.add_argument("dir")
@@ -2163,9 +4648,11 @@ def main(argv=None):
     p.add_argument("cif")
     p.add_argument("--lam", type=float, required=True, help="内重组能 / eV")
     p.add_argument("--carrier", choices=["hole", "electron"], default="hole")
-    p.add_argument("--rate", choices=["marcus", "jortner", "fgr"], default="marcus")
+    p.add_argument("--rate", choices=["marcus", "jortner", "fgr", "marcus-lz"], default="marcus")
     p.add_argument("--modes", nargs="+", default=[],
                    help="--rate fgr: mode files of reorg-decomp (<prefix>_neutral_modes.csv and <prefix>_ion_modes.csv)")
+    p.add_argument("--omega-eff", type=float,
+                   help="--rate marcus-lz: effective frequency of the reaction coordinate / cm⁻¹")
     p.add_argument("--classical-below", type=float, default=0.0,
                    help="--rate fgr: treat modes below this frequency / cm⁻¹ classically (default 0: all quantum)")
     p.add_argument("--lam-out", type=float, default=0.0)
@@ -2244,17 +4731,852 @@ def main(argv=None):
     p.add_argument("--mu-s1", type=float, help="instead of --fosc: |μ(S1→S0)| / a.u.")
     p.add_argument("--mu-t1", type=float, help="|μ(T1→S0)| / a.u. from SOC-TDDFT → phosphorescence rate")
     p.add_argument("--mu-debye", action="store_true", help="--mu-s1 / --mu-t1 are in debye")
-    p.add_argument("--soc", type=float, required=True, help="S1–T1 spin–orbit coupling / cm⁻¹")
-    p.add_argument("--soc-t1s0", type=float, default=0.0, help="T1–S0 spin–orbit coupling / cm⁻¹ → non-radiative "
-                   "T1 decay")
-    p.add_argument("--nac", default="", help="S1–S0 non-adiabatic coupling at the S1 geometry (bohr⁻¹, one row per "
-                   "atom) → internal conversion")
+    p.add_argument("--soc", type=float, default=None, help="S1–T1 spin–orbit coupling / cm⁻¹ (or from --soc-file)")
+    p.add_argument("--soc-t1s0", type=float, default=None, help="T1–S0 spin–orbit coupling / cm⁻¹ → non-radiative "
+                   "T1 decay (or from --soc-file)")
+    p.add_argument("--soc-file", default="", help="spin–orbit couplings from PySOC (Gaussian; table or -c CSV), ORCA "
+                   "(SOCME block) or a table 'S1, T2, value': S1–T1, S0–T1, S1–T2, S1–T3 are taken from it")
+    p.add_argument("--t2", default="", help="freq fchk of T2 (optional: without it the T1 surface is used at the "
+                   "energy --e-t2)")
+    p.add_argument("--t3", default="", help="freq fchk of T3 (optional, as --t2)")
+    p.add_argument("--e-t2", type=float, default=None, help="adiabatic T2 energy above S0 / eV → T2 in the kinetics")
+    p.add_argument("--e-t3", type=float, default=None, help="adiabatic T3 energy above S0 / eV → T3 in the kinetics")
+    p.add_argument("--soc-t2", type=float, default=None, help="S1–T2 spin–orbit coupling / cm⁻¹ (or from --soc-file)")
+    p.add_argument("--soc-t3", type=float, default=None, help="S1–T3 spin–orbit coupling / cm⁻¹ (or from --soc-file)")
+    p.add_argument("--ht-dipole", default="", help="Herzberg–Teller dμ/dQ along the S1 modes (table of ht-read: "
+                   "'mode, dμx, dμy, dμz', a.u. per √amu·a0) → k_r and the spectrum")
+    p.add_argument("--ht-soc", default="", help="Herzberg–Teller dSOC(S1,T1)/dQ along the S1 modes (table of ht-read: "
+                   "'mode, dSOC', cm⁻¹ per √amu·a0) → k_ISC and k_RISC")
+    p.add_argument("--qm-atoms", type=int, default=0, help="cluster (ONIOM) fchk files: the first N atoms are the "
+                   "molecule; its Hessian block with the environment fixed is used (oniom-gen)")
+    p.add_argument("--unc-gap", type=float, default=0.0, help="uncertainty of ΔE_ST / eV (standard deviation) → "
+                   "intervals of the rates, lifetimes and PLQY")
+    p.add_argument("--unc-soc", type=float, default=0.0, help="relative uncertainty of every SOC (lognormal σ, e.g. 0.3)")
+    p.add_argument("--unc-tn", type=float, default=0.05, help="uncertainty of Tn − T1 / eV")
+    p.add_argument("--unc-ktt", default="", help="range of k_TT / s⁻¹ for the uncertainty, e.g. 1e10,1e12")
+    p.add_argument("--unc-samples", type=int, default=1000, help="Monte Carlo samples of the uncertainty")
+    p.add_argument("--freeze-below", type=float, default=0.0, help="set the displacements of modes below this frequency "
+                   "/ cm⁻¹ to zero (low-frequency torsions hindered in the solid)")
+    p.add_argument("--curvilinear", action="store_true", help="displacement between the minima in internal coordinates "
+                   "(large torsions of peripheral groups without the rectilinear artefact)")
+    p.add_argument("--duschinsky", choices=["full", "none"], default="full", help="full: rectilinear Duschinsky rotation; none: modes paired by maximum overlap, no mixing (frequency changes kept). Use none together with --curvilinear for emitters with soft aryl torsions (spurious broadening otherwise)")
+    p.add_argument("--env-cage", type=float, default=None, help="environment cage: ω_env / cm⁻¹ added in quadrature to "
+                   "the S0 modes below --env-below, restraint centred at the S0 minimum (hindered low modes in a film)")
+    p.add_argument("--env-modes", default="", help="environment restraint per S0 mode from lowmode-env (JSON)")
+    p.add_argument("--env-below", type=float, default=200.0, help="cutoff of the caged S0 modes / cm⁻¹ (--env-cage)")
+    p.add_argument("--energies", default="", help="adiabatic energies from hl-energies (JSON): E_S1, E_T1, E_T2, E_T3 "
+                   "(explicit --e-* options take precedence)")
+    p.add_argument("--ht-sv", default="", help="second-order spin-vibronic S1–T1 coupling via T2 along the S1 modes "
+                   "(table of ht-read: 'mode, dV_sv', cm⁻¹ per √amu·a0)")
+    p.add_argument("--sv-samples", type=int, default=8, help="random relative signs of the spin-vibronic terms "
+                   "(mean and range are reported)")
+    p.add_argument("--k-tt", type=float, default=1e11, help="internal conversion T(n+1) → T(n) / s⁻¹ (the upward rate "
+                   "follows from detailed balance)")
+    p.add_argument("--nac", default="", help="S1–S0 non-adiabatic coupling at the S1 geometry → internal conversion: "
+                   "Gaussian log or fchk of TD(NAC) / a TD freq job, ORCA output, or a table (bohr⁻¹, one row per "
+                   "atom)")
     p.add_argument("--temps", default="300")
     p.add_argument("--n-refr", type=float, default=1.0, help="refractive index of the medium (k_r ∝ n²)")
     p.add_argument("--floor-cm", type=float, default=0.0, help="raise frequencies below this value / cm⁻¹ to it")
     p.add_argument("--damping-fs", type=float, default=500.0, help="Gaussian damping time / fs")
     p.add_argument("--out", default="", help="write the results to this JSON file")
+    p.add_argument("--ablate", action="store_true",
+                   help="ablation: switch off Duschinsky mixing, HT, spin-vibronic coupling, T2/T3 and the energy "
+                        "correction in turn and list the change of the rates")
+    p.add_argument("--exp", default="", help="measured values for --ablate, e.g. k_RISC=1.0e5,k_r_S1=1.5e8,"
+                                             "tau_delayed_s=2.4e-5 → log10(calc/exp) per model")
+    p.add_argument("--exp-temp", default="", help="measured temperature series (CSV: T, then k_RISC, k_ISC, k_r, "
+                   "tau_d / μs, tau_p / ns, PLQY): rates are also computed at these temperatures, Arrhenius activation "
+                   "energies calc. vs exp. and a figure")
+    p.add_argument("--disorder", default="", help="static disorder of the levels → ensemble transient and rates as "
+                   "measured: film-sites JSON, a table (dS1, dT1, dT2 per site, e.g. TD energies of MD snapshots) or "
+                   "sigma:S1=0.05,T1=0.045,T2=0.03,rho=0.9 (eV)")
+    p.add_argument("--disorder-samples", type=int, default=2000, help="sites drawn for sigma:")
+    p.add_argument("--disorder-res", default=None, help="residue of the emitter in the film-sites JSON")
+    p.add_argument("--t2-shift", choices=("none", "t1", "s1"), default="none", help="T2 shift with film-sites "
+                   "(no T2 charges): none (local MR state), or that of T1 / S1")
+    p.add_argument("--disorder-center", action="store_true", help="keep only the spread of the shifts (levels that "
+                   "already refer to the film, e.g. measured), not the mean film − gas shift")
     p.set_defaults(func=cmd_tadf)
+
+    p = sub.add_parser("spectrum", help="Vibronic absorption, fluorescence and phosphorescence spectra from freq fchk "
+                       "files (TVCF, Duschinsky, optional Herzberg–Teller): peak, FWHM, Stokes shift and comparison with "
+                       "measured spectra")
+    p.add_argument("--s0", required=True, help="freq fchk of S0")
+    p.add_argument("--s1", required=True, help="freq fchk of S1")
+    p.add_argument("--t1", default="", help="freq fchk of T1 → phosphorescence")
+    p.add_argument("--e-s1", type=float, help="adiabatic S1 energy / eV (default: from the fchk files)")
+    p.add_argument("--e-t1", type=float, help="adiabatic T1 energy / eV (default: from the fchk files)")
+    p.add_argument("--fosc", type=float, help="oscillator strength (only needed with --ht-dipole)")
+    p.add_argument("--e-vert", type=float, help="vertical energy / eV belonging to --fosc")
+    p.add_argument("--mu", type=float, help="instead of --fosc: |μ(S1→S0)| / a.u.")
+    p.add_argument("--mu-debye", action="store_true", help="--mu is in debye")
+    p.add_argument("--ht-dipole", default="", help="dμ/dQ along the S1 modes (table of ht-read)")
+    p.add_argument("--temps", default="300")
+    p.add_argument("--broaden", type=float, default=0.0, help="additional Gaussian broadening, FWHM / meV "
+                   "(inhomogeneous: solvent, film)")
+    p.add_argument("--damping-fs", type=float, default=500.0, help="Gaussian damping time / fs (homogeneous width)")
+    p.add_argument("--floor-cm", type=float, default=0.0, help="raise frequencies below this value / cm⁻¹ to it")
+    p.add_argument("--exp-abs", default="", help="measured absorption spectrum (two columns: nm or eV, intensity)")
+    p.add_argument("--exp-fl", default="", help="measured fluorescence (PL) spectrum")
+    p.add_argument("--exp-phos", default="", help="measured phosphorescence spectrum")
+    p.add_argument("--qm-atoms", type=int, default=0, help="cluster (ONIOM) fchk files: the first N atoms are the molecule")
+    p.add_argument("--freeze-below", type=float, default=0.0, help="set the displacements of modes below this frequency "
+                   "/ cm⁻¹ to zero")
+    p.add_argument("--curvilinear", action="store_true", help="displacement between the minima in internal coordinates")
+    p.add_argument("--duschinsky", choices=["full", "none"], default="full", help="full: rectilinear Duschinsky rotation; none: modes paired by maximum overlap, no mixing (frequency changes kept). Use none together with --curvilinear for emitters with soft aryl torsions (spurious broadening otherwise)")
+    p.add_argument("--env-cage", type=float, default=None, help="environment cage: ω_env / cm⁻¹ added in quadrature to "
+                   "the S0 modes below --env-below, restraint centred at the S0 minimum (hindered low modes in a film)")
+    p.add_argument("--env-modes", default="", help="environment restraint per S0 mode from lowmode-env (JSON)")
+    p.add_argument("--env-below", type=float, default=200.0, help="cutoff of the caged S0 modes / cm⁻¹ (--env-cage)")
+    p.add_argument("--shift", action="store_true", help="move each calculated band onto the measured peak before the "
+                   "shapes are compared and plotted")
+    p.add_argument("--unit", choices=["nm", "eV"], default="nm", help="x axis of the figure")
+    p.add_argument("--out", default="", help="prefix of the output files (<prefix>_<T>K.csv / .png, _summary.json)")
+    p.set_defaults(func=cmd_spectrum)
+
+    p = sub.add_parser("ht-gen", help="Gaussian inputs displaced along normal modes for Herzberg–Teller derivatives "
+                       "of the transition dipole or of the SOC")
+    p.add_argument("--fchk", required=True, help="freq fchk of the initial state (S1 for emission and ISC)")
+    p.add_argument("--kind", choices=["soc", "dipole"], default="soc", help="soc: derivatives of the SOC (with PySOC); "
+                   "dipole: derivatives of the transition dipole")
+    p.add_argument("--modes", default="auto", help="auto, all, or mode numbers (1-based, increasing frequency), "
+                   "e.g. 1-20,35")
+    p.add_argument("--top", type=int, default=40, help="auto: number of modes (soc: largest out-of-plane core "
+                   "displacement × thermal amplitude; dipole: lowest frequencies)")
+    p.add_argument("--step", type=float, default=0.0, help="displacement in dimensionless units of each mode "
+                   "(default 1 for dipole, 0.5 for soc)")
+    p.add_argument("--fmin", type=float, default=0.0, help="only modes above this frequency / cm⁻¹")
+    p.add_argument("--fmax", type=float, default=0.0, help="only modes below this frequency / cm⁻¹")
+    p.add_argument("--temp", type=float, default=300.0, help="temperature of the thermal amplitudes / K")
+    p.add_argument("--route", default="", help="Gaussian route line (default: TD-B3LYP-D3(BJ)/6-31G(d), nosymm; "
+                   "soc: 50-50 with 6d 10f gfinput for PySOC)")
+    p.add_argument("--nproc", type=int, default=16)
+    p.add_argument("--mem", default="48GB")
+    p.add_argument("--charge", type=int, default=0)
+    p.add_argument("--mult", type=int, default=1)
+    p.add_argument("--out", required=True, help="folder for the inputs")
+    p.set_defaults(func=cmd_ht_gen)
+
+    p = sub.add_parser("ht-read", help="Herzberg–Teller derivatives from the finished jobs of ht-gen → table for "
+                       "tadf / tvcf / spectrum")
+    p.add_argument("dir", help="folder written by ht-gen (with manifest.json)")
+    p.add_argument("--state", type=int, default=1, help="dipole: excited state of the transition dipole")
+    p.add_argument("--pair", default="S1,T1", help="soc: singlet and triplet, e.g. S1,T1 or S1,T2")
+    p.add_argument("--temp", type=float, default=300.0)
+    p.add_argument("--out", default="", help="table to write (default <dir>/ht_<kind>.csv)")
+    p.set_defaults(func=cmd_ht_read)
+
+    p = sub.add_parser("hl-gen", help="ORCA input for STEOM-DLPNO-CCSD singlet and triplet excitation energies at one "
+                       "geometry (energies for the mixed-level scheme of hl-energies)")
+    p.add_argument("--geom", required=True, help="fchk or xyz file with the geometry (usually S0, S1 or T1)")
+    p.add_argument("--method", choices=["steom", "bt-steom"], default="steom")
+    p.add_argument("--nroots", type=int, default=5, help="excited states of each multiplicity")
+    p.add_argument("--nproc", type=int, default=16)
+    p.add_argument("--maxcore", type=int, default=4000, help="memory per core / MB")
+    p.add_argument("--charge", type=int, default=0)
+    p.add_argument("--mult", type=int, default=1)
+    p.add_argument("--solvent", default="", help="implicit solvent (ORCA CPCM), e.g. toluene")
+    p.add_argument("--out", required=True, help="ORCA input file to write")
+    p.set_defaults(func=cmd_hl_gen)
+
+    p = sub.add_parser("hl-energies", help="Adiabatic S1, T1, T2, T3 energies: DFT adiabatic energies corrected by the "
+                       "difference of high-level and DFT vertical energies at one geometry")
+    p.add_argument("--dft-vert", required=True, help="DFT vertical energies (Gaussian TD 50-50 output or table)")
+    p.add_argument("--hl-vert", required=True, help="high-level vertical energies at the same geometry (ORCA STEOM / "
+                   "TDDFT output, or a table 'S1 2.84', e.g. from SCS-CC2)")
+    p.add_argument("--s0", default="", help="freq fchk of S0 (for the DFT adiabatic energies)")
+    p.add_argument("--s1", default="", help="freq fchk of S1")
+    p.add_argument("--t1", default="", help="freq fchk of T1")
+    p.add_argument("--e-s1", type=float, help="DFT adiabatic S1 energy / eV instead of the fchk files")
+    p.add_argument("--e-t1", type=float, help="DFT adiabatic T1 energy / eV instead of the fchk files")
+    p.add_argument("--n-triplets", type=int, default=3, help="number of triplets in the output (T1 … Tn)")
+    p.add_argument("--out", default="energies.json")
+    p.set_defaults(func=cmd_hl_energies)
+
+    p = sub.add_parser("aggregate", help="Vibronic exciton spectra of the crystal (Holstein model, one-particle "
+                       "approximation): Davydov splitting, H/J character, 0–0/0–1 ratio, FWHM, dilution and disorder")
+    p.add_argument("--cif", required=True)
+    p.add_argument("--cutoff", type=float, default=4.0, help="contact distance for the dimers / Å")
+    p.add_argument("--charges", default="indo", help="'indo' or a Gaussian log with transition charges (as exciton)")
+    p.add_argument("--active", type=int, default=12, help="INDO/S–CIS active space (occupied and virtual orbitals)")
+    p.add_argument("--mu", type=float, help="rescale the transition charges to this transition dipole / D")
+    p.add_argument("--screening", type=float, help="screening factor of the Coulomb coupling")
+    p.add_argument("--n-refr", type=float, help="refractive index; screening = 1/n² unless --screening is given")
+    p.add_argument("--s0", default="", help="freq fchk of S0 (effective mode, S and E00 from S0/S1)")
+    p.add_argument("--s1", default="", help="freq fchk of S1")
+    p.add_argument("--cut-cm", type=float, default=800.0, help="modes above this frequency form the effective mode")
+    p.add_argument("--omega", type=float, default=170.0, help="without fchk files: effective mode / meV")
+    p.add_argument("--hr", type=float, default=1.0, help="without fchk files: Huang–Rhys factor of the effective mode")
+    p.add_argument("--e00", type=float, default=0.0, help="0–0 energy of the monomer / eV (default from the fchk files)")
+    p.add_argument("--sigma", type=float, default=0.0, help="Gaussian width of each line / meV (default: from the "
+                   "low-frequency modes)")
+    p.add_argument("--vmax", type=int, default=4, help="vibrational quanta of the effective mode")
+    p.add_argument("--supercell", default="4,4,2", help="periodic supercell of the exciton Hamiltonian")
+    p.add_argument("--r-max", type=float, default=25.0, help="range of the couplings / Å")
+    p.add_argument("--conc", default="1", help="fractions of occupied sites (emitter concentration), e.g. 1,0.3,0.05")
+    p.add_argument("--sigma-static", type=float, default=0.0, help="static site-energy disorder σ / meV")
+    p.add_argument("--realizations", type=int, default=10, help="disorder / dilution realizations")
+    p.add_argument("--md-ps", type=float, default=0.0, help="rigid-body MD for the dynamic disorder of the couplings / ps")
+    p.add_argument("--md-equil", type=float, default=3.0, help="MD equilibration / ps")
+    p.add_argument("--temp", type=float, default=300.0)
+    p.add_argument("--seed", type=int, default=1, help="random seed of the realizations")
+    p.add_argument("--out", default="", help="JSON (and PNG) to write")
+    p.set_defaults(func=cmd_aggregate)
+
+    p = sub.add_parser("oniom-gen", help="ONIOM (QM:UFF) clusters from the CIF: the molecule in its crystal environment "
+                       "for S0/S1/T1 optimizations and frequencies (rates and spectra in the solid with --qm-atoms)")
+    p.add_argument("--cif", required=True)
+    p.add_argument("--radius", type=float, default=5.0, help="environment: molecules with an atom within this distance "
+                   "of the central molecule / Å")
+    p.add_argument("--charges", default="", help="per-atom charges of the monomer in the atom order of the crystal "
+                   "molecule (Multiwfn .chg or one value per line) → electrostatic embedding")
+    p.add_argument("--level", default="b3lyp/6-31g(d)", help="QM method/basis of the high layer")
+    p.add_argument("--nproc", type=int, default=16)
+    p.add_argument("--mem", default="48GB")
+    p.add_argument("--out", required=True, help="folder for the inputs")
+    p.set_defaults(func=cmd_oniom_gen)
+
+    p = sub.add_parser("modes", help="Mode-resolved diagnostics of one transition: λ per mode, large-amplitude "
+                       "low-frequency modes, Duschinsky purity, leave-one-out rates, Cartesian vs curvilinear λ")
+    p.add_argument("--initial", required=True, help="freq fchk of the initial state")
+    p.add_argument("--final", required=True, help="freq fchk of the final state")
+    p.add_argument("--nac", default="", help="non-adiabatic coupling (as tadf --nac) → k_IC instead of the FC rate")
+    p.add_argument("--de", type=float, help="adiabatic gap / eV (default from the fchk files)")
+    p.add_argument("--temp", type=float, default=300.0)
+    p.add_argument("--top", type=int, default=8, help="candidate modes for the leave-one-out rates")
+    p.add_argument("--low-cm", type=float, default=400.0, help="low-frequency range for the candidates / cm⁻¹")
+    p.add_argument("--floor-cm", type=float, default=0.0, help="raise frequencies below this value / cm⁻¹ to it")
+    p.add_argument("--damping-fs", type=float, default=500.0, help="Gaussian damping time / fs")
+    p.add_argument("--curvilinear", action="store_true", help="displacements in internal coordinates")
+    p.add_argument("--duschinsky", choices=["full", "none"], default="full", help="full: rectilinear Duschinsky "
+                   "rotation; none: modes paired by maximum overlap, no mixing")
+    p.add_argument("--out", default="", help="CSV of the per-mode table")
+    p.set_defaults(func=cmd_modes)
+
+    p = sub.add_parser("optoel", help="Charge transport and photophysics of one crystal in one run: hole/electron "
+                       "mobilities, exciton coupling and aggregate emission, TADF rates and emission FWHM")
+    p.add_argument("--cif", required=True)
+    p.add_argument("--s0", required=True, help="freq fchk of S0")
+    p.add_argument("--s1", required=True, help="freq fchk of S1")
+    p.add_argument("--t1", required=True, help="freq fchk of T1")
+    p.add_argument("--cation", default="", help="freq fchk of the cation → λ_h")
+    p.add_argument("--anion", default="", help="freq fchk of the anion → λ_e")
+    p.add_argument("--lam-h", type=float, default=0.0, help="λ_h / eV instead of --cation")
+    p.add_argument("--lam-e", type=float, default=0.0, help="λ_e / eV instead of --anion")
+    p.add_argument("--fosc", type=float, help="S1 → S0 oscillator strength")
+    p.add_argument("--soc", type=float, default=None, help="S1–T1 SOC / cm⁻¹")
+    p.add_argument("--soc-file", default="", help="SOC from PySOC / ORCA / table (as tadf)")
+    p.add_argument("--nac", default="", help="S1–S0 NAC (as tadf)")
+    p.add_argument("--e-t2", type=float, default=None, help="adiabatic T2 energy / eV (with --soc-file)")
+    p.add_argument("--energies", default="", help="adiabatic energies from hl-energies (JSON)")
+    p.add_argument("--j-scale", type=float, default=1.0, help="factor on the EHT couplings (e.g. from a DFT calibration)")
+    p.add_argument("--cutoff", type=float, default=4.0)
+    p.add_argument("--temp", type=float, default=300.0)
+    p.add_argument("--no-exciton", action="store_true", help="skip the exciton couplings and aggregate spectrum")
+    p.add_argument("--out", default="", help="JSON with all results")
+    p.set_defaults(func=cmd_optoel)
+
+    p = sub.add_parser("hopping", help="Hopping mobility with dynamic coupling disorder: rates with <V²> = <V>² + σ_V² "
+                                       "from ceds mc / md / traj (Marcus, MLJ or FGR), zero-field tensor on the "
+                                       "crystal graph, static vs dynamic, optional KMC check")
+    p.add_argument("--cif", required=True, help="Crystal structure (CIF)")
+    p.add_argument("--stats", required=True,
+                   help="ceds mc / md / traj result csv (<V>, σ_V per group and T) or a table: group, hole, electron, "
+                        "sigma_hole, sigma_electron (meV)")
+    p.add_argument("--lam", type=float, help="reorganization energy / eV (both carriers)")
+    p.add_argument("--lam-h", type=float, help="λ of holes / eV")
+    p.add_argument("--lam-e", type=float, help="λ of electrons / eV")
+    p.add_argument("--model", choices=["marcus", "mlj", "fgr"], default="marcus", help="rate expression")
+    p.add_argument("--hw", type=float, default=0.17, help="MLJ effective mode / eV")
+    p.add_argument("--f-classical", type=float, default=0.3,
+                   help="MLJ: fraction of λ from low-frequency modes, treated classically (default 0.3)")
+    p.add_argument("--lam-out", type=float, default=0.0, help="classical (outer-sphere) λ / eV, added to λ")
+    p.add_argument("--modes", nargs="+", help="FGR: mode files of reorg-decomp (<prefix>_neutral_modes.csv, "
+                                              "<prefix>_ion_modes.csv)")
+    p.add_argument("--classical-below", type=float, default=0.0, help="FGR: modes below this / cm⁻¹ classical")
+    p.add_argument("--temps", default="", help="Temperatures / K (default: those of --stats; 300 for a table)")
+    p.add_argument("--carrier", choices=["hole", "electron", "both"], default="both")
+    p.add_argument("--cutoff", type=float, default=4.0, help="Neighbour criterion: shortest atom-atom distance / Å "
+                                                             "(as in ceds)")
+    p.add_argument("--kmc", action="store_true", help="independent KMC check of the tensor")
+    p.add_argument("--out", default="", help="csv of μ_static, μ_dynamic per T and carrier")
+    p.set_defaults(func=cmd_hopping)
+
+    p = sub.add_parser("cif-clean", help="Solvates: split the cell into host and solvent molecules, report SQUEEZE / "
+                                         "solvent-mask voids (solvent molecules per host), solvent-accessible void "
+                                         "of the host lattice, write the desolvated P1 CIF")
+    p.add_argument("cif", help="Crystal structure (CIF)")
+    p.add_argument("--out", default="", help="desolvated CIF (P1, host molecules only)")
+    p.add_argument("--probe", type=float, default=1.2, help="probe radius / Å for the void (default 1.2, as PLATON)")
+    p.add_argument("--json", default="", help="report as JSON")
+    p.set_defaults(func=cmd_cif_clean)
+
+    p = sub.add_parser("md-setup", help="GROMACS crystal MD from the CIF and Sobtop itp/top: atom order matched by "
+                                        "bond graph, supercell, triclinic box, topol.top, EM/NVT/NPT/production mdp "
+                                        "per temperature, run_md.bat / run_md.sh; frames for ceds traj")
+    p.add_argument("--cif", required=True, help="Crystal structure (CIF)")
+    p.add_argument("--itp", nargs="+", required=True,
+                   help="Sobtop .itp / .top of the molecule (and of the solvent with --keep-solvent)")
+    p.add_argument("--outdir", default="md", help="output directory")
+    p.add_argument("--name", default="", help="system name (default: the CIF name)")
+    p.add_argument("--supercell", default="", help="na,nb,nc (default: every box width ≥ 2 (r_c + 0.15 nm))")
+    p.add_argument("--rc", type=float, default=1.2, help="cut-off / nm")
+    p.add_argument("--temps", default="300", help="Temperatures / K, e.g. 100,150,200,250,300")
+    p.add_argument("--nvt-ps", type=float, default=20, help="NVT equilibration / ps")
+    p.add_argument("--npt-ps", type=float, default=200, help="NPT lattice equilibration / ps")
+    p.add_argument("--prod-ps", type=float, default=50, help="production / ps (frames every --out-fs)")
+    p.add_argument("--out-fs", type=float, default=5, help="frame interval of the production run / fs")
+    p.add_argument("--keep-solvent", action="store_true", help="keep the explicit solvent molecules (needs their itp)")
+    p.set_defaults(func=cmd_md_setup)
+
+    p = sub.add_parser("batch2-gen", help="Second batch of Gaussian / ORCA jobs from the first (per molecule folder): "
+                                          "PySOC TD at the S1 and T1 minima, four-point single points, polarizability, "
+                                          "ORCA S1–S0 NACME; run_pysoc.bat")
+    p.add_argument("root", help="folder of batch 1 (one sub-folder per molecule with NAME_01_S0_optfreq.gjf …)")
+    p.add_argument("--molecules", nargs="+", help="only these molecule folders")
+    p.add_argument("--nstates", type=int, default=10, help="TD states of the SOC jobs")
+    p.add_argument("--overwrite", action="store_true", help="rewrite existing batch-2 inputs")
+    p.add_argument("--only", default="", help="only these jobs, e.g. 06,07,13 (SOC and NAC)")
+    p.set_defaults(func=cmd_batch2_gen)
+
+    p = sub.add_parser("lowmode-env", help="Low-frequency modes in the environment from MD: variance of the S0 mode "
+                       "coordinates of the molecule in a film (and in a reference run of the free molecule) → stiffer "
+                       "caged modes for tadf / spectrum (--env-modes)")
+    p.add_argument("--s0", required=True, help="freq fchk of S0 (atom order of the trajectories)")
+    p.add_argument("--traj", nargs="+", required=True, help="MD of the molecule in its environment: .gro (all copies of "
+                   "residue --res) or multi-frame .xyz")
+    p.add_argument("--res", default=None, help="residue name of the molecule in the .gro files")
+    p.add_argument("--ref", nargs="*", default=None, help="reference MD of the free molecule with the same force field "
+                   "(gas phase or dilute solution): cancels the force-field error")
+    p.add_argument("--ref-res", default=None, help="residue name in the reference .gro (default --res)")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each file (0 = all)")
+    p.add_argument("--temp", type=float, default=300.0, help="temperature of the MD / K")
+    p.add_argument("--below", type=float, default=200.0, help="S0 modes below this frequency / cm⁻¹ are caged")
+    p.add_argument("--out", default="", help="JSON for --env-modes (default lowmode_env.json)")
+    p.set_defaults(func=cmd_lowmode_env)
+
+    p = sub.add_parser("risc-rank", help="Does a set of computed levels and S1–Tn spin–orbit couplings rank the "
+                       "measured k_RISC of a series correctly? Marcus rate per triplet channel (pre-equilibrated "
+                       "triplets), λ scanned, Spearman ρ against experiment and against simple descriptors")
+    p.add_argument("--mol", nargs="+", action="append", required=True, metavar="ITEM",
+                   help="NAME LEVELS [SOC]: levels from a Gaussian TD(50-50) / ORCA TDDFT / STEOM output or a table "
+                   "('S1 3.26'); SOC from ORCA (DOSOC), PySOC or a table ('S1, T2, 1.12'); repeat for each molecule")
+    p.add_argument("--k-exp", nargs="*", help="measured k_RISC / s⁻¹, NAME=value")
+    p.add_argument("--dest-exp", nargs="*", help="measured ΔE_ST / eV, NAME=value: ranked as a further descriptor "
+                   "(does the measured gap alone order k_RISC?)")
+    p.add_argument("--ref", nargs="*", help="reference levels and SOC of the literature, NAME=table file; ranked as "
+                   "a second set, and used for the SOC of molecules given without one")
+    p.add_argument("--lam", nargs="+", type=float, default=[0.05, 0.1, 0.2],
+                   help="reorganization energies / eV of the S1 ↔ Tn conversion to scan")
+    p.add_argument("--triplets", type=int, default=3, help="triplets taken into account")
+    p.add_argument("--set", nargs="*", help="what-if values of the computed set: NAME:T2=3.12 (level / eV) or "
+                   "NAME:SOC_T2=0.6 (cm⁻¹), e.g. a T2 placed where the 77 K phosphorescence puts it")
+    p.add_argument("--temperature", type=float, default=300.0, help="temperature / K")
+    p.add_argument("--out", default="", help="prefix of the outputs (default risc_rank)")
+    p.set_defaults(func=cmd_risc_rank)
+
+    p = sub.add_parser("emitter-report", help="One emitter from its batch folder: tadf (rates, multistate kinetics, "
+                       "uncertainty) and spectrum with the best energies found (STEOM-corrected, else measured S1/T1, "
+                       "else TD-DFT), SOC from ORCA job 15 or given, NAC from job 13; table against experiment, figure")
+    p.add_argument("folder", help="molecule folder (NAME_01_S0_optfreq.fchk …)")
+    p.add_argument("--name", default=None, help="molecule name (default: the folder name)")
+    p.add_argument("--mode", choices=("auto", "steom", "exp", "td"), default="auto",
+                   help="source of the energies (auto: STEOM if finished, else --levels, else TD-DFT)")
+    p.add_argument("--levels", default="", help="measured adiabatic levels / eV, e.g. S1=2.67,T1=2.51 (T2=… optional)")
+    p.add_argument("--t2-gap", type=float, default=None, help="T2 − S1 / eV with --levels (default: vertical TD "
+                   "energies of job 06)")
+    p.add_argument("--soc", default="", help="SOC / cm⁻¹ when ORCA job 15 is not finished, e.g. S1T1=0.27,S1T2=1.7")
+    p.add_argument("--fosc", type=float, default=None, help="S1 → S0 oscillator strength (default: STEOM, else TD)")
+    p.add_argument("--e-vert", type=float, default=None, help="vertical energy / eV belonging to --fosc")
+    p.add_argument("--exp", default="", help="measured values or a file: k_r, k_ISC, k_RISC (s⁻¹), tau_p_ns, "
+                   "tau_d_us, PLQY, peak_nm, fwhm_nm, fwhm_meV, e.g. k_r=5.5e7,k_RISC=1.1e5")
+    p.add_argument("--temps", default="300", help="temperatures / K (the report uses 300 K)")
+    p.add_argument("--unc-gap", type=float, default=None, help="σ of the energy gaps / eV (default 0.05 STEOM, 0.03 "
+                   "measured, 0.1 TD)")
+    p.add_argument("--unc-soc", type=float, default=0.3, help="relative σ of the SOC (lognormal)")
+    p.add_argument("--unc-tn", type=float, default=0.05, help="σ of Tn − T1 / eV")
+    p.add_argument("--unc-samples", type=int, default=200, help="Monte Carlo samples")
+    p.add_argument("--broaden", type=float, default=None, help="extra Gaussian broadening of the spectrum, FWHM / meV")
+    p.add_argument("--exp-temp", default="", help="variable-temperature data (as tadf --exp-temp)")
+    p.add_argument("--disorder", default="", help="static disorder in the film (as tadf --disorder): film-sites JSON, "
+                   "table or sigma:…; the rates then come from the ensemble transient, the spectrum gets the "
+                   "inhomogeneous broadening")
+    p.add_argument("--disorder-res", default=None, help="residue of the emitter in the film-sites JSON")
+    p.add_argument("--t2-shift", choices=("none", "t1", "s1"), default="none", help="T2 shift with film-sites")
+    p.add_argument("--env-cage", type=float, default=None, help="environment cage ω_env / cm⁻¹ on the low S0 modes "
+                   "(as tadf --env-cage)")
+    p.add_argument("--env-modes", default="", help="environment restraint per S0 mode from lowmode-env (JSON)")
+    p.add_argument("--env-below", type=float, default=200.0, help="cutoff of the caged S0 modes / cm⁻¹ (--env-cage)")
+    p.add_argument("--out", default="", help="prefix of the report (default <folder>/<name>_report)")
+    p.add_argument("--vib-model", choices=["full", "mr"], default="full", help="full: Cartesian displacements and "
+                   "rectilinear Duschinsky rotation; mr: curvilinear displacements without Duschinsky rotation "
+                   "(recommended for emitters with soft aryl torsions)")
+    p.set_defaults(func=cmd_emitter_report)
+
+    p = sub.add_parser("status", help="State of all Gaussian / ORCA jobs of a folder: done, imaginary frequencies, "
+                       "error (with the reason), running, stopped, not started; missing fchk; next steps; merging the "
+                       "outputs of a second computer")
+    p.add_argument("root", help="job folder (batch layout with one sub-folder per molecule, or a folder of inputs)")
+    p.add_argument("--merge-from", default="", help="copy of the job folder from another computer: finished outputs "
+                   "(and their fchk) that are more complete than the local ones are copied in first")
+    p.add_argument("--dry-run", action="store_true", help="with --merge-from: only list what would be copied")
+    p.add_argument("--running-min", type=float, default=30.0, help="an unfinished output written to within this "
+                   "many minutes counts as running")
+    p.add_argument("--csv", default="", help="table file (default <root>/job_status.csv)")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("site-charges-gen", help="Gaussian inputs 17–21: CHELPG charges of S0, S1, T1 (relaxed "
+                       "densities), cation and anion at the S0 minimum for the site energies of film-sites")
+    p.add_argument("root", help="folder of the molecule folders (batch1-gen layout)")
+    p.add_argument("--molecules", nargs="+", help="only these molecule folders")
+    p.add_argument("--overwrite", action="store_true", help="rewrite existing inputs 17–21")
+    p.set_defaults(func=cmd_site_charges_gen)
+
+    p = sub.add_parser("film-sites", help="Doped film (MD .gro): energy of every molecule in its environment "
+                       "(charges + Thole induction): S1, T1, cation, anion; energetic disorder σ, solid-state levels, "
+                       "trap depths of the emitter, inhomogeneous broadening of the emission")
+    p.add_argument("--gro", nargs="+", required=True, help="film structure(s), e.g. the frames of film-run")
+    p.add_argument("--species", nargs="+", required=True, help="RESNAME=molecule folder (batch layout: 01 geometry, "
+                   "17–21 charges, 12 polarizability) or RESNAME=structure file")
+    p.add_argument("--guest", required=True, help="residue name of the emitter")
+    p.add_argument("--sample-hosts", type=int, default=10, help="host molecules sampled per frame")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all)")
+    p.add_argument("--radius", type=float, default=20.0, help="cluster radius / Å")
+    p.add_argument("--r-dd", type=float, default=0.0, help="dipole–dipole cutoff / Å (sparse solver, ~10× faster at "
+                   "10 Å; 0 = dense, exact absolute levels)")
+    p.add_argument("--r-pol", type=float, default=0.0, help="radius / Å of the self-consistent zone (0 = whole cluster)")
+    p.add_argument("--gas", nargs="*", help="gas-phase values, e.g. GST:IP=6.0,EA=0.3,S1=2.70,T1=2.61")
+    p.add_argument("--spectrum", default="", help="calculated emitter spectrum (spectrum CSV) to broaden")
+    p.add_argument("--quiet", action="store_true")
+    p.add_argument("--out", default="", help="prefix of the JSON and PNG (default film_sites)")
+    p.set_defaults(func=cmd_film_sites)
+
+    p = sub.add_parser("site-disorder", help="Energetic disorder of a film (MD .gro): site energies of every "
+                       "molecule with charges + Thole induction, σ split into static and dynamic parts, spatial "
+                       "correlation C(r), width of neighbour energy differences; per-site CSV for KMC")
+    p.add_argument("--gro", nargs="+", required=True, help="film structure(s); several frames give σ_static/σ_dyn")
+    p.add_argument("--species", nargs="+", required=True, help="as in film-sites")
+    p.add_argument("--res", nargs="*", help="residues to evaluate (default: all)")
+    p.add_argument("--states", nargs="+", default=["cation", "anion"], choices=("cation", "anion", "S1", "T1"),
+                   help="states whose site energies are computed (cation = hole, anion = electron)")
+    p.add_argument("--mode", choices=("full", "static"), default="full",
+                   help="full: charges + Thole induction; static: permanent charges only (fast)")
+    p.add_argument("--max-sites", type=int, default=0, help="molecules sampled per frame (0 = all)")
+    p.add_argument("--geometry", choices=("md", "qm"), default="md", help="md: MD coordinates; qm: reference "
+                   "geometry superposed onto each molecule (use for λ_out from film-lambda)")
+    p.add_argument("--r-dd", type=float, default=10.0, help="dipole–dipole cutoff / Å of the sparse solver (0 = dense, "
+                   "exact; 10 Å: ~10× faster, site-energy differences within ~3 meV)")
+    p.add_argument("--r-pol", type=float, default=0.0, help="radius / Å of the self-consistent zone; beyond it "
+                   "first-order screened induction up to --radius (0 = whole cluster)")
+    p.add_argument("--z-period", default="none", help="z periodicity: none (slab), box (3D-periodic MD box), auto "
+                   "(stack the film: thickness + mean spacing) or a period in Å; same value in site-disorder and "
+                   "film-couplings")
+    p.add_argument("--trim-z", type=float, default=0.0, help="drop molecules within this distance (Å) of the top and "
+                   "bottom of the film (before stacking); same value in site-disorder and film-couplings")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all)")
+    p.add_argument("--radius", type=float, default=20.0, help="cluster radius / Å")
+    p.add_argument("--jobs", type=int, default=1, help="worker processes (molecules of all frames shared out; same "
+                   "result as 1). Use about the number of physical cores")
+    p.add_argument("--r-max", type=float, default=30.0, help="largest distance of C(r) / Å")
+    p.add_argument("--dr", type=float, default=1.0, help="bin width of C(r) / Å")
+    p.add_argument("--r-nn", type=float, default=0.0, help="neighbour cutoff / Å (0 = first minimum of g(r))")
+    p.add_argument("--static-corr", action="store_true", help="correlate frame-averaged energies (static disorder)")
+    p.add_argument("--temperature", type=float, default=300.0, help="temperature of the GDM estimate / K")
+    p.add_argument("--quiet", action="store_true")
+    p.add_argument("--out", default="", help="prefix of the outputs (default site_disorder)")
+    p.set_defaults(func=cmd_site_disorder)
+
+    p = sub.add_parser("film-couplings", help="Transfer integrals of all neighbouring molecules of a film (MD .gro, "
+                       "hosts and guests): EHT on every frame, J distribution per pair type, distance decay, "
+                       "off-diagonal disorder Σ, dynamic disorder of J (σ_J/⟨J⟩, ⟨J⟩²/⟨J²⟩), DFT calibration; "
+                       "pair CSV for KMC")
+    p.add_argument("--gro", nargs="+", required=True, help="film structure(s); several frames give the dynamic disorder")
+    p.add_argument("--species", nargs="+", required=True, help="as in film-sites")
+    p.add_argument("--res", nargs="*", help="residues whose pairs are computed (default: all)")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all)")
+    p.add_argument("--cutoff", type=float, default=4.0, help="neighbour criterion: shortest heavy-atom distance / Å")
+    p.add_argument("--geometry", choices=("qm", "md"), default="qm",
+                   help="qm: superposed reference geometry (packing only); md: MD coordinates (needs H atoms)")
+    p.add_argument("--pi", action="store_true", help="use the highest occupied / lowest empty π orbitals")
+    p.add_argument("--max-pairs", type=int, default=0, help="pairs sampled per frame (0 = all)")
+    p.add_argument("--z-period", default="none", help="z periodicity: none (slab), box (3D-periodic MD box), auto "
+                   "(stack the film: thickness + mean spacing) or a period in Å; same value in site-disorder and "
+                   "film-couplings")
+    p.add_argument("--trim-z", type=float, default=0.0, help="drop molecules within this distance (Å) of the top and "
+                   "bottom of the film (before stacking); same value in site-disorder and film-couplings")
+    p.add_argument("--pairs", default="", help="read the pairs CSV of an earlier run instead of computing")
+    p.add_argument("--export-dimers", default="", help="folder for Gaussian projection inputs of representative pairs")
+    p.add_argument("--calib-pairs", type=int, default=20, help="number of pairs for --export-dimers")
+    p.add_argument("--level", default="", help="method/basis of the dimer inputs (default B3LYP/6-31G(d))")
+    p.add_argument("--calibrate", default="", help="folder of finished dimer jobs: J_DFT ≈ k·J_EHT per carrier")
+    p.add_argument("--calib-no-replace", action="store_true", help="use k·J_EHT also for the reference pairs")
+    p.add_argument("--scale-h", type=float, default=None, help="manual hole scale factor k")
+    p.add_argument("--scale-e", type=float, default=None, help="manual electron scale factor k")
+    p.add_argument("--quiet", action="store_true")
+    p.add_argument("--out", default="", help="prefix of the outputs (default film_couplings)")
+    p.set_defaults(func=cmd_film_couplings)
+
+    p = sub.add_parser("film-kmc", help="Mobility of a film from computed site energies (site-disorder) and "
+                       "couplings (film-couplings): MLJ / Marcus / Miller–Abrahams rates, exact zero-field solution "
+                       "of the periodic network, ablations (no energetic disorder, no spatial correlation), KMC with "
+                       "field")
+    p.add_argument("--sites", required=True, help="_sites.csv of site-disorder (cation and/or anion energies)")
+    p.add_argument("--pairs", required=True, help="_pairs.csv of film-couplings (same film and --species)")
+    p.add_argument("--lam", nargs="+", help="internal reorganization energy / eV: one value, or RES=value per "
+                   "species (λ of a pair = mean of the two); overrides --lambda-json")
+    p.add_argument("--lambda-json", default="", help="film-lambda JSON: λ_int split into quantum / classical parts "
+                   "per species, λ_out, gas-phase IP / EA")
+    p.add_argument("--lam-out", type=float, default=None, help="outer-sphere reorganization energy / eV "
+                   "(default: from --lambda-json, else 0)")
+    p.add_argument("--rate", choices=("mlj", "mlj0", "marcus", "miller"), default="mlj", help="hopping-rate model "
+                   "(mlj0: the T = 0 Jortner form of the literature, violates detailed balance; for comparison only)")
+    p.add_argument("--hw", type=float, default=0.2, help="effective quantum mode of MLJ / eV")
+    p.add_argument("--gas", nargs="*", help="gas-phase levels when hosts and guests are mixed, e.g. "
+                   "HST:IP=6.1,EA=1.9 GST:IP=5.6,EA=2.6")
+    p.add_argument("--carriers", nargs="+", choices=("hole", "electron"), default=["hole", "electron"],
+                   help="carriers to compute")
+    p.add_argument("--temperatures", nargs="*", type=float, default=[], help="μ(T): temperatures / K for the exact "
+                   "zero-field mobility of the frozen film, fitted like experiments (GDM / correlated σ, Arrhenius E_a), "
+                   "e.g. 200 225 250 275 300 325 350")
+    p.add_argument("--frame-mode", choices=("average", "each"), default="average",
+                   help="average: ⟨E⟩ per molecule and ⟨J²⟩ per pair over the frames; each: every frame separately")
+    p.add_argument("--trim", type=float, default=0.0, help="drop molecules within this distance (Å) of the film surfaces")
+    p.add_argument("--temperature", type=float, default=300.0, help="temperature / K")
+    p.add_argument("--fields", nargs="*", type=float, default=[], help="fields (V/cm) for the exact stationary "
+                   "mobility along x and y, e.g. 1e4 1e5 3e5")
+    p.add_argument("--kmc", action="store_true", help="also run KMC (zero field and --fields) as a check")
+    p.add_argument("--tof-thickness", nargs="*", type=float, default=[], help="TOF across the film: device "
+                   "thicknesses / nm (needs a z-periodic network: --z-period in site-disorder and film-couplings)")
+    p.add_argument("--tof-fields", nargs="*", type=float, default=[], help="TOF fields / V cm⁻¹ (default 1e5)")
+    p.add_argument("--tof-depth", type=float, default=10.0, help="depth of the injection layer / Å")
+    p.add_argument("--tof-no-transient", action="store_true", help="only the first-passage moments (fast; no I(t))")
+    p.add_argument("--sclc-thickness", nargs="*", type=float, default=[], help="SCLC single-carrier devices: thicknesses "
+                   "/ nm (μ(F, n) from the mean-field master equation, drift–diffusion J–V, Mott–Gurney / Murgatroyd "
+                   "extraction; needs a z-periodic network)")
+    p.add_argument("--sclc-voltages", nargs="*", type=float, default=[], help="voltages / V (default 0.1–20, 14 points)")
+    p.add_argument("--eps-r", type=float, default=3.0, help="relative permittivity of the film (assumed)")
+    p.add_argument("--sclc-barrier", type=float, default=0.2, help="contact Fermi level below the centre of the DOS / eV")
+    p.add_argument("--trap-fraction", type=float, default=0.0,
+                   help="analysis: this fraction of the molecules becomes trap sites (impurities) at ⟨ε⟩ − "
+                        "--trap-depth; the network is solved with them (needs ≥ 1 trap site)")
+    p.add_argument("--trap-conc", type=float, default=0.0,
+                   help="analysis: dilute extrinsic traps / cm⁻³ (e.g. 1e16) in equilibrium with the network: "
+                        "trap-limited zero-field μ and the trap charge in the SCLC device (needs --site-json and a "
+                        "z-periodic network)")
+    p.add_argument("--trap-depth", type=float, default=None, help="trap depth below the centre of the DOS / eV")
+    p.add_argument("--trap-width", type=float, default=0.0, help="Gaussian width of the trap levels / eV")
+    p.add_argument("--trap-seed", type=int, default=1, help="random choice of the trap sites (--trap-fraction)")
+    p.add_argument("--rc", type=float, default=0.0,
+                   help="SCLC: series contact resistance / Ω cm²; J–V and the extraction also on V + J·R_c")
+    p.add_argument("--site-json", default="", help="site-disorder JSON (cell size for the site density; default: next "
+                   "to --sites)")
+    p.add_argument("--verbose", action="store_true", help="print the progress of the μ(F, n) table")
+    p.add_argument("--walkers", type=int, default=1000, help="KMC carriers")
+    p.add_argument("--hops", type=int, default=5000, help="KMC hops per carrier")
+    p.add_argument("--seed", type=int, default=1, help="random seed")
+    p.add_argument("--out", default="", help="prefix of the JSON (default film_kmc)")
+    p.set_defaults(func=cmd_film_kmc)
+
+    p = sub.add_parser("film-lambda", help="Reorganization energies for film-kmc: internal λ per species from the "
+                       "batch folders (four-point with 08–11, else harmonic from 01 and 04 / 05), split into a quantum "
+                       "mode and a classical part for MLJ, gas-phase IP / EA; outer λ from the fluctuation of the "
+                       "energy gap of neighbouring molecules over MD frames")
+    p.add_argument("--species", nargs="+", required=True, help="RESNAME=batch folder (as in film-sites)")
+    p.add_argument("--sites", default="", help="site-disorder _sites.csv of equilibrium MD frames (for λ_out)")
+    p.add_argument("--pairs", default="", help="film-couplings _pairs.csv of the same frames (for λ_out)")
+    p.add_argument("--cutoff-cm", type=float, default=1000.0, help="modes above this frequency (cm⁻¹) form the "
+                   "quantum mode of MLJ")
+    p.add_argument("--min-frames", type=int, default=5, help="frames a pair must be present in for λ_out")
+    p.add_argument("--temperature", type=float, default=300.0, help="temperature of the MD / K")
+    p.add_argument("--out", default="", help="prefix of the JSON (default film_lambda)")
+    p.set_defaults(func=cmd_film_lambda)
+
+    p = sub.add_parser("film-workflow", help="Write run_film.bat (Windows, GBK): site-disorder → film-couplings → "
+                       "film-lambda → film-kmc for one film; finished steps are skipped")
+    p.add_argument("--gro", nargs="+", required=True, help="film structure(s) (equilibrium MD frames)")
+    p.add_argument("--species", nargs="+", required=True, help="RESNAME=batch folder, as in film-sites")
+    p.add_argument("--lambda-species", nargs="*", help="batch folders for film-lambda if different from --species")
+    p.add_argument("--outdir", default=".", help="folder for run_film.bat")
+    p.add_argument("--prefix", default="film", help="prefix of all result files")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all)")
+    p.add_argument("--z-period", default="none", help="none, box, auto or a period in Å (needed for TOF / SCLC)")
+    p.add_argument("--trim-z", type=float, default=0.0, help="drop molecules within this distance (Å) of the surfaces")
+    p.add_argument("--radius", type=float, default=20.0, help="cluster radius of the site energies / Å")
+    p.add_argument("--r-dd", type=float, default=10.0, help="dipole–dipole cutoff of the sparse solver / Å")
+    p.add_argument("--jobs", type=int, default=1, help="worker processes of site-disorder (about the number of "
+                   "physical cores of the machine that runs the batch file)")
+    p.add_argument("--gas", nargs="*", help="gas-phase levels (default: from film-lambda), e.g. HST:IP=6.1,EA=1.8")
+    p.add_argument("--rate", choices=("mlj", "marcus", "miller"), default="mlj", help="hopping-rate model")
+    p.add_argument("--fields", nargs="*", type=float, default=[1e5], help="fields of the exact in-plane mobility / V cm⁻¹")
+    p.add_argument("--tof-thickness", nargs="*", type=float, default=[], help="TOF device thicknesses / nm")
+    p.add_argument("--tof-fields", nargs="*", type=float, default=[], help="TOF fields / V cm⁻¹")
+    p.add_argument("--sclc-thickness", nargs="*", type=float, default=[], help="SCLC device thicknesses / nm")
+    p.add_argument("--eps-r", type=float, default=3.0, help="relative permittivity for SCLC (assumed)")
+    p.add_argument("--sclc-barrier", type=float, default=0.2, help="contact barrier for SCLC / eV (assumed)")
+    p.add_argument("--temperature", type=float, default=300.0, help="temperature / K")
+    p.add_argument("--python", default="python", help="Python command on the Windows machine")
+    p.add_argument("--mobilis-dir", default="", help="folder of Mobilis if it is not installed (sets PYTHONPATH)")
+    p.add_argument("--nopause", action="store_true", help="no pause at the end (for queues)")
+    p.set_defaults(func=cmd_film_workflow)
+
+    p = sub.add_parser("film-exciton", help="Exciton hopping between the emitters of a doped film: Förster (S1) and "
+                       "Dexter (T1, superexchange of EHT couplings) rates, KMC diffusion, diffusion lengths and the "
+                       "diffusion-limited annihilation constants for rolloff")
+    p.add_argument("--gro", nargs="+", required=True, help="film structure(s)")
+    p.add_argument("--species", nargs="+", required=True, help="as in film-sites")
+    p.add_argument("--guest", required=True, help="residue name of the emitter")
+    p.add_argument("--sites", default="", help="film-sites JSON (site energies of the emitters)")
+    p.add_argument("--mu-s1", default="", help="S1 transition dipole: Gaussian TD output of the emitter (same atom "
+                   "order) or 'x,y,z' in a.u. of the reference frame")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all)")
+    p.add_argument("--r-forster", type=float, default=40.0, help="cutoff of the dipole couplings / Å")
+    p.add_argument("--r-dexter", type=float, default=7.0, help="shortest heavy-atom distance for Dexter pairs / Å")
+    p.add_argument("--n-refr", type=float, default=1.7, help="refractive index (screening 1/n²)")
+    p.add_argument("--de-ct", type=float, default=1.0, help="charge-transfer state above T1 for the superexchange / eV")
+    p.add_argument("--lam-s", type=float, default=0.10, help="reorganization energy of S1 transfer / eV")
+    p.add_argument("--lam-t", type=float, default=0.15, help="reorganization energy of T1 transfer / eV")
+    p.add_argument("--tau-s", type=float, default=5.0, help="S1 lifetime / ns")
+    p.add_argument("--tau-t", type=float, default=30.0, help="T1 (delayed) lifetime / μs")
+    p.add_argument("--capture", type=float, default=1.0, help="capture radius of the annihilation / nm")
+    p.add_argument("--temp", type=float, default=300.0)
+    p.add_argument("--walkers", type=int, default=2000)
+    p.add_argument("--out", default="", help="prefix of the JSON (default film_exciton)")
+    p.set_defaults(func=cmd_film_exciton)
+
+    p = sub.add_parser("omega-gen", help="Optimal tuning of the range separation ω (IP tuning): Gaussian single "
+                       "points of the neutral molecule, cation and anion over a grid of ω (IOp 3/107, 3/108)")
+    p.add_argument("geom", help="structure (usually the S0 minimum): fchk, log, xyz, gjf, CIF")
+    p.add_argument("--name", required=True, help="molecule name (folder and file prefix)")
+    p.add_argument("--outdir", default="omega_tuning", help="folder of the job set")
+    p.add_argument("--omegas", default="0.08:0.30:0.02", help="ω grid / bohr⁻¹: start:stop:step or a list")
+    p.add_argument("--functional", default="wb97xd", help="range-separated functional (wb97xd, lc-wpbe, cam-b3lyp ...)")
+    p.add_argument("--basis", default="6-31g(d)")
+    p.add_argument("--solvent", default="", help="PCM solvent (normally tuning is done in the gas phase)")
+    p.add_argument("--charge", type=int, default=0)
+    p.add_argument("--mult", type=int, default=1)
+    p.add_argument("--nproc", type=int, default=32, help="%%nprocshared")
+    p.add_argument("--mem", default="40GB", help="%%mem")
+    p.set_defaults(func=cmd_omega_gen)
+
+    p = sub.add_parser("omega-read", help="Read the ω-tuning outputs: J(ω) = sqrt[(ε_HOMO(N) + IP)² + (ε_HOMO(N+1) + "
+                       "EA)²], optimal ω, figure and the IOp for the following jobs")
+    p.add_argument("folder", help="folder with the *_wNNNN.out files")
+    p.add_argument("--functional", default="wb97xd", help="as in omega-gen (only for the printed --method string)")
+    p.add_argument("--basis", default="6-31g(d)", help="as in omega-gen")
+    p.add_argument("--charge", type=int, default=0, help="charge of the neutral species")
+    p.add_argument("--out", default="", help="prefix of the figure and JSON (default: <folder>/omega_tuning)")
+    p.set_defaults(func=cmd_omega_read)
+
+    p = sub.add_parser("reopt-gen", help="Re-optimization input for a Gaussian opt+freq output with imaginary "
+                       "frequencies: start displaced along the imaginary mode(s), opt=(readfc,tight); nosymm when the "
+                       "optimization kept a symmetry that the imaginary mode breaks (symmetric saddle)")
+    p.add_argument("outputs", nargs="+", help="Gaussian opt+freq outputs (.log / .out)")
+    p.add_argument("--amp", type=float, default=0.10, help="largest atomic displacement / Å")
+    p.add_argument("--reverse", action="store_true", help="displace in the opposite direction")
+    p.add_argument("--calcfc", action="store_true", help="compute the force constants (the old chk is not available)")
+    p.add_argument("--nproc", type=int, default=None, help="%%nprocshared (default: as in the output)")
+    p.add_argument("--mem", default=None, help="%%mem (default: as in the output)")
+    p.add_argument("--outdir", default="", help="folder of the new inputs (default: next to each output)")
+    p.set_defaults(func=cmd_reopt_gen)
+
+    p = sub.add_parser("inline-geom", help="Rewrite Gaussian inputs that read a checkpoint (%%oldchk + geom=check, "
+                       "guess=read, opt=readfc) with the geometry written out, taken from the output (.log / .out) or "
+                       ".fchk of the job %%oldchk points to: the job no longer needs the chk and can run on any machine")
+    p.add_argument("inputs", nargs="+", help="Gaussian inputs (.gjf / .com)")
+    p.add_argument("--source", default="", help="output or fchk to take the geometry from (default: the file named "
+                                                "like the %%oldchk next to the input)")
+    p.add_argument("--calcfc", action="store_true", help="opt=readfc → calcfc (default: readfc is dropped)")
+    p.add_argument("--outdir", default="", help="folder of the new inputs (same file names)")
+    p.add_argument("--in-place", action="store_true", help="overwrite the inputs (default: <name>_nochk.gjf)")
+    p.set_defaults(func=cmd_inline_geom)
+
+    p = sub.add_parser("batch1-gen", help="First batch of Gaussian jobs for one molecule (S0, S1, T1, cation, anion "
+                                          "opt+freq) from a CIF (first host molecule), xyz, gjf or output; GBK "
+                                          "Windows scripts")
+    p.add_argument("geom", help="structure: CIF, xyz, gjf, Gaussian log / fchk, ORCA hess")
+    p.add_argument("--name", required=True, help="molecule name (folder and file prefix)")
+    p.add_argument("--outdir", default="gaussian_jobs", help="folder of the job set")
+    p.add_argument("--states", default="S0,S1,T1,cation,anion", help="states to optimize")
+    p.add_argument("--nproc", type=int, default=32, help="%%nprocshared")
+    p.add_argument("--mem", default="40GB", help="%%mem")
+    p.add_argument("--method", default="b3lyp", help="b3lyp (B3LYP-D3BJ), pbe0, wb97xd, cam-b3lyp, m062x (all "
+                   "6-31G(d)) or a Gaussian method such as 'wb97xd/def2svp'")
+    p.add_argument("--solvent", default="", help="implicit solvent (Gaussian PCM), e.g. toluene; carried into batch2-gen "
+                   "and the ORCA inputs (CPCM)")
+    p.add_argument("--keep-symmetry", action="store_true", help="do not add nosymm when the start structure is "
+                   "symmetric (inversion, C2 or mirror through the centre of mass)")
+    p.add_argument("--transport", action="store_true", help="write the charge-transport set instead: S0 and ion "
+                   "optimizations, four-point single points, polarizability and CHELPG charges (01, 04, 05, 08–12, 17, "
+                   "20, 21; later jobs read the structure from the previous chk)")
+    p.add_argument("--newline", choices=("crlf", "lf"), default="crlf", help="line endings of the transport inputs "
+                   "(lf for Linux clusters)")
+    p.set_defaults(func=cmd_batch1_gen)
+
+    p = sub.add_parser("bench-gen", help="Benchmark set of the rates (anthracene k_r/k_ISC, azulene k_IC, benzophenone "
+                                         "k_ISC, 4CzIPN and DABNA-type TADF): job folders, reference values with "
+                                         "sources, scripts")
+    p.add_argument("--outdir", default="bench", help="benchmark folder")
+    p.add_argument("--add", nargs="+", default=[], help="more molecules NAME=structure (CIF / xyz), e.g. "
+                                                        "4CzIPN=4CzIPN.cif")
+    p.add_argument("--nproc", type=int, default=32, help="%%nprocshared")
+    p.add_argument("--mem", default="40GB", help="%%mem")
+    p.set_defaults(func=cmd_bench_gen)
+
+    p = sub.add_parser("bench-run", help="Evaluate the benchmark: tadf for every finished molecule, table of "
+                                         "calculated vs measured rates (log10 ratio) and published TVCF values")
+    p.add_argument("root", help="benchmark folder (bench-gen)")
+    p.add_argument("--T", type=float, default=300.0, help="temperature / K")
+    p.add_argument("--out", default="", help="JSON / markdown prefix")
+    p.set_defaults(func=cmd_bench_run)
+
+    p = sub.add_parser("series", help="Multi-crystal summary from optoel JSON files: table (csv, markdown), "
+                                      "four-panel figure, Spearman correlation with measured values")
+    p.add_argument("json", nargs="+", help="optoel --out JSON files (one per crystal)")
+    p.add_argument("--exp", default="", help="measured values: csv with name, PLQY_exp, kRISC_exp, peak_exp_nm, "
+                                             "fwhm_exp_nm, mu_h_exp, mu_e_exp")
+    p.add_argument("--out", default="series", help="prefix of the output files (.csv, .md, .png)")
+    p.set_defaults(func=cmd_series)
+
+    p = sub.add_parser("outcouple", help="OLED outcoupling and EQE: dipole emission in the device stack (plane-wave "
+                                         "expansion), air / substrate / waveguide / SPP channels, Purcell factor, "
+                                         "η_out(Θ), EQE = γ η_exc η_out with the TADF kinetics or the PLQY")
+    p.add_argument("--stack", required=True,
+                   help="device stack from the substrate: 'glass / ITO 100 / HATCN 5 / NPB 30 / EML 20 / … / LiF 0.5 / "
+                        "Al' (nm; one layer named EML) or a text file with it")
+    p.add_argument("--theta", type=float, default=None, help="horizontal dipole ratio Θ (default 2/3, isotropic)")
+    p.add_argument("--theta-json", default="", help="Θ from theta --out")
+    p.add_argument("--lam", type=float, default=None, help="emission wavelength / nm (instead of --spectrum)")
+    p.add_argument("--spectrum", default="", help="PL / EL spectrum (two columns, nm or eV) for spectral averaging")
+    p.add_argument("--z", default="0.2,0.5,0.8", help="emitter positions in the EML (fractions from the substrate "
+                                                       "side), averaged")
+    p.add_argument("--nk", nargs="+", default=[], help="measured optical constants: NAME=file (λ nm, n, k)")
+    p.add_argument("--plqy", type=float, default=None, help="PLQY of the film (without --tadf)")
+    p.add_argument("--tadf", default="", help="tadf --out JSON: k_r, k_IC, k_ISC, k_RISC, k_nr(T1) → η_exc with "
+                                              "the Purcell effect")
+    p.add_argument("--gamma", type=float, default=1.0, help="charge balance factor γ")
+    p.add_argument("--exp-eqe", type=float, default=None, help="measured EQE_max / %% (for comparison)")
+    p.add_argument("--name", default="", help="emitter / device name (for eqe-series)")
+    p.add_argument("--scan-theta", action="store_true", help="η_out and EQE for Θ = 0.6 … 1.0")
+    p.add_argument("--out", default="", help="JSON with all results")
+    p.add_argument("--plot", default="", help="PNG: power spectrum K(u) and the channels")
+    p.set_defaults(func=cmd_outcouple)
+
+    p = sub.add_parser("theta", help="Horizontal dipole ratio Θ of the S1→S0 transition dipole: in a film (MD "
+                                     "structure / frames, e.g. film-run), on a crystal facet (hkl) or from an order "
+                                     "parameter")
+    p.add_argument("--log", default="", help="Gaussian TD log (S1 optimization): transition dipole and geometry")
+    p.add_argument("--state", type=int, default=1, help="excited state of the transition dipole")
+    p.add_argument("--film", default="", help="film structure / frames (.gro / .pdb), normal = z")
+    p.add_argument("--resname", default="", help="residue name of the emitter in --film")
+    p.add_argument("--zmin", type=float, default=None, help="only molecules with centroid z ≥ zmin / Å")
+    p.add_argument("--zmax", type=float, default=None, help="only molecules with centroid z ≤ zmax / Å")
+    p.add_argument("--cif", default="", help="crystal (CIF) for facet orientations")
+    p.add_argument("--hkl", default="", help="contact plane, e.g. 001 or 1,0,-1 (default: scan of low-index facets)")
+    p.add_argument("--S", type=float, default=None, help="order parameter S → Θ = (2 − 2S)/3")
+    p.add_argument("--out", default="", help="JSON (for outcouple --theta-json)")
+    p.set_defaults(func=cmd_theta)
+
+    p = sub.add_parser("film-setup", help="Vapour-deposition MD of a doped film (GROMACS): host(s) and emitter in "
+                                          "the doping ratio deposited batch by batch on a frozen substrate; writes "
+                                          "the force field, mdp, recipe and run_film.bat")
+    p.add_argument("--guest-itp", required=True, help="Sobtop itp of the emitter")
+    p.add_argument("--guest-geom", required=True, help="geometry of the emitter in the itp atom order (fchk / xyz / "
+                                                       "log / gro)")
+    p.add_argument("--host-itp", nargs="*", default=[], help="Sobtop itp of the host(s); leave out for a neat film of "
+                                                              "the --guest molecule (e.g. a transport material)")
+    p.add_argument("--host-geom", nargs="*", default=[], help="geometries of the host(s), same order")
+    p.add_argument("--host-ratio", default="", help="molar ratio of co-hosts, e.g. 1,1")
+    p.add_argument("--wt", type=float, default=3.0, help="emitter concentration / wt%%")
+    p.add_argument("--n", type=int, default=400, help="number of deposited molecules")
+    p.add_argument("--box", default="8,8", help="lateral box / nm: x,y or one value for a square box")
+    p.add_argument("--per-cycle", type=int, default=4, help="molecules per deposition cycle")
+    p.add_argument("--cycle-ps", type=float, default=100.0, help="MD time per cycle / ps")
+    p.add_argument("--T-sub", type=float, default=300.0, help="substrate (film) temperature / K")
+    p.add_argument("--T-final", type=float, default=None, help="cool to this temperature after the deposition / K "
+                                                                "(e.g. deposit at 0.85 Tg of the force field from "
+                                                                "bulk-run, then 300)")
+    p.add_argument("--cool-ps", type=float, default=1000.0, help="linear cooling T-sub → T-final / ps")
+    p.add_argument("--T-mol", type=float, default=500.0, help="thermal velocities of the arriving molecules / K")
+    p.add_argument("--v-dep", type=float, default=0.1, help="approach velocity towards the film / nm ps⁻¹")
+    p.add_argument("--final-ps", type=float, default=1000.0, help="relaxation of the finished film / ps (frames for Θ)")
+    p.add_argument("--outdir", default="film", help="output directory")
+    p.add_argument("--seed", type=int, default=1, help="random seed")
+    p.set_defaults(func=cmd_film_setup)
+
+    p = sub.add_parser("film-run", help="Run (or continue) the deposition prepared by film-setup with GROMACS")
+    p.add_argument("dir", help="film-setup directory")
+    p.add_argument("--gmx", default="gmx", help="GROMACS executable")
+    p.add_argument("--nt", type=int, default=8, help="threads for mdrun")
+    p.add_argument("--cycles", type=int, default=None, help="stop after this many cycles (continue later)")
+    p.add_argument("--mdrun-args", default="", help="extra mdrun options, in quotes, e.g. \"-pin on -pinoffset 0\" "
+                                                       "(several runs on one machine: a different -pinoffset each)")
+    p.set_defaults(func=cmd_film_run)
+
+    p = sub.add_parser("bulk-setup", help="Amorphous bulk reference of a force field (GROMACS): n molecules packed "
+                                          "loosely, melted, compressed, cooled; the glass density to compare films "
+                                          "with (film-density --bulk)")
+    p.add_argument("--itp", nargs="+", required=True, help="Sobtop itp file(s)")
+    p.add_argument("--geom", nargs="+", required=True, help="geometries in the itp atom order (fchk / xyz / log / "
+                                                            "gro), same order as --itp")
+    p.add_argument("--n", default="100", help="number of molecules, one per itp (e.g. 90,10)")
+    p.add_argument("--T", type=float, default=300.0, help="temperature of the glass / K")
+    p.add_argument("--T-melt", type=float, default=600.0, help="melt temperature / K")
+    p.add_argument("--rho0", type=float, default=0.3, help="density of the initial loose packing / g cm⁻³")
+    p.add_argument("--melt-ps", type=float, default=1000.0, help="compression and melt runs, each / ps")
+    p.add_argument("--cool-ps", type=float, default=3000.0, help="linear cooling T-melt → T / ps")
+    p.add_argument("--prod-ps", type=float, default=2000.0, help="NPT run at T / ps (density: second half)")
+    p.add_argument("--outdir", default="bulk", help="output directory")
+    p.add_argument("--seed", type=int, default=1, help="random seed")
+    p.set_defaults(func=cmd_bulk_setup)
+
+    p = sub.add_parser("bulk-run", help="Run (or continue) the bulk reference prepared by bulk-setup with GROMACS")
+    p.add_argument("dir", help="bulk-setup directory")
+    p.add_argument("--gmx", default="gmx", help="GROMACS executable")
+    p.add_argument("--nt", type=int, default=8, help="threads for mdrun")
+    p.add_argument("--mdrun-args", default="", help="extra mdrun options, in quotes")
+    p.set_defaults(func=cmd_bulk_run)
+
+    p = sub.add_parser("film-density", help="Density profile, interior density and voids of a deposited film (.gro); "
+                                            "with --bulk the ratio to the bulk reference")
+    p.add_argument("gro", help="film .gro (film_deposited.gro, final.gro or final_frames.gro)")
+    p.add_argument("--bulk", default="", help="bulk.json of bulk-run (reference density)")
+    p.add_argument("--frame", type=int, default=-1, help="frame of a trajectory .gro (default: last)")
+    p.add_argument("--dz", type=float, default=0.5, help="slab thickness of the profile / nm")
+    p.add_argument("--margin", type=float, default=1.5, help="interior: this far from the substrate and the top / nm")
+    p.add_argument("--sub", default="SUB", help="residue name of the substrate")
+    p.add_argument("--out", default="", help="JSON")
+    p.set_defaults(func=cmd_film_density)
+
+    p = sub.add_parser("rolloff", help="Efficiency roll-off of a TADF OLED: steady-state singlet / triplet densities "
+                                       "with TTA and STA, EQE(J)/EQE(0), J90 and J50; fit of k_TT to measured points")
+    p.add_argument("--tadf", default="", help="tadf --out JSON (k_r, k_IC, k_ISC, k_RISC, k_nr(T1))")
+    p.add_argument("--rates", default="", help="or: k_r=1.5e8,k_nrS=1e6,k_isc=3e7,k_risc=1e5,k_nrT=1e3 (s⁻¹)")
+    p.add_argument("--d", type=float, default=20.0, help="width of the recombination zone / nm (EML thickness)")
+    p.add_argument("--F", type=float, default=1.0, help="Purcell factor (from outcouple)")
+    p.add_argument("--ktt", type=float, default=1e-12, help="triplet–triplet annihilation / cm³ s⁻¹")
+    p.add_argument("--kst", type=float, default=1e-11, help="singlet–triplet annihilation / cm³ s⁻¹")
+    p.add_argument("--eqe0", type=float, default=None, help="EQE at low current / %% (scales the curve)")
+    p.add_argument("--exp", default="", help="measured points J:EQE (mA cm⁻² : %%), e.g. 0.01:30.4,10:24.5 → "
+                                             "fit of k_TT (k_ST = 10 k_TT)")
+    p.add_argument("--out", default="", help="csv of the curve")
+    p.add_argument("--plot", default="", help="PNG of EQE(J)")
+    p.set_defaults(func=cmd_rolloff)
+
+    p = sub.add_parser("eqe-series", help="EQE decomposition across emitters from outcouple JSON files: Θ, η_out, "
+                                          "η_exc, calculated and measured EQE, implied γ·χ; table and figure")
+    p.add_argument("json", nargs="+", help="outcouple --out JSON files (with --name and --exp-eqe)")
+    p.add_argument("--out", default="eqe_series", help="prefix of the output files (.csv, .md, .png)")
+    p.set_defaults(func=cmd_eqe_series)
+
+    p = sub.add_parser("shape", help="Molecular shape descriptors for orientation and linewidth: extents, aspect "
+                                     "ratio, planarity; with a TD log the direction of the transition dipole and "
+                                     "the Θ of a flat-lying molecule")
+    p.add_argument("files", nargs="+", help="geometries (fchk / xyz / log / gro); a Gaussian TD log also gives the "
+                                            "transition dipole")
+    p.add_argument("--state", type=int, default=1, help="excited state of the transition dipole")
+    p.add_argument("--out", default="", help="csv")
+    p.set_defaults(func=cmd_shape)
 
     p = sub.add_parser("dp-gen", help="Strained cells for deformation-potential theory (periodic DFT inputs) and the "
                        "strain table to fill in")
@@ -2287,7 +5609,7 @@ def main(argv=None):
                        "again: new (from a template), show, check (arguments of every step, nothing is run), run")
     p.add_argument("action", choices=["new", "show", "check", "run"])
     p.add_argument("file", help="project file, e.g. pentacene.mobilis.json")
-    p.add_argument("--template", choices=["crystal", "emitter", "deformation"], default="crystal",
+    p.add_argument("--template", choices=["crystal", "emitter", "optoelectronic", "deformation"], default="crystal",
                    help="new: crystal (transport with EHT couplings), emitter (TVCF S1/T1 kinetics) or deformation "
                    "(deformation-potential band mobility)")
     p.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
@@ -2412,6 +5734,15 @@ def main(argv=None):
     p.add_argument("--temp", type=float, default=300)
     p.add_argument("--cutoff", type=float, default=4.0)
     p.add_argument("--pi", action="store_true", help="用最高占据 / 最低空的 π 轨道代替 HOMO/LUMO (氮杂芳烃等孤对 σ 轨道落在 HOMO 附近时)")
+    p.add_argument("--local-modes", nargs="+", default=[],
+                   help="reorg-decomp mode files of the carrier (neutral and charged state): TLT again with the "
+                        "polaron narrowing of the fast modes and σ_E of the slow modes")
+    p.add_argument("--split-cm", type=_parse_split, default=None,
+                   help="--local-modes: fast / slow split: a value in cm⁻¹, npj (default, max(J_max, 2k_BT), "
+                        "npj Comput. Mater. 2022) or kT (k_BT/hc)")
+    p.add_argument("--min-cm", type=float, default=0.0,
+                   help="--local-modes: leave out modes softer than this / cm⁻¹ (default 0: keep all; e.g. 30 for "
+                        "hindered gas-phase torsions)")
     p.set_defaults(func=cmd_tlt)
 
     p = sub.add_parser("vibronic", help="由 FCHT 黄昆因子计算振动分辨磷光光谱与能隙定律")
@@ -2487,11 +5818,12 @@ def main(argv=None):
     p.set_defaults(func=cmd_scan)
 
     p = sub.add_parser("ceds", help="CEDS 动态无序与迁移率–温度 (晶体局域势 MC + 耦合曲面 + TLT)")
-    p.add_argument("action", choices=["run", "local", "md", "snapshots", "validate", "al", "phonons"],
+    p.add_argument("action", choices=["run", "local", "md", "traj", "snapshots", "validate", "al", "phonons"],
                    help="run: 局域 MC 计算 σ_V 与 μ(T)；local: 为晶体二聚体生成 DFT 局域扫描；md: 全晶体刚体 MD 计算 σ_V 与 μ(T)；"
                         "snapshots: 从 MD 轨迹取构型，生成逐帧直接计算的 ADF 批处理；validate: 快照结果与耦合曲面比较；"
                         "al: 主动学习耦合曲面 (第一次运行写第 1 轮 ADF 批处理；算完后再次运行，拟合并写下一轮，直到收敛)；"
-                        "phonons: 刚体晶格动力学，各声子支对 σ_V 与迁移率的贡献 (杀手声子)")
+                        "phonons: 刚体晶格动力学，各声子支对 σ_V 与迁移率的贡献 (杀手声子)；"
+                        "traj: 用外部 MD 程序 (GROMACS、OpenMM、LAMMPS、AMBER) 的柔性分子轨迹代替刚体 MD")
     p.add_argument("--cif", required=True)
     p.add_argument("--project", help="扫描项目 (耦合曲面来源 / 局域扫描写入处)")
     p.add_argument("--monomer", help="刚性单体 (xyz / gjf / log 或 project.json)；默认取扫描项目的单体或晶体中的分子")
@@ -2537,6 +5869,16 @@ def main(argv=None):
                         "with independent Gaussian draws and with independent draws from the MD distributions on the "
                         "same lattice. Needs a supercell of at least 8 cells along the two transport directions, e.g. "
                         "--supercell 12,12,2 (each layer of the supercell is one TLT lattice)")
+    g.add_argument("--local-modes-hole", nargs="+", default=[],
+                   help="run / md / traj: reorg-decomp mode files of the hole (neutral and cation): TLT also with the "
+                        "polaron narrowing of the fast intramolecular modes and σ_E of the slow ones")
+    g.add_argument("--local-modes-electron", nargs="+", default=[],
+                   help="the same for the electron (neutral and anion)")
+    g.add_argument("--split-cm", type=_parse_split, default=None,
+                   help="--local-modes-*: fast / slow split: a value in cm⁻¹, npj (default, max(J_max, 2k_BT) at "
+                        "each temperature, npj Comput. Mater. 2022) or kT (k_BT/hc)")
+    g.add_argument("--min-cm", type=float, default=0.0,
+                   help="--local-modes-*: leave out modes softer than this / cm⁻¹ (default 0: keep all)")
     g.add_argument("--frame-stride", type=int, default=0, metavar="K",
                    help="md --frame-tlt: evaluate the coupling statistics on every K-th MD frame (default: about 300 "
                         "frames, i.e. K = 5 for 30 ps)")
@@ -2548,10 +5890,24 @@ def main(argv=None):
                         "the working folder and reused when the same run is started again)")
     g.add_argument("--rerun-md", action="store_true",
                    help="md: run the MD again even if a saved trajectory with the same settings exists")
-    g.add_argument("--traj", default="", help="snapshots：直接使用已保存的轨迹 (npz)，不再运行 MD")
+    g.add_argument("--traj", default="", help="snapshots：直接使用已保存的轨迹 (npz)，不再运行 MD；"
+                                             "traj：外部 MD 轨迹，每个温度一个 (逗号分隔，与 --temps 同序)")
     g.add_argument("--n-snap", type=int, default=120, help="snapshots：每个二聚体取多少个构型")
     g.add_argument("--md-half", action="store_true", help="local：按全晶体 MD 的涨落 (±k·σ) 确定局域扫描范围")
     g.add_argument("--md-k", type=float, default=3.0, help="local --md-half：范围取 ±k·σ_MD")
+    g = p.add_argument_group("traj (外部 MD 轨迹；--temps、--htau、--htau-list、--frame-tlt、--out 与 md 相同)")
+    g.add_argument("--md-top", default="", help="traj：拓扑 / 起始结构 (.gro、.pdb 或 LAMMPS dump)；--traj 为 .xtc / .dcd 等时必需")
+    g.add_argument("--traj-stride", type=int, default=1, help="traj：每隔多少帧取一帧")
+    g.add_argument("--skip-ps", type=float, default=0.0, help="traj：舍去开头的平衡段 / ps (文件中有时间时)")
+    g.add_argument("--skip-frames", type=int, default=0, help="traj：舍去开头的帧数")
+    g.add_argument("--dt-frame", type=float, default=0.0,
+                   help="traj：帧间隔 / fs (文件中没有时间时必须给出，否则相关时间 τ_c 与 ħ/τ 无意义)")
+    g.add_argument("--timestep", type=float, default=0.0, help="traj：LAMMPS 时间步长 / fs (把 TIMESTEP 换算成时间)")
+    g.add_argument("--type-map", default="", help='traj：原子类型或原子名 → 元素，如 "1:C,2:H,3:S" (LAMMPS 没有 element 列时)')
+    g.add_argument("--core-atoms", default="",
+                   help="traj：参考单体中用于拟合的原子序号 (从 1 开始)，默认取最大的稠环体系")
+    g.add_argument("--resname", default="", help="traj：只取这个残基名的分子 (含溶剂或掺杂分子时)")
+    g.add_argument("--traj-supercell", default="", help="traj：MD 盒子包含的晶胞数 na,nb,nc (默认由盒长判断)")
     g = p.add_argument_group("phonons (声子分辨的动态无序；力场、--supercell、--md-charges、--md-rc 与 md 相同)")
     g.add_argument("--ph-quantum", action="store_true", help="声子振幅用量子 (Bose–Einstein) 占据，默认经典 k_BT/ω²")
     g.add_argument("--ph-htau-auto", action="store_true",
@@ -2696,6 +6052,21 @@ def main(argv=None):
     _translate_parser(ap)                               # English: Chinese sources → English; Chinese: the reverse
     ap.epilog = i18n.tr_cli("Chinese help and messages: python -m mobility_tool --lang zh <subcommand> ... "
                             "(or MOBILIS_LANG=zh)")
+    return ap
+
+
+def main(argv=None):
+    from . import __affiliation__, __author__, __version__
+    from . import i18n
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) >= 2 and argv[0] == "--lang":          # python -m mobility_tool --lang zh <subcommand> ...
+        os.environ["MOBILIS_LANG"] = argv[1]
+        argv = argv[2:]
+    i18n.CLI_LANG = i18n.cli_lang_from_env()
+    if not isinstance(sys.stdout, i18n.TranslatingStream):
+        sys.stdout = i18n.TranslatingStream(sys.stdout)
+        sys.stderr = i18n.TranslatingStream(sys.stderr)
+    ap = build_parser()
     args = ap.parse_args(argv)
     if os.environ.get("MOBILIS_PARSE_ONLY") == "1":    # project check: arguments only, nothing is run
         print("MOBILIS_PARSE_OK " + args.cmd)

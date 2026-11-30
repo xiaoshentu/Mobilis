@@ -74,6 +74,9 @@ def px(n):
     return int(round(n * SCALE * DPI))
 
 
+UI_FAMILY, MONO_FAMILY = "TkDefaultFont", "TkFixedFont"
+
+
 def set_scale(root, scale):
     """运行中改变字体大小：重新配置 ttk 样式、已命名字体、文本框与侧栏宽度。"""
     ui, mono = apply_theme(root, scale)
@@ -82,7 +85,7 @@ def set_scale(root, scale):
         if t is None:
             continue
         try:
-            t.configure(font=(mono, sz(t._base_size)))
+            t.configure(font=(ui if getattr(t, "_prose", False) else mono, sz(t._base_size)))
         except Exception:  # noqa: BLE001
             pass
     for ref in list(_PANELS):
@@ -116,6 +119,9 @@ def _font_chain(names):
     return font_chain(names)
 
 
+MENU_EXTRA_PT = 0                 # 下拉菜单与菜单栏、正文同字号
+
+
 def apply_theme(root, scale=None):
     """配置 ttk 样式，返回 (界面字体名, 等宽字体名)。"""
     global SCALE, DPI
@@ -137,9 +143,16 @@ def apply_theme(root, scale=None):
         LANG = "zh"
     ui = _pick(fams, UI_FONTS_EN if LANG == "en" else UI_FONTS, "TkDefaultFont")   # 英文界面用 Segoe UI
     mono = _pick(fams, MONO_FONTS, "TkFixedFont")
+    global UI_FAMILY, MONO_FAMILY
+    UI_FAMILY, MONO_FAMILY = ui, mono
     for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
         try:
-            tkfont.nametofont(name).configure(family=ui, size=sz(B))
+            tkfont.nametofont(name).configure(family=ui, size=sz(B + MENU_EXTRA_PT if name == "TkMenuFont" else B))
+        except Exception:  # noqa: BLE001
+            pass
+    for opt in ("*Menu.font", "*TCombobox*Listbox.font"):   # 下拉菜单 (文件、窗口 …) 与下拉列表比正文大 MENU_EXTRA_PT 磅
+        try:
+            root.option_add(opt, (ui, sz(B + MENU_EXTRA_PT)))
         except Exception:  # noqa: BLE001
             pass
     root.configure(background=P["bg"])
@@ -196,8 +209,31 @@ def apply_theme(root, scale=None):
     st.configure("Tool.Toolbutton", background=P["toolbar"], foreground=P["text"], padding=(8, 3), font=(ui, sz(B)))
     st.map("Tool.Toolbutton", background=[("selected", P["tool_sel"]), ("active", P["tool_hover"])])
     st.configure("ToolSep.TFrame", background=P["toolsep"])
-    st.configure("StructBar.TLabel", background=P["structbar"], foreground=P["structbar_text"], font=(ui, sz(B), "bold"),
-                 padding=(10, 4))
+    # 性质领域 (电荷传输 / 光物理 / 薄膜与器件 / 结构 / 计算作业)：工具栏按钮文字、总览卡片的色头与链接
+    from .gui_domains import DOMAINS
+    st.configure("Domain.TMenubutton", background=P["toolbar"], padding=(9, 3), relief="flat", borderwidth=1,
+                 bordercolor=P["toolbar"], lightcolor=P["toolbar"], darkcolor=P["toolbar"], arrowcolor=P["muted"],
+                 font=(ui, sz(B), "bold"))
+    st.map("Domain.TMenubutton", background=[("pressed", P["primary_light"]), ("active", P["tool_hover"])],
+           bordercolor=[("active", P["button_border"])])
+    st.configure("Fold.TButton", background=P["card"], foreground=P["primary"], relief="flat", borderwidth=0,
+                 bordercolor=P["card"], lightcolor=P["card"], darkcolor=P["card"], padding=(0, 4), font=(ui, sz(B)))
+    st.map("Fold.TButton", background=[("active", P["card"])], foreground=[("active", P["primary_light"])])
+    st.configure("CardBody.TFrame", background=P["card"])
+    st.configure("CardDesc.TLabel", background=P["card"], foreground=P["muted"], font=(ui, sz(B)))
+    st.configure("CardGroup.TLabel", background=P["card"], foreground=P["text"], font=(ui, sz(B), "bold"),
+                 padding=(0, 6, 0, 1))
+    for key, _t, col, *_r in DOMAINS:
+        st.configure(f"{key}.Domain.TMenubutton", foreground=col)
+        st.configure(f"{key}.CardHead.TFrame", background=col)
+        st.configure(f"{key}.CardHead.TLabel", background=col, foreground="#FFFFFF", font=(ui, sz(B + 2), "bold"),
+                     padding=(12, 7))
+        st.configure(f"{key}.Link.TButton", background=P["card"], foreground=col, relief="flat", borderwidth=0,
+                     bordercolor=P["card"], lightcolor=P["card"], darkcolor=P["card"], anchor="w", padding=(4, 1),
+                     font=(ui, sz(B)))
+        st.map(f"{key}.Link.TButton", background=[("active", P["select"])], bordercolor=[("active", P["select"])])
+    st.configure("StructBar.TLabel", background=P["structbar"], foreground=P["structbar_text"], font=(ui, sz(B)),
+                 padding=(12, 5))
     st.configure("DlgBar.TFrame", background=P["toolbar"])
     st.configure("DlgBar.TLabel", background=P["toolbar"])
     st.configure("PageTitle.TLabel", background=P["bg"], foreground=P["primary"], font=(ui, sz(B + 3), "bold"))
@@ -233,6 +269,7 @@ def apply_theme(root, scale=None):
         st.map(w, bordercolor=[("focus", P["primary"])], lightcolor=[("focus", P["primary"])],
                fieldbackground=[("readonly", P["field"]), ("disabled", P["bg"])], foreground=[("disabled", P["muted"])])
     # 长文字自动换行 (英文界面中的长选项 / 按钮)，不撑宽左侧面板
+    _custom_indicators(root, st, P)
     st.configure("TCheckbutton", background=P["card"], indicatorsize=px(13), wraplength=px(400))
     st.configure("TRadiobutton", background=P["card"], indicatorsize=px(13), wraplength=px(400))
     st.map("TCheckbutton", background=[("active", P["card"])], indicatorcolor=[("selected", P["primary"])])
@@ -284,16 +321,81 @@ class TText(tk.Text):
         return super().insert(index, chars, *args)
 
 
+_IND = {"n": 0, "imgs": []}
+
+
+def _custom_indicators(root, st, P):
+    """复选框 / 单选框指示器：圆角方框 + 白色对勾、圆环 + 实心圆点 (clam 自带的是叉号)，按屏幕缩放绘制。
+    需要 Pillow (matplotlib 的依赖)；失败时保持 clam 默认样式。"""
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+    except Exception:  # noqa: BLE001
+        return
+    try:
+        size = max(12, px(15))
+        S = size * 4
+
+        def rgb(h):
+            h = h.lstrip("#")
+            return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+        def make(kind, on, edge, fill, mark):
+            im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            m = int(S * 0.06)
+            box = [m, m, S - 1 - m, S - 1 - m]
+            lw = max(2, int(S * 0.075))
+            if kind == "check":
+                if on:
+                    d.rounded_rectangle(box, radius=int(S * 0.2), fill=rgb(fill))
+                    d.line([(S * 0.25, S * 0.53), (S * 0.43, S * 0.71), (S * 0.76, S * 0.33)], fill=rgb(mark),
+                           width=int(S * 0.13), joint="curve")
+                else:
+                    d.rounded_rectangle(box, radius=int(S * 0.2), fill=rgb(P["field"]), outline=rgb(edge), width=lw)
+            else:
+                if on:
+                    d.ellipse(box, fill=rgb(P["field"]), outline=rgb(fill), width=int(S * 0.11))
+                    c = S * 0.27
+                    d.ellipse([c, c, S - 1 - c, S - 1 - c], fill=rgb(fill))
+                else:
+                    d.ellipse(box, fill=rgb(P["field"]), outline=rgb(edge), width=lw)
+            return ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS), master=root)
+
+        _IND["n"] += 1
+        n = _IND["n"]
+        dis = P["border"]
+        for kind, cls in (("check", "Checkbutton"), ("radio", "Radiobutton")):
+            off = make(kind, False, P["button_border"], P["primary"], "#FFFFFF")
+            hov = make(kind, False, P["primary"], P["primary"], "#FFFFFF")
+            on = make(kind, True, P["primary"], P["primary"], "#FFFFFF")
+            d_off = make(kind, False, dis, dis, "#FFFFFF")
+            d_on = make(kind, True, dis, dis, "#FFFFFF")
+            _IND["imgs"] += [off, hov, on, d_off, d_on]
+            name = f"Mob{n}.{cls}.indicator"
+            st.element_create(name, "image", off, ("disabled", "selected", d_on), ("disabled", d_off),
+                              ("selected", on), ("active", hov), padding=(0, 0, px(6), 0), sticky="")
+            st.layout(f"T{cls}", [(f"{cls}.padding", {"sticky": "nswe", "children": [
+                (name, {"side": "left", "sticky": ""}),
+                (f"{cls}.focus", {"side": "left", "sticky": "w", "children": [(f"{cls}.label", {"sticky": "nswe"})]})]})])
+        _IND["imgs"] = _IND["imgs"][-20:]
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def styled_text(parent, mono, dark=False, **kw):
+    """prose=True：日志等以文字为主的文本框用界面字体 (等宽英文字体里的汉字在 Windows 上会回退成宋体)；
+    结果表格与输入文件保持等宽字体以便对齐。"""
     import weakref
     parent = route_parent(parent)
     P = PALETTE
     base = kw.pop("size", 10)
-    t = TText(parent, font=(mono, sz(base)), relief="flat", borderwidth=0, padx=10, pady=8,
+    prose = kw.pop("prose", False)
+    t = TText(parent, font=(UI_FAMILY if prose else mono, sz(base)), relief="flat", borderwidth=0, padx=10, pady=8,
                 highlightthickness=1, highlightbackground=P["border"], highlightcolor=P["primary"],
                 background=P["log_bg"] if dark else P["card"], foreground=P["log_fg"] if dark else P["text"],
                 insertbackground=P["primary"], selectbackground=P["primary_light"], **kw)
     t._base_size = base
+    t._prose = prose
     try:
         _TEXTS.append(weakref.ref(t))
     except TypeError:

@@ -603,7 +603,7 @@ def stability_text(T, st):
 def md_temperature_series(ceds, surfaces, temps, monomer=None, supercell=None, equil_ps=None, prod_ps=None, dt=None,
                           every=None, hbar_tau=0.005, hbar_taus=(), n_real=16, recenter=True, static=True,
                           save_dir=None, on_progress=None, md=None, frame_tlt=0, ueq_ref=None, frame_stride=None,
-                          reuse_traj=True, **md_kw):
+                          reuse_traj=True, local=None, **md_kw):
     """逐温度：全晶体刚体 MD → σ_V、τ_c → TLT μ(T)。默认设置见 DEFAULTS，随机数种子为 T 与 T+1。
     hbar_taus: 另外再算的 ħ/τ (eV) 列表 (敏感性检验)。save_dir: trajectories are saved there after each temperature and,
     with reuse_traj, loaded instead of rerunning the MD when crystal, supercell and MD settings agree (traj_meta).
@@ -640,35 +640,47 @@ def md_temperature_series(ceds, surfaces, temps, monomer=None, supercell=None, e
                 save_trajectory(traj, md, fr, meta)
                 if on_progress:
                     on_progress(f"MD T = {T:g} K: trajectory saved to {traj}")
-        res = md_couplings(ceds, md, fr, surfaces, T, recenter=recenter, progress=on_progress)
-        taus = [r[c]["tau_fs"] for r in res.values() if "hole" in r and not r.get("weak") for c in ("hole", "electron")]
-        taus = [t for t in taus if np.isfinite(t)]
-        tc = float(np.mean(taus)) if taus else float("nan")
-        row = {"T": T, "res": res, "U_eq": md.u_eq(fr), "E_lat": float(np.mean(fr["E"]) / md.N),
-               "T_tr": float(np.mean(fr["T_tr"])), "T_rot": float(np.mean(fr["T_rot"])),
-               "tau_c_fs": tc, "hbar_tau_md_meV": HBAR_MEV_FS / tc if tc == tc else float("nan"), "mu_tau": {},
-               "stability": stability_check(md, fr, ueq_ref)}
-        if on_progress and not row["stability"]["stable"]:
-            on_progress(stability_text(T, row["stability"]))
-        for c in ("hole", "electron"):
-            t = ceds.tlt(res, c, T, hbar_tau, n_real=n_real)
-            row[f"mu_{c}"] = float(t["mu_principal"][0])
-            row[f"mu2_{c}"] = float(t["mu_principal"][1]) if len(t["mu_principal"]) > 1 else float("nan")
-            row[f"L_{c}"] = t["L_A"]
-            if static:
-                t0 = ceds.tlt(res, c, T, hbar_tau, n_real=1, sigma_scale=0.0)
-                row[f"mu_static_{c}"] = float(t0["mu_principal"][0])
-            for ht in hbar_taus:
-                tt = ceds.tlt(res, c, T, ht, n_real=n_real)
-                row["mu_tau"][f"{c}_{ht * 1000:g}"] = float(tt["mu_principal"][0])
-        if frame_tlt:                                   # Hamiltonians of the MD frames on the MD supercell (frametlt.py)
-            from .frametlt import frame_tlt as _frame_tlt
-            if on_progress:
-                on_progress(f"frame-resolved TLT T = {T:g} K")
-            row["frame_tlt"] = _frame_tlt(ceds, md, fr, surfaces, T, hbar_tau, n_real=int(frame_tlt), recenter=recenter,
-                                          stride=frame_stride, progress=on_progress)
-        rows.append(row)
+        rows.append(analyze_frames(ceds, md, fr, surfaces, T, hbar_tau, hbar_taus, n_real, recenter, static,
+                                   frame_tlt, frame_stride, ueq_ref, on_progress, local=local))
     return rows, md
+
+
+def analyze_frames(ceds, md, fr, surfaces, T, hbar_tau=0.005, hbar_taus=(), n_real=16, recenter=True, static=True,
+                   frame_tlt=0, frame_stride=None, ueq_ref=None, on_progress=None, local=None):
+    """One trajectory (rigid-body MD or an external trajectory, exttraj.ExternalCrystalMD) → the row of
+    md_temperature_series: coupling statistics, TLT μ, lattice-stability check and, optionally, frame-resolved TLT."""
+    res = md_couplings(ceds, md, fr, surfaces, T, recenter=recenter, progress=on_progress)
+    taus = [r[c]["tau_fs"] for r in res.values() if "hole" in r and not r.get("weak") for c in ("hole", "electron")]
+    taus = [t for t in taus if np.isfinite(t)]
+    tc = float(np.mean(taus)) if taus else float("nan")
+    row = {"T": T, "res": res, "U_eq": md.u_eq(fr), "E_lat": float(np.mean(fr["E"]) / md.N),
+           "T_tr": float(np.mean(fr["T_tr"])), "T_rot": float(np.mean(fr["T_rot"])),
+           "tau_c_fs": tc, "hbar_tau_md_meV": HBAR_MEV_FS / tc if tc == tc else float("nan"), "mu_tau": {},
+           "stability": stability_check(md, fr, ueq_ref)}
+    if on_progress and not row["stability"]["stable"]:
+        on_progress(stability_text(T, row["stability"]))
+    for c in ("hole", "electron"):
+        t = ceds.tlt(res, c, T, hbar_tau, n_real=n_real)
+        row[f"mu_{c}"] = float(t["mu_principal"][0])
+        row[f"mu2_{c}"] = float(t["mu_principal"][1]) if len(t["mu_principal"]) > 1 else float("nan")
+        row[f"L_{c}"] = t["L_A"]
+        if static:
+            t0 = ceds.tlt(res, c, T, hbar_tau, n_real=1, sigma_scale=0.0)
+            row[f"mu_static_{c}"] = float(t0["mu_principal"][0])
+        if local and local.get(c):                  # local intramolecular modes: narrowing + σ_E (localmodes)
+            tl = ceds.tlt(res, c, T, hbar_tau, n_real=n_real, local=local)
+            row[f"mu_local_{c}"] = float(tl["mu_principal"][0])
+            row[f"local_{c}"] = tl["local_modes"]
+        for ht in hbar_taus:
+            tt = ceds.tlt(res, c, T, ht, n_real=n_real)
+            row["mu_tau"][f"{c}_{ht * 1000:g}"] = float(tt["mu_principal"][0])
+    if frame_tlt:                                   # Hamiltonians of the MD frames on the MD supercell (frametlt.py)
+        from .frametlt import frame_tlt as _frame_tlt
+        if on_progress:
+            on_progress(f"frame-resolved TLT T = {T:g} K")
+        row["frame_tlt"] = _frame_tlt(ceds, md, fr, surfaces, T, hbar_tau, n_real=int(frame_tlt), recenter=recenter,
+                                      stride=frame_stride, progress=on_progress, local=local)
+    return row
 
 
 def md_summary(rows):

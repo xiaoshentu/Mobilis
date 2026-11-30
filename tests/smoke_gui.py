@@ -86,7 +86,7 @@ fnt = types.ModuleType("tkinter.font"); fnt.families = lambda *a: ["Microsoft Ya
 fnt.nametofont = lambda n: W(); tk.font = fnt
 ttk = types.ModuleType("tkinter.ttk")
 for n in ["Frame", "Label", "Entry", "Button", "Combobox", "Checkbutton", "Radiobutton", "LabelFrame",
-          "Notebook", "PanedWindow", "Style", "Scrollbar", "Spinbox"]:
+          "Notebook", "PanedWindow", "Style", "Scrollbar", "Spinbox", "Menubutton"]:
     setattr(ttk, n, type(n, (W,), {}))
 ttk.Treeview = Treeview
 ttk.Progressbar = type("Progressbar", (W,), {})
@@ -115,7 +115,22 @@ from test_decomposition import write_freq_fchk, model_hessian
 from test_all import write_fchk, fake_log
 from mobility_tool.gaussian_io import read_xyz, BOHR2ANG
 
+# 结果目录：启动时离开安装目录；命令面板的结果写到输入文件旁边，没有输入文件时写到结果目录
+_outdir = Path(tempfile.mkdtemp()).resolve()
+_real_default = gui.default_output_dir
+gui.default_output_dir = lambda cfg=None: _outdir
+import os as _os
+_os.chdir(ROOT)
+assert gui._inside_install(Path.cwd())
 app = gui.App(); app.sync = True
+assert Path.cwd().resolve() == _outdir, Path.cwd()
+_d, _argv = gui.run_dir_for(["spectrum", str(ROOT / "examples" / "benzene.xyz"), "--out", "x"])
+assert _d == _outdir and _argv[1] == str((ROOT / "examples" / "benzene.xyz").resolve())   # 输入在安装目录 → 结果目录
+_t = Path(tempfile.mkdtemp()).resolve(); (_t / "a.fchk").write_text("x")
+_d, _argv = gui.run_dir_for(["orbital-fig", str(_t / "a.fchk")])
+assert _d == _t                                                                             # 结果与输入放在一起
+_d, _ = gui.run_dir_for(["bench-gen", "--out", "nonexistent_dir"])
+assert _d == _outdir
 _nh = app.config_data.get("nav_hidden", False)
 app.toggle_nav(False); assert app.config_data["nav_hidden"] is True
 app.toggle_nav(True); assert app.config_data["nav_hidden"] is False
@@ -134,6 +149,8 @@ def check(step):
 # ① 结构 / 晶体
 make_cif(tmp / "t.cif"); pick(tmp / "t.cif"); app.struct_tab.open_file(); check("打开 CIF 并绘制晶胞")
 app.struct_tab.cut.set("4.5"); app.struct_tab.search(); check("搜索二聚体")
+_c, _l = app.struct_tab._dimer_labels(); assert len(_c) == len(_l) == len({d["group"] for d in app.struct_tab.dimer_res["dimers"]})
+check("近邻簇：每组一个二聚体的连线与标注")
 app.struct_tab.tree._sel = (app.struct_tab.tree.get_children()[2],); app.struct_tab.redraw(); check("高亮选中二聚体")
 pick(tmp / "dimer_sel.xyz"); app.struct_tab.save_xyz(); check("保存选中二聚体 xyz")
 pick(tmp / "dimers"); app.struct_tab.export(); check("导出二聚体 + 生成 Gaussian 输入")
@@ -144,6 +161,20 @@ st.mode.set("cell"); st.rng["a"][1].set("2"); st.rebuild(keep_view=False)
 assert len(st.scene) == 8, len(st.scene); check("显示范围 a:0→2 (8 个分子)")
 st.set_range(-1, 2); assert len(st.scene) == 4 * 27; st.set_range(0, 1); st.rng["a"][1].set("2"); st.rebuild()
 check("中心 3×3×3 显示 (108 个分子) 与范围切换")
+st.show_cont.set(True); st.redraw(); assert len(st.rend.contacts) > 0; st.show_cont.set(False); st.redraw()
+assert len(st.rend.contacts) == 0; st.hide_solv.set(True); st.rebuild(); st.hide_solv.set(False); st.rebuild()
+from mobility_tool.gui import report_error as _re
+_n0 = len(app.logbox.get("1.0", "end"))
+_re(app, ValueError("请先打开 CIF 晶体文件"), "Traceback (most recent call last):\n  X\nValueError: x")
+_lg = app.logbox.get("1.0", "end"); assert "⚠" in _lg[_n0 - 1:] and "Traceback" not in _lg[_n0 - 1:], _lg[-300:]
+ERR.clear() if hasattr(ERR, "clear") else None
+check("短接触 / 隐藏溶剂；用户错误只写一行 (调用栈写入错误日志)")
+st.view_normal(); st.view_long_axis(); st.view_pi_stack(); st.extend_along("b")
+assert {m["mol"] for m in st.scene} and len(st.scene) == 3 * len(st.mols)
+st.set_range(0, 1); st.show_hirshfeld(); assert st.surface is not None and len(st.rend.meshes) == 1
+_pub = st.export_publication(8.5, path=str(tmp / "pub.png")); assert Path(_pub).exists()
+st.clear_surface(); assert st.rend.meshes == []
+check("堆积视图 (俯视平面 / 长轴 / π 堆积 / 沿 b 扩展)、Hirshfeld 表面、投稿出图")
 ax = st.plot.ax; st.plot.canvas.draw(); rend = st.rend
 z0 = rend.zoom; st.on_scroll(NS(inaxes=ax, button="up")); assert rend.zoom > z0; check("滚轮缩放")
 R0 = rend.R.copy(); st.on_press(NS(button=3, inaxes=ax, x=100, y=100, key=None))
@@ -603,6 +634,8 @@ _wff(tmp / "bz_wfn.fchk", _rx2(ROOT / "examples/benzene.xyz"))
 wt = app.wfn_tab; wt.fchk.set(tmp / "bz_wfn.fchk"); wfn = wt.load(); assert len(wt.orb.get_children()) > 10
 check("读取 fchk 并列出轨道 (HOMO / LUMO 标注)")
 wt.show_orbital("HOMO"); assert len(wt.view.renderer.meshes) == 2 and len(wt.view.renderer.meshes[0]["faces"]) > 100
+assert wt.view.renderer.meshes[0].get("vnormals") is not None
+wt.orbital_paper_figure(str(tmp / "bz_orb.png")); assert (tmp / "bz_orb.png").stat().st_size > 20000
 wt.export_cube(tmp / "homo.cube"); from mobility_tool.wavefunction import read_cube as _rc3
 cc = _rc3(tmp / "homo.cube"); assert cc["data"].shape == wt.cube["data"].shape and abs(cc["data"] - wt.cube["data"]).max() < 1e-4
 check("轨道等值面 (±) 与 cube 导出 / 重新读入")
@@ -736,7 +769,7 @@ sc.ce_pairs.set("")
 check("MD 快照 → ADF 批处理 → 快照检验与导出")
 
 # ---- 迁移率方法对比与左侧导航
-app.show_page("迁移率方法对比"); assert app.page_var.get() == "迁移率方法对比" and app.cmp_tab is app.tabs[-1]
+app.show_page("迁移率方法对比"); assert app.page_var.get() == "迁移率方法对比" and app.cmp_tab is app.tabs[-2] and app.cmd_tab is app.tabs[-1]
 assert [p_ for _g, ps_ in app.NAV for p_ in ps_].count("迁移率方法对比") == 1
 assert sorted(p_ for _g, ps_ in app.NAV for p_ in ps_) == sorted(app.STEPS)
 cp = app.cmp_tab; cp.src.set(cp.SRC[2]); cp.temp.set("300"); cp.lam_h.set("0.092"); cp.lam_e.set("0.132")
@@ -860,6 +893,39 @@ etp.tv_s0.set(tmp / "tvcf/s0.fchk"); etp.tv_s1.set(tmp / "tvcf/s1.fchk"); etp.tv
 etp.tv_nac.set(tmp / "tvcf/nac.txt"); etp.tv_fosc.set("0.03"); etp.tv_soc.set("0.6"); etp.tv_soc0.set("0.2")
 etp.tv_temp.set("300"); etp.tvcf_rates(); assert "PLQY" in etp.text.buf and "k_RISC" in etp.text.buf
 check("TVCF 激发态速率 (S0/S1/T1 fchk)")
+# 按性质领域组织的菜单 (三级)、模块总览、每个命令单独的计算窗口、命令面板筛选
+_ov = en.open_overview(); assert _ov is en.open_overview()
+for _lab in ("电荷传输 (迁移率)", "光物理 (发光 / TADF)", "薄膜与器件", "计算作业与汇总", "能级与重组能", "速率与动力学"):
+    assert any(gui.T(_lab) in str(x) for x in SHOWN), gui.T(_lab)
+from mobility_tool.gui_domains import DOMAINS as _DOM, LABELS as _LAB
+assert any(gui.T(_LAB["tadf"]) + "…" == str(m.get("label")) for m in MENU)
+_dl = en.open_command("tadf"); assert _dl.cmd.get() == "tadf" and en.open_command("tadf") is _dl
+assert any(a_.dest == "s0" for a_, *_ in _dl.widgets)
+_dr = en.open_command("rmsd")
+for a_, k_, v_, f_ in _dr.widgets:
+    if a_.dest in ("a", "b"):
+        (v_.var if hasattr(v_, "var") else v_).set(str(ROOT / "examples/benzene.xyz"))
+assert _dr.argv()[:1] == ["rmsd"] and len(_dr.argv()) == 3
+_dr.run(); assert "0.000" in _dr.text.get("1.0", "end") or "RMSD" in _dr.text.get("1.0", "end"), _dr.text.get("1.0", "end")
+_ct = en.cmd_tab; _ct.select("tadf"); assert _ct.cmd.get() == "tadf" and _ct.dom.get() == "光物理 (发光 / TADF)"
+_ct.dom.set("电荷传输 (迁移率)"); _ct.filter_domain(); assert _ct.cmd.get() == "ipea"
+_ct.dom.set("全部"); _ct.filter_domain()
+assert sorted(p_ for d_ in _DOM for p_ in d_.pages) == sorted(x for x in app.STEPS if not x.startswith("命令面板"))
+check("性质领域：三级菜单 / 模块总览 / 单独的计算窗口 / 命令面板筛选")
+ecm = en.cmd_tab
+for _c in list(ecm.subs):
+    if _c != "gui":
+        ecm.cmd.set(_c); ecm.build()
+ecm.cmd.set("hl-gen"); ecm.build()
+_w = {f or a.dest: v for a, k, v, f in ecm.widgets}
+_w["--xyz"].set(str(tmp / "tvcf/s0.fchk")) if "--xyz" in _w else None
+ecm.cmd.set("spectrum"); ecm.build()
+_w = {f or a.dest: v for a, k, v, f in ecm.widgets}
+_w["--s0"].set(str(tmp / "tvcf/s0.fchk")); _w["--s1"].set(str(tmp / "tvcf/s1.fchk")); _w["--t1"].set(str(tmp / "tvcf/t1.fchk"))
+_w["--out"].set(str(tmp / "spec_gui")); _w["--temps"].set("250,300")
+_av = ecm.argv(); assert _av[0] == "spectrum" and "--s0" in _av and "--temps" in _av, _av
+ecm.run(); assert list(tmp.glob("spec_gui*.png")), ecm.text.buf[-800:]
+check("命令面板：全部子命令表单 + 运行 spectrum")
 en.save_project_file(str(tmp / "gui.mobilis.json"))
 _pj = json.loads((tmp / "gui.mobilis.json").read_text(encoding="utf-8"))
 assert _pj["gui"]["photo_tab.tv_soc"] == "0.6" and len(_pj["gui"]) > 50

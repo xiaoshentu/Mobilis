@@ -190,11 +190,14 @@ STAT_FRAMES = 300          # frames used for the coupling statistics (Gaussian /
 
 
 def frame_tlt(ceds, md, frames, surfaces, T, hbar_tau=0.005, n_real=24, recenter=True, seed=1, bonds=None, axes=None,
-              stride=None, progress=None):
+              stride=None, progress=None, local=None):
     """Gaussian, marginal and frame-resolved TLT on the MD supercell. Returns {carrier: {kind: stats}, 'bonds': …}.
     The couplings are evaluated on every `stride`-th frame (default: about STAT_FRAMES frames) plus the n_real frames
     whose Hamiltonians enter the frame-resolved TLT; frames 20 fs apart are strongly correlated, so the statistics
-    do not change, and with an EHT baseline the evaluation time falls by the same factor."""
+    do not change, and with an EHT baseline the evaluation time falls by the same factor.
+    local: local intramolecular modes (localmodes.resolve): adds the kind "frames_local", the MD frames with the
+    couplings narrowed by the polaron factor and site energies drawn with σ_E (own random stream, the other kinds are
+    unchanged)."""
     from .ceds import CARRIERS
     if axes is None:
         axes = keep_axes(ceds, crystal_v0(ceds, surfaces))
@@ -251,10 +254,15 @@ def frame_tlt(ceds, md, frames, surfaces, T, hbar_tau=0.005, n_real=24, recenter
                 cor[c].append({"bonds": (a + 1, b_ + 1), "gids": (bonds[a]["gid"], bonds[b_]["gid"]), "r": float(r)})
     out["correlations"] = cor
     rng = np.random.default_rng(seed)
+    rng_loc = np.random.default_rng(seed + 7919)
+    from .localmodes import resolve
     for c in CARRIERS:
         sgn = -1.0 if c == "hole" else 1.0
         L2 = {"gaussian": [], "marginal": [], "frames": []}
         mean = [v.mean() for v in V[c]]
+        fj, sE, lc = resolve(local, c, T, max((abs(m) for m in mean), default=0.0) / 1000.0)
+        if lc:
+            L2["frames_local"] = []
         std = [v.std(ddof=1) for v in V[c]]
         nc = len(md.cells)
         for f in sel:
@@ -267,7 +275,13 @@ def frame_tlt(ceds, md, frames, surfaces, T, hbar_tau=0.005, n_real=24, recenter
                     np.add.at(H, (A, B), sgn * v / 1000.0)
                     np.add.at(H, (B, A), sgn * v / 1000.0)
                 L2[kind].append(tlt_L2(H, D, T, hbar_tau))
+                if kind == "frames" and lc:
+                    Hl = fj * H
+                    Hl[np.diag_indices_from(Hl)] += rng_loc.normal(0.0, sE, N)
+                    L2["frames_local"].append(tlt_L2(Hl, D, T, hbar_tau))
         out[c] = {kind: _mu_stats(v, T, hbar_tau) for kind, v in L2.items()}
+        if lc:
+            out[c]["local_modes"] = lc
     return out
 
 
@@ -286,6 +300,13 @@ def report(res):
                      + f"{100 * (m['mu'] / g['mu'] - 1):+8.1f}%{100 * (f['mu'] / m['mu'] - 1):+12.1f}%")
     lines.append("shape = marginals against Gaussian; correlation = frames against marginals; ± = standard error "
                  "(cm² V⁻¹ s⁻¹)")
+    for c in ("hole", "electron"):
+        if "frames_local" in res[c]:
+            lc, x = res[c]["local_modes"], res[c]["frames_local"]
+            lines.append(f"MD frames with local modes, {c}: μ = {x['mu']:.3g} ± {x['se']:.2g} "
+                         f"({100 * (x['mu'] / res[c]['frames']['mu'] - 1):+.1f}%; narrowing f = {lc['factor']:.3f} "
+                         f"from {lc['n_fast']} modes above {lc['split_cm']:.0f} cm⁻¹, σ_E = {1000 * lc['sigma_E_eV']:.1f} "
+                         f"meV from {lc['n_slow']} modes below)")
     lines.append(f"{'bond':5s}{'pair':>5s}{'⟨V⟩h':>9s}{'σh':>7s}{'skew':>7s}{'kurt':>7s}{'⟨V⟩e':>9s}{'σe':>7s}{'skew':>7s}{'kurt':>7s}")
     for b in res["bonds"]:
         h, e = b["hole"], b["electron"]
@@ -307,7 +328,9 @@ def export_csv(rows, path):
         w.writerow(["T_K", "carrier", "kind", "mu", "mu2", "se", "L_A", "n_real", "n_sites"])
         for T, r in rows:
             for c in ("hole", "electron"):
-                for kind in ("gaussian", "marginal", "frames"):
+                for kind in ("gaussian", "marginal", "frames", "frames_local"):
+                    if kind not in r[c]:
+                        continue
                     x = r[c][kind]
                     w.writerow([T, c, kind, f"{x['mu']:.5g}", f"{x['mu2']:.5g}", f"{x['se']:.3g}", f"{x['L_A']:.4g}",
                                 x["n"], r["n_sites"]])
@@ -328,6 +351,9 @@ def export_csv(rows, path):
                     w.writerow([T, c, *x["bonds"], *x["gids"], f"{x['r']:.4f}"])
 
 
+FT_NARROW = "窄化因子 f = "
+
+
 def _report_zh(res):
     car = {"hole": "空穴", "electron": "电子"}
     lines = [f"逐帧 TLT：MD 超胞 {'×'.join(map(str, res['sizes']))} ({res['n_sites']} 个分子；{res['frames_used']} 帧，"
@@ -339,6 +365,13 @@ def _report_zh(res):
         lines.append(f"{'μ ' + car[c]:8s}" + "".join(f"{x['mu']:9.3g} ±{x['se']:5.2g}" for x in (g, m, f))
                      + f"{100 * (m['mu'] / g['mu'] - 1):+8.1f}%{100 * (f['mu'] / m['mu'] - 1):+12.1f}%")
     lines.append("形状 = MD 分布独立抽样相对高斯抽样；相关 = MD 帧相对 MD 分布独立抽样；± 为标准误差 (cm² V⁻¹ s⁻¹)")
+    for c in ("hole", "electron"):
+        if "frames_local" in res[c]:
+            lc, x = res[c]["local_modes"], res[c]["frames_local"]
+            lines.append(f"MD 帧 + 局域振动 ({car[c]})：μ = {x['mu']:.3g} ± {x['se']:.2g} "
+                         f"({100 * (x['mu'] / res[c]['frames']['mu'] - 1):+.1f}%；{FT_NARROW}{lc['factor']:.3f}，"
+                         f"{lc['split_cm']:.0f} cm⁻¹ 以上 {lc['n_fast']} 个模；σ_E = {1000 * lc['sigma_E_eV']:.1f} meV，"
+                         f"以下 {lc['n_slow']} 个模)")
     lines.append(f"{'键':4s}{'二聚体':>4s}{'⟨V⟩h':>9s}{'σh':>7s}{'偏度':>5s}{'峰度':>5s}{'⟨V⟩e':>9s}{'σe':>7s}{'偏度':>5s}{'峰度':>5s}")
     for b in res["bonds"]:
         h, e = b["hole"], b["electron"]

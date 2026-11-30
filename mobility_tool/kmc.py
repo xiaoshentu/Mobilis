@@ -2,7 +2,8 @@
 
   速率 (VOTCA 手册式 2.31, 2.34):
     Marcus : ω = 2π/ħ J² (4πλkT)^(-1/2) exp[-(ΔE + λ)² / 4λkT]，λ = λ_int + λ_out
-    Jortner: ω = 2π/ħ J² (4πλ_out kT)^(-1/2) Σ_N e^(-S) S^N/N! exp[-(ΔE + Nħω + λ_out)² / 4λ_out kT]，S = λ_int/ħω
+    Jortner: ω = 2π/ħ J² (4πλ_out kT)^(-1/2) Σ_N w_N exp[-(ΔE + Nħω + λ_out)² / 4λ_out kT]，N = −∞…∞，w_N 含振动的
+             Bose 占据 (有限温度，满足细致平衡；T → 0 时为 e^(-S) S^N/N!)，S = λ_int/ħω
     Miller–Abrahams: ω = ν0 · min(1, exp(−ΔE/kT))；ν0 取该对的 Marcus 零偏速率 (无序为零时与 Marcus 相同)
   外重组能: 常数，或球模型 (式 2.3) λ_out = c_p e²/(4πε0) (1/2R_i + 1/2R_j − 1/r_ij)
   位点能差: ΔE = E_j − E_i (高斯无序 σ) − q F·r_ij (外电场)
@@ -21,14 +22,11 @@ def rate_marcus(j, lam, dE, T):
 
 
 def rate_jortner(j, lam_int, lam_out, dE, T, hw=0.2, nmax=20):
-    from math import factorial
-    kt = KB_EV * T
-    lam_out = max(lam_out, 1e-4)
-    s = lam_int / hw
-    tot = 0.0
-    for n in range(nmax + 1):
-        tot = tot + np.exp(-s) * s ** n / factorial(n) * np.exp(-(dE + n * hw + lam_out) ** 2 / (4 * lam_out * kt))
-    return 2 * np.pi / HBAR_EVS * j ** 2 / np.sqrt(4 * np.pi * lam_out * kt) * tot
+    """Marcus–Levich–Jortner rate at finite temperature (one effective quantum mode with Bose occupation; obeys
+    detailed balance). Until v1.49 the T = 0 form Σ_n≥0 e^−S Sⁿ/n! was used, which misses the uphill channels that
+    absorb a thermal quantum: uphill rates far too small when ΔE ≫ λ_out (identical downhill and at low T)."""
+    from .filmkmc import rate as _rate
+    return _rate(np.asarray(j, float) ** 2, dE, lam_int, lam_out, T, "mlj", hw, max(nmax, 20))
 
 
 def lambda_out_spheres(pekar, r_i, r_j, r_ij):
@@ -117,14 +115,17 @@ def graph_from_crystal(crys, mols, j_by_group, cutoff=4.0, criterion="atom", car
 def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model="constant", pekar=0.05,
             radius=5.0, hw=0.2, field=(0.0, 0.0, 0.0), carrier="hole", sigma=0.0, supercell=4, walkers=2000,
             steps=3000, seed=1, n_record=40, burn_in=None, start="boltzmann", estimator=None, site_offsets=None,
-            fgr=None):
+            fgr=None, omega_cm=None):
     """返回扩散张量、迁移率张量、场迁移率、MSD 曲线等。field 单位 V/cm；sigma 为位点能高斯无序 (eV)；
     site_offsets 为晶胞中各位点 (子格子) 的确定位点能 (eV，载流子能量，例如极化模型给出的两套分子之差)，可与 sigma 叠加。
     有能量无序时，载流子按 Boltzmann 分布 p_i ∝ exp(−E_i/kT) 放置，并先运行 burn_in 步 (默认 steps 的 20%)
     达到平衡后再开始统计，避免初始高能暂态使迁移率偏高。
-    method="fgr"：量子核隧穿速率 (tunneling.FGRRate，全部分子内振动模式；lam_int、lam_out、hw 不再使用)。"""
+    method="fgr"：量子核隧穿速率 (tunneling.FGRRate，全部分子内振动模式；lam_int、lam_out、hw 不再使用)。
+    method="marcus-lz"：Landau–Zener 非绝热–绝热统一速率 (mobility.lz_rate，λ = lam_int + λ_out，需要 omega_cm)。"""
     if method == "fgr" and fgr is None:
         raise ValueError("method='fgr' 需要 fgr (tunneling.FGRRate)")
+    if method == "marcus-lz" and not omega_cm:
+        raise ValueError("method='marcus-lz' 需要 omega_cm (反应坐标的有效频率 / cm⁻¹)")
     rng = np.random.default_rng(seed)
     q = 1.0 if carrier == "hole" else -1.0
     F = np.asarray(field, float) * 1e-8                       # V/cm → V/Å
@@ -163,6 +164,9 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
                 w = float(fgr.rate(jv, dE))
             elif method == "jortner":
                 w = rate_jortner(jv, lam_int, lo, dE, T, hw)
+            elif method == "marcus-lz":
+                from .mobility import lz_rate
+                w = float(lz_rate(jv, lam_int + lo, T, dE, omega_cm))
             elif method == "miller":
                 w = rate_marcus(jv, lam_int + lo, 0.0, T) * (np.exp(-dE / kt) if dE > 0 else 1.0)
             else:

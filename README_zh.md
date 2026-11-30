@@ -1,4 +1,4 @@
-# Mobilis · 迁跃 (v1.20.2)
+# Mobilis · 迁跃
 
 **开发者：Yarui Shi（安阳师范学院 Anyang Normal University）**
 
@@ -19,7 +19,7 @@ Marcus / KMC / 瞬态局域化 (TLT) 迁移率。
 ## 安装与启动
 
 ```bash
-pip install mobilis-1.31.0-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
+pip install mobilis-1.64.1-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
 conda env create -f environment.yml           # conda 环境；packaging/conda/meta.yaml 是 conda-build 配方
 mobilis --version                             # 命令行 (等同 python -m mobility_tool)
 mobilis-gui                                   # 图形界面 (等同 python run_gui.py；Windows 下也可双击 Mobilis.bat)
@@ -34,6 +34,350 @@ mobilis-gui                                   # 图形界面 (等同 python run_
 界面使用 Python 自带的 tkinter。Windows/macOS 官方 Python 已包含；Linux 需要 `sudo apt install python3-tk`。
 直接读取 ADF 的二进制结果文件需要 PLAMS（用 AMS 自带的 `$AMSBIN/amspython run_gui.py` 启动即可，
 或 `pip install plams`）。
+
+## v1.64.1
+- **局域振动的分界默认改为 `npj`** (ħω_split = max(J_max, 2k_BT))；`--split-cm kT` 恢复 1.63–1.64.0 的做法。
+  npj 下红荧烯 (300 K) 与 DNTT (250 K) 的 TLT 空穴迁移率由 88、17.3 降到 16.2、9.1 cm²/Vs，并五苯保持 6.6 cm²/Vs；
+  用 kT 时 DNTT 慢模 σ_E ≈ 0，μ 不变。
+- 修复：有局域振动但没有耦合曲面 (μ = 0) 时 `ceds` / `tlt` 报 ZeroDivisionError；现在给出提示，不打印比值。
+  测试 test_v102、test_v103。
+
+## v1.64.0
+- **局域振动：`--split-cm npj` 与 `--min-cm`** (`tlt`、`ceds run / md / traj`)。`--split-cm` 可取数值 (cm⁻¹)、`kT` (1.64.0 的默认，
+  k_BT/hc) 或 `npj`：ħω_split = max(J_max, 2k_BT)，即 npj Comput. Mater. (2022), doi:10.1038/s41524-022-00915-3 的判据，J_max 为该载流子耦合网络中
+  最大的 |⟨J⟩|。`--min-cm` 剔除低于给定频率的软模 (默认 0：全部保留) 并报告它们携带的 λ；用于几十 cm⁻¹ 的气相扭转模 (如红荧烯
+  的苯基扭转)，它们在晶体中受阻，在谐振模型中却主导 σ_E。模式文件中的虚频仍被忽略，现在会给出警告。不用新选项时默认值和结果不变。
+  测试 test_v103。
+
+## v1.63.0
+- **瞬态局域化理论中的分子内局域振动** (`localmodes.py`；`tlt --local-modes`、`ceds run / md / traj --local-modes-hole /
+  --local-modes-electron`、`--split-cm`)。由 reorg-decomp 中性态与带电态的模式文件 (g_m² = 两个文件 S_m/2 之和，
+  Σ 2g²ħω = λ)，在 ω_split (1.64.1 起默认 max(J_max, 2k_BT)，即 `--split-cm npj`) 处分开：快模把所有转移积分 (平均值与涨落) 乘以极化子窄化因子
+  f = exp[−Σ g_m² coth(ħω_m/2k_BT)]；慢模给出各分子独立的静态位点能无序 σ_E² = Σ g_m² (ħω_m)² coth(ħω_m/2k_BT)
+  (经典极限 λ_慢 k_BT)。TLT 同时给出含与不含它们的结果 (逐帧 TLT：新增 `frames_local`，其他几种不变)。未包含分子间静电引起的
+  位点能涨落。
+- **外源陷阱与接触电阻 (`film-kmc` 的分析选项)**：`--trap-fraction` 生成陷阱格点 (杂质，能量 ⟨ε⟩ − `--trap-depth`，宽度
+  `--trap-width`) 并连同网络一起求解；`--trap-conc` (cm⁻³) 把稀陷阱当作与网络平衡 (多重俘获：由计算的位点能得
+  μ_eff = μ Z_主体/(Z_主体 + Z_陷阱))，并把陷阱电荷加入 SCLC 器件的泊松方程 (V = 0 时对陷阱浓度做延拓；给出 Lampert V_TFL 供参考)；
+  `--rc` (Ω cm²) 加入串联接触电阻，并按 V + J·R_c 重做 Mott–Gurney / Murgatroyd 提取。有序网络上一个显式陷阱格点与稀陷阱公式在
+  深度 0.1–0.2 eV 时相差不到 1%。测试 test_v102 (逐帧 TLT 见 test_v40)。
+
+## v1.62.1
+- **`bulk-run` 给出力场的玻璃化转变温度**：对降温过程的 ρ(T) 做连续两段直线拟合，在 bulk.json 写出 `Tg_K`、去掉端点时的范围
+  `Tg_range_K` 和两段斜率，并提示 `film-setup --T-sub 0.85 Tg --T-final T`。对已完成的目录再次运行 bulk-run 只重做分析。TAPC
+  (GAFF，100 K/ns)：ρ(300 K) = 1.009 g/cm³，Tg = 458 K (453–466 K)。
+- **`film-setup --T-final` (以及 `--cool-ps`，默认 1000 ps)**：在 `--T-sub` 下沉积，结束后线性降温到 `--T-final`，再在该温度弛豫
+  `--final-ps`；final_frames.gro 只含降温后的帧。300 K 下沉积 (每 100 ps 4 个分子) 的 100 分子 TAPC 膜只有体相密度的 0.66；
+  由于 MD 中每个分子的时间很短，MD 蒸镀通常在力场 Tg 的 0.85 倍附近进行。
+- film-density：帧与空洞两行的措辞。测试 test_v101。
+
+## v1.62.0
+- **无定形体相参照 `bulk-setup` / `bulk-run`**：n 个分子 (可多种) 随机放入 0.3 g/cm³ 的周期盒子，依次 EM → T_melt (600 K) NVT →
+  1000 bar NPT 压缩 → 1 bar NPT 熔体 → 线性降温到 T (3 ns) → T 下 NPT (2 ns)；C-rescale 控压，DispCorr = EnerPres。bulk-run 可中断
+  续算 (某阶段的 .gro 存在即视为完成)，在 bulk.json 写出 T 下的密度 (prod 后一半，5 段块平均给误差) 与降温过程的 ρ(T)。沉积膜的密度
+  与同一力场的这个玻璃态比较。
+- **`film-density`**：衬底以上的密度剖面、膜内 (离衬底和膜面各 1.5 nm) 密度，以及膜内离最近原子超过 0.4 / 0.6 nm 的体积比例；
+  给 `--bulk bulk.json` 时给出膜/体相密度比。
+- **找不到域分解时自动减少 rank 数** (film-run、bulk-run)：小盒子配多线程 ("There is no domain decomposition for N ranks …")
+  或控压中盒子缩小时，以 -ntmpi 减半重跑直到 1 (有检查点就从检查点续算)，之后沿用能用的 rank 数。
+- `film-setup --box 5` 等同 `--box 5,5`。测试 test_v100。
+
+## v1.61.1
+- **`film-run` 重新正确读取 GROMACS .gro 的速度。** GROMACS 写速度的字段宽度与坐标相同 (%8.3f / %8.4f)，1.58–1.61 按多一个字符
+  判断，所有速度都读成 0：每批沉积开始时整张膜从静止重新开始，尚未落下的分子悬停在半空、只靠热运动漂移，最后的弛豫从 0 K 开始，
+  向上运动 (弹走) 的分子也从未被识别。1.58–1.61 做的膜需要重新沉积 (TAPC 400 个分子、8 × 8 nm：密度 0.66 g/cm³，膜内 14% 的体积
+  离最近原子超过 0.6 nm)。测试 test_v99。
+
+## v1.61.0
+- **非绝热–绝热统一跳跃速率 `--rate marcus-lz`** (`mobility`、`kmc`；`mobility.lz_rate`、`compute_mobility(rate=...)`、
+  `mobility_3d`、`angular_mobility_2d`、`run_kmc(method="marcus-lz")`)。k = κ_el ν_n exp(−ΔE‡/kT)，Landau–Zener 透射系数
+  κ_el = 2P/(1+P)，P = 1 − exp(−2πγ)，2πγ = π^(3/2) J²/(hν_n√(λkT)) (Brunschwig、Logan、Newton、Sutin 1980；Oberhofer、
+  Blumberger 2012)；势垒取二态模型绝热面的精确势垒 (ΔG = 0 时 (λ − 2J)²/4λ，ΔG ≠ 0 数值求解)。J → 0 时即 Marcus 速率；
+  2J/λ → 1 时 κ_el → 1，速率不再按 J² 增长。文献式 E²/4λ − Δ 假定势垒顶在交叉点，2J/λ ≈ 0.8 时已把势垒降为 0 (精确值 λ/20)，
+  ΔG ≠ 0 时一阶降低也偏大 (取 J，精确为 J√(1 − ΔG²/λ²))。ν_n 用 `--omega-eff` (cm⁻¹) 给出，或由 reorg-decomp 模式文件
+  (`--modes`) 取 λ 加权均方根频率。上坡速率满足细致平衡。输出逐路径列出 2J/λ、κ_el、势垒、k/k_Marcus，并给出 Marcus 迁移率
+  作对比；没有势垒 (电荷离域) 的路径会标出，应改用 `tlt` / `frame-tlt`。测试 test_v98。
+
+## v1.60.0
+- **`film-run` 的膜面只按已落到膜上的分子确定。** 1.58/1.59 取所有分子中最高的原子作膜面，正在下落或刚从衬底弹起的分子
+  会把下一批的插入高度和盒子一起抬高 (TAPC 实测：膜面 10.6 → 2.6 → 10.9 nm 跳动)，下一批 100 ps 内落不到膜上，又在下一批开始时
+  被当作“弹走”删掉 (前 32 个分子删了 4 个)；盒子只增不减，PME 网格变大、几乎全是真空。现在：分子质心从衬底往上排序，遇到 > 1.5 nm
+  的空隙即为膜面以上；膜面以上仍在下落的分子保留，向上运动 (弹走) 或高出膜面 6 nm 以上的才删，删掉的分子补到沉积序列末尾，最终膜
+  仍有 `--n` 个分子 (补插总数不超过 1.5 倍)；盒子高度随膜面增减。屏幕输出改为膜内分子数、膜厚 (相对衬底) 与膜面以上的分子数。
+  1.58/1.59 建立的目录可直接续算，纯膜会把之前删掉的分子补回。测试 test_v97。
+- `film-run --mdrun-args "..."`：把其他选项原样传给 mdrun (沉积与最后的弛豫)，例如一台机器上同时跑几张膜时
+  `--mdrun-args "-pin on -pinoffset 0"`、`"-pin on -pinoffset 32"`，避免线程互相挤占 (实测不绑核时同一体系每批耗时相差 30 倍)。
+
+## v1.59.0
+- **修复 `film-run` 第 2 批 grompp 报错 “No such moleculetype MOL”。** Mobilis 按残基名识别薄膜里的分子，而 mdrun 输出的 gro
+  使用 itp `[ atoms ]` 中的残基名 (Sobtop 默认写 MOL)，于是第 2 批起 `[ molecules ]` 写成了 MOL。现在 `film-setup` 把薄膜目录中
+  itp 副本的残基名改为分子名 (moleculetype 名的前 5 个字符，用户自己的 itp 不改)，并提示分子名与 theta 的 `--resname`；
+  `film-run` 在每批 mdrun 之后沿用输入的残基名，并自动修复 1.58 建立的目录 (itp 副本与已沉积的分子，按原子名识别)，可直接续算。
+  测试 test_v96。
+
+## v1.58.0
+- `film-setup` 不给 `--host-itp` / `--host-geom` 时，生成 `--guest-itp` 分子的纯膜 (NPB、TAPC、TPBi 等传输材料)，此时 `--wt` 不起作用。测试 test_v95。
+
+## v1.57.0
+- **直线结构的内坐标。** 近直线单元 (C–C≡N、炔) 现在有两个线性弯曲分量；此前这些弯曲被略去，B 矩阵每个单元少两个内部运动，
+  导致按内坐标的重组能拆分失真 (CNBN S1→S0：内坐标求和 89 meV 而简正模式为 42 meV，并出现虚假的二面角份额)，曲线坐标
+  (`--curvilinear`) 光谱也失真 (CNBN 荧光 FWHM 129 → 48 meV)。不含直线单元的分子结果不变。`reorg-decomp` 给出 B 矩阵的秩，
+  两种求和相差 5% 以上时警告。
+- `spectrum` 对每个发射谱带给出谱带形状：主峰宽度 (碰到肩峰的一侧用另一侧半宽镜像)、0.55 / 0.45 高度处的宽度、两侧第一个肩峰，
+  FWHM 取决于半高线与肩峰交点时给出提示；另给出 200 cm⁻¹ 以下模式的 λ、它们对每条振动峰的展宽、S > 0.5 的软模。
+- `inline-geom`：把读 chk 的输入 (%oldchk + geom=check、guess=read、opt=readfc) 改写成直接写出结构的输入，结构取自 %oldchk 所指作业的
+  输出或 fchk；保留换行格式与电荷 / 多重度；`--calcfc` 把 readfc 改为 calcfc。改写后作业不需要拷 chk，可以在任何机器上算
+  (不同 Gaussian 版本之间 unfchk 可能失败)。
+- 修复：`film-setup`、`rolloff`、`outcouple` 加 `-h` 时报错 (帮助中 % 未转义)。新增测试逐个打开所有命令的中英文帮助。
+
+## v1.56.0
+- `film-lambda` 比较简谐 (简正模式) λ 与四点法 λ：给出比值、中性与离子结构的 RMSD 和最大位移、贡献最大的三个模式；相差 1.5 倍以上
+  提示偏差较大，2 倍以上提示不可信 (大幅度扭转或构象变化，超出简谐近似：NPB 空穴 0.88 对 0.26 eV，TAPC 电子 13 对 0.24 eV)。λ 用四点法，
+  来自简谐模式的 MLJ 量子 / 经典拆分只作参考。
+- 重组能分解在投影前对离子结构中拓扑等价的原子 (甲基 H、翻转的环) 重新配对 (RMSD 降低且键连关系不变时才采用)。
+- `risc-rank`：每个 Spearman ρ 给出单侧置换检验 p 值 (8 个分子以内精确计算；4 个分子时即使 ρ = 1，p 也只有 1/24)；SOC 来自另一个
+  计算、两边三重态按编号对不上 (低于 S1 的个数、T2/T3 间隔) 时警告；`--dest-exp` 把实测 ΔE_ST 作为又一个描述符排序。
+- `batch1-gen --transport`：输运流程需要的 11 个输入 (01；04/05 离子从 S0 极小点起算；08–11 四点法；12 极化率；17/20/21 CHELPG)，
+  后续作业通过 %oldchk 读结构；`--newline lf` 用于 Linux 集群；起始结构对称时加 nosymm。
+
+## v1.55.0
+- `reopt-gen`：为有虚频的 Gaussian opt+freq 输出生成重优化输入：最终结构沿虚频模式扰动 (最大原子位移 `--amp`，默认 0.1 Å)，
+  `opt=(readfc,tight)` (旧 chk 不在时 `--calcfc`)，其余 route、电荷、多重度、核数、内存保持不变，Windows 输出写 CRLF。
+  对称鞍点 (优化保持了被虚频模式破坏的点群对称性，例如晶体中位于反演中心的分子) 自动加 `nosymm`，并提示依赖该结构的作业要重算；
+  平坦模式 (C1) 只需重优化这一个结构。
+- `batch1-gen` 检查起始结构的对称性 (过质心的反演、C2、镜面)，有对称性时所有输入加 `nosymm` (`--keep-symmetry` 保留)。
+
+## v1.54.0
+- `risc-rank`：计算的能级与 S1–Tn SOC 能否给出一个系列实测 k_RISC 的正确排序？每个三重态通道用 Marcus 速率 (三重态预平衡)，
+  扫描 λ，给出各通道份额、与实验的 Spearman ρ，并与简单描述符 (−ΔE_ST、−|E(T2) − E(S1)|、SOC(S1–T2)) 比较；文献值可作为
+  参考组 (`--ref`)，可设假设值 (`--set`)。能级读 Gaussian TD(50-50)、ORCA TDDFT / STEOM 或表格。
+- 程序版本：`status` 显示每个作业的 Gaussian 版本与平台 (从 log 读取) 或 ORCA 版本 (job_status.csv 新增 `version` 列)，
+  同一分子混用 Gaussian 版本时提示；`emitter-report` 列出所用每个结果的版本，S0/S1/T1 版本不同时提示。
+
+## v1.53.0
+- `film-kmc --temperatures`：冻结薄膜的 μ(T) (每个温度求零场精确解；位点能、⟨J²⟩、λ_out 取 MD 温度的值)，并像实验数据那样
+  拟合：GDM σ、相关无序 σ、Arrhenius E_a、三参数 (极化子 + 无序) 拟合，与计算的态密度宽度并列。有效占据位点数 < 20 的低温点
+  (少数深位点决定，有限尺寸) 不参与拟合。图 `<前缀>_muT.png`。
+- `--rate mlj0`：文献中常见的 T = 0 Jortner 形式 (不满足细致平衡)，仅作对照。
+- `site-disorder --jobs N`：多进程并行 (所有帧的分子分给各进程，结果与单进程相同；2 核上 2 个进程快 2.1 倍)。
+  `film-workflow --jobs N` 传给 site-disorder。
+
+## v1.52.0
+- `film-workflow`：为一个薄膜写出 `run_film.bat` (GBK、CRLF)，依次运行 site-disorder → film-couplings → film-lambda → film-kmc
+  (可选 TOF、SCLC)；已完成的步骤自动跳过，写日志。
+- 图形界面：“薄膜与器件”下新增“薄膜输运”一组 (film-workflow、site-disorder、film-couplings、film-lambda、film-kmc)。
+- 教程 11：无定形薄膜迁移率全流程 (从蒸镀膜到 TOF 与 SCLC)。
+- 修正文档示例：film-couplings 要用单独的 `--out` 前缀；与 site-disorder 同名时，它写的 `<前缀>.json` 会覆盖 SCLC 读晶胞用的
+  site-disorder JSON (film-kmc 现在会提示)。
+
+## v1.51.0
+- **垂直膜面输运**：site-disorder 与 film-couplings 增加 `--z-period none|box|auto|<Å>` 与 `--trim-z` (三维周期 MD 盒子，或去掉
+  粗糙表面后沿 z 叠层；报告叠层交界处的最短接触距离)；film-kmc 自动识别 z 周期并给出 μ_zz。
+- **TOF** (`film-kmc --tof-thickness ... --tof-fields ...`)：周期单元沿 z 重复到器件厚度，底部注入、顶部收集；精确的首达时间矩
+  (平均渡越时间、弥散 σ_t/t̄) 与拉普拉斯反演 (固定 Talbot) 的瞬态光电流；按实验方法取渡越时间 (t½、双对数渐近线交点)；多个电场
+  给出 Poole–Frenkel γ；出图。检验：厚器件的 μ_TOF 等于稳态漂移迁移率 (1%)。
+- **SCLC** (`film-kmc --sclc-thickness ...`)：含占据排斥的平均场主方程得到 μ(F, n) (格子上严格为 (1 − n/N)；无序时随密度升高)；
+  单载流子器件的漂移–扩散 + 泊松方程 (牛顿法、Scharfetter–Gummel、由同一组位点能得到的广义爱因斯坦关系)，欧姆接触；按实验方法
+  做 Mott–Gurney 与 Murgatroyd 拟合，并给出其已知偏差 (注入载流子的扩散使常数 μ 时 Mott–Gurney 偏高 10–30%)。ε_r 与接触势垒为
+  输入假设 (默认 3.0、0.2 eV)。
+- 稳态主方程按连通分量分别求解 (孤立的分子柱)，按平衡占据加权。
+
+## v1.50.0
+- **薄膜输运的重组能** (`film-lambda`)：每种分子的内重组能取自批处理文件夹 (有 08–11 单点用四点法，否则用 01 与 04 / 05 的
+  简正模式)，拆成 MLJ 的一个有效量子模式 (> 1000 cm⁻¹，ħω_eff = Σλω/Σλ) 与经典部分；同一组能量给出气相绝热 IP / EA。外重组能
+  取自近邻分子能隙在各帧间的涨落，λ_out = ⟨δΔE²⟩/2kT (线性响应，平衡 MD 帧)。`film-kmc --lambda-json` 读入全部参数 (每种
+  分子的量子 / 经典 λ、λ_out、气相能级)，命令行给的值优先。
+- `site-disorder --geometry qm`：位点能用叠合到每个分子上的参考结构计算 (不含力场振动，算 λ_out 用)。
+- **含极化位点能提速**：稀疏求解，偶极–偶极相互作用在 `--r-dd` 截断 (电荷场仍完整；site-disorder 默认 10 Å，film-sites 默认
+  稠密)；可选两区模型 `--r-pol` (区内自洽，区外用 Clausius–Mossotti 屏蔽的一阶诱导)。密实薄膜上的基准 (10 个位点，参照为
+  稠密 R = 25 Å，σ 17 / 9 meV)：稠密 R = 20 Å 每个位点 10.2 s，逐位点偏差 2.5 / 3.3 meV (空穴 / 电子)；r_dd = 10 Å 1.05 s，
+  2.8 / 3.2 meV；r_dd = 10 Å 配 R = 25 Å 3.2 s，1.6 / 1.4 meV；r_pol = 15 Å 2.0 s，2.5 / 2.6 meV。截断只使同一电荷的全部位点
+  整体平移 (绝对固态能级，至多约 0.1 eV)，不影响决定 σ 和跳跃的能量差。
+
+## v1.49.0
+- **薄膜转移积分** (`film-couplings`)：逐帧计算全部近邻对 (最短重原子距离 < 截断，x、y 周期)，主客体一起算；EHT 可用叠合
+  的参考结构 (`qm`，只反映堆积) 或 MD 坐标 (`md`，含分子内运动)。给出 log|J| 分布与按对类型 (主–主、主–客) 的 ⟨J²⟩、ln|J| 随
+  距离的衰减、非对角无序 std(ln J²) 与 GDM Σ、配位数；多帧时跟踪同一对，给出动态无序 σ_J/|⟨J⟩| 与 ⟨J⟩²/⟨J²⟩。可为代表性
+  二聚体写出 Gaussian 输入 (`--export-dimers`)，算完读回拟合 J_DFT ≈ k·J_EHT (`--calibrate`，配合 `--pairs` 不必重算)。
+  输出近邻对 CSV，分子序号与 site-disorder 一致，供用计算能量与耦合的 KMC 使用。前线轨道近简并 (苯类主体) 时给出提示。
+- **由计算的能量与耦合得到薄膜迁移率** (`film-kmc`)：读入 `_sites.csv` 与 `_pairs.csv`；每种分子的 λ_int、λ_out，主客体
+  的气相 IP / EA 差；能量按分子、J² 按对做帧平均 (或逐帧)。速率 MLJ / Marcus / Miller–Abrahams。周期网络的零场迁移率张量
+  用精确解 (可逆随机行走的均匀化；已与 Derrida 一维环、稳态主方程核对)，没有 KMC 噪声，也不受陷阱中平衡慢的影响；电场依赖
+  用精确稳态主方程；KMC 作为可选检查。对照：无能量无序、同种分子内打乱能量 (同 σ、无空间相关)。给出各种分子上的平衡占据
+  (客体陷阱)、平衡能量与 −σ²/kT 的比较、有效占据位点数 (有限尺寸提示)。
+- **有限温度的 MLJ 速率** (`kmc --method jortner` 与跳跃模型同样修正)：量子模式既可放出也可吸收声子 (Bose 占据)，满足细致
+  平衡。原来的 T = 0 形式缺少吸收热振动量子的上坡通道，ΔE ≫ λ_out 时上坡速率小几个数量级 (下坡与低温不变；无能量无序时
+  结果变化 < 0.1%)。
+
+## v1.48.0
+- **薄膜能量无序** (`site-disorder`)：用电荷 + Thole 诱导计算薄膜中全部分子 (或指定残基) 的位点能 (`--mode static` 只算永久
+  电荷，快)，态为阳离子 / 阴离子 (也可 S1 / T1)。多帧时把 σ 分成静态部分 (各分子帧平均能量的 σ，跳跃载流子感受到的无序)
+  与动态部分，并给出静电项、诱导项各自的宽度。空间相关 C(r) = ⟨δE_i δE_j⟩/σ² (x、y 最小镜像)、第一壳层的相关值、相关
+  长度，以及近邻位点能量差的宽度 (无相关时为 √2σ)。输出带坐标的各位点能量 CSV (供相关无序 KMC 使用)、JSON 与图。
+
+## v1.47.0
+- **Duschinsky 旋转可选** (`--duschinsky full|none`，`emitter-report --vib-model full|mr`)：none 按最大重叠配对模式、不混合；
+  软芳基扭转的 MR-TADF 发光体用 `mr` (曲线坐标位移 + 无旋转)，PTZBN1/2/3 FWHM 217 / 230 / 144 meV (实验 212 / 218 / 170)。
+- 坐标指示：宽窗口下三个箭头等长；沿视线的轴画成 ⊙ / ⊗，标签放在原点旁 (b、c 标签不再重叠)。
+- 结构标题栏的化学式用下标 (C₇₈H₆₉B₂N₅、CH₂Cl₂)；表面分区改名“表面与出图”，按钮紧凑排列。
+
+## v1.46.0
+- 菜单改为三级 (参照 MedeA 的 Tools 菜单)：“电荷传输”“光物理”“薄膜与器件”下先列分组 (如能级与重组能、转移积分、迁移率
+  模型、无序与形貌)，每个分组是一个子菜单，内含交互页面与命令；菜单栏用短名。
+- **每个命令打开单独的计算窗口**：标签–输入框逐行排列，必填参数在前，可选参数可折叠；运行 / 复制命令行 / 关闭；
+  下方显示输出与最新的图；窗口顶部有所属领域的色带。包含全部命令的命令面板仍在“窗口”菜单中。
+- 工具栏不再重复领域菜单 (小屏幕上会被截断)，保留“模块总览”。
+
+## v1.43.0
+- **界面按性质领域组织** (参照 MedeA 的性质模块与 AMS 的任务面板)：菜单“电荷传输 (迁移率)”“光物理 (发光 / TADF)”
+  “薄膜与器件”“计算”，各自列出交互页面与按分组排列的命令；工具栏带领域色的下拉按钮；**模块总览** (每个领域一张卡片，
+  首次启动时显示，之后从工具栏打开)；命令面板可按领域筛选并显示每个命令所属领域；功能窗口顶部有所属领域的色带。
+- **环境束缚的低频模** (tadf / spectrum / emitter-report 的 `--env-cage`、`--env-modes`；`lowmode-env`)：沿 S0 低频模
+  加谐振束缚，中心为 S0 极小点、各态相同——受束缚的模变硬、态间位移变小 (λ、FWHM、Stokes 位移随之减小)；
+  逐模束缚由分子在薄膜中的 MD 得到 (均分定理)，并以同一力场下自由分子的 MD 为参考，抵消力场误差。
+
+## v1.42.0
+- **`status`**：作业文件夹中每个 Gaussian / ORCA 作业的状态——完成、有虚频、出错并给出原因 (内存、临时盘、SCF、优化步数、
+  内坐标、输入格式、缺 chk、MPI 等)、运行中、中断、未开始；缺少的 fchk；下一步 (formchk、batch2-gen、重新提交)；
+  `--merge-from` 把另一台计算机上同一文件夹中已完成的输出 (连同 fchk) 合并过来；表格 `job_status.csv`。
+- **`emitter-report`**：单个发光分子从作业文件夹到汇总——用现有最佳能级 (STEOM 校正的 TD-DFT；否则以实验 S1/T1 暂代；
+  否则 TD-DFT) 运行 tadf (TVCF 速率、多态动力学、蒙特卡罗区间) 与 spectrum；f(S1) 取 STEOM，SOC 取 ORCA 作业 15，
+  NAC 取作业 13；与实验 k_r、k_ISC、k_RISC、τ_p、τ_d、PLQY、峰位、FWHM 对比的表格；log10(计算/实验) 及 68% 区间的图。
+- **薄膜中的静态无序** (`tadf --disorder`、`emitter-report --disorder`)：逐位点的 S1、T1、T2 位移 (film-sites JSON、
+  表格如 MD 快照的 TD 能量，或带 S1–T1 相关系数的 `sigma:`)；每个位点各自的能隙；系综瞬态按实验方法分析 (瞬时、延迟
+  分窗口单指数拟合，按时间分割产率) → 实验提取方式的 k_ISC、k_RISC，并给出延迟衰减非单指数性带来的范围；光谱加上非均匀展宽。
+- 用真实输出 (cclib 测试数据) 检验 ORCA 6 的读取：STEOM / EOM / ADC(2) / TDDFT 能量 (先识别 ORCA 再识别 Gaussian)、
+  ORCA 6 表格中的振子强度 (STEOM 取左右矩)；tadf 的不确定度增加实验提取方式的 k_ISC 与 τ_瞬时；没有态衰减到 S0 时不再报错。
+
+## v1.41.0
+- **ω 调节** (`omega-gen`、`omega-read`)：在一组 ω 上计算中性、阳离子、阴离子单点 (IOp 3/107、3/108)，
+  J(ω) = sqrt[(ε_HOMO(N) + IP)² + (ε_HOMO(N+1) + EA)²]，抛物线插值求 ω*，并给出后续批次的 `--method`；ω 沿用到
+  batch2-gen 与 ORCA 输入 (`RangeSepMu`)。
+- **溶剂** (`batch1-gen --solvent`、`hl-gen --solvent`)：Gaussian PCM，第二批沿用，ORCA 用 CPCM。
+- **ORCA SOC 输入** 15 / 16 (TDDFT `dosoc`，S1 与 T1 构型)，由 batch2-gen 生成。
+- **变温对比** (`tadf --exp-temp`)：在实验温度下计算速率，计算与实验的 Arrhenius 活化能、rms log10 偏差并作图。
+- **掺杂薄膜** (`site-charges-gen`、`film-sites`、`film-exciton`)：S0、S1、T1、阳离子、阴离子的 CHELPG 电荷；MD 薄膜中
+  每个分子的位点能 (多组分 Thole 诱导)，给出能量无序 σ、固态 IP / EA、发光分子陷阱深度、发射的非均匀展宽；发光分子之间
+  的 Förster (S1) 与 Dexter (T1，EHT 耦合超交换) 跳跃、KMC 扩散、扩散长度及供 `rolloff` 用的扩散控制湮灭常数。
+
+## v1.40.3
+- `batch1-gen --method`：b3lyp (默认，B3LYP-D3BJ)、pbe0、wb97xd、cam-b3lyp、m062x 或任意 Gaussian 方法；第二批与 ORCA NAC
+  输入沿用第一批的方法 (ωB97X-D 在 ORCA 中对应 wB97X-D3)。
+- hole-electron 按 Gaussian 的激发态编号标注 (50-50 计算中单重态、三重态混排)。
+
+## v1.40.2
+- **Hirshfeld 论文图** (`hirshfeld` 默认输出)：表面嵌在第一层近邻分子 (细棍状，前方分子剖除) 中；接触百分比条形图；
+  按面积均匀采样 40 万点的高密度指纹图 (viridis，可用 --fp-cmap 换)；按接触类型分解的指纹图；各面板单独成文件，
+  条形图与指纹图另有 PDF / SVG 矢量图 (字体可编辑)。给出多个 CIF 时另生成每行“表面 | 条形图 | 指纹图”的组图。
+
+## v1.40.1
+- 下拉菜单与菜单栏、正文同字号。
+- Hirshfeld：溶剂合物的溶剂分子计入环境 (并报告溶剂接触占比)；视野按表面大小自适应；d_norm 色标上限 1.5。
+
+## v1.40.0
+- **Hirshfeld 表面** (`hirshfeld`)：由自由原子球对称密度直接从 CIF 计算，不需要量子化学计算；d_norm 着色 (红 = 短于范德华
+  半径和的接触)，正反两面视图，二维指纹图及按接触类型分解 (C···H、H···H、C···C π–π 等的面积百分比)，表面积、体积；
+  可导出 PLY 网格与逐顶点 CSV。
+- **晶体场中的激发能** (`embed-gen`)：环境分子以 CHELPG 背景电荷表示 (Gaussian `charge`)，与同一几何的气相 TD 对比，
+  给出 S/T 激发能位移和晶体中的 ΔEST；第 1 步只优化 H 并算 CHELPG。环境分子都是同一单体的对称像，一次 CHELPG 即可。
+  与 ONIOM 不同，得到的是普通波函数，可直接做 hole-electron / orbital-fig 分析。
+- **结果不再写进软件文件夹**：图形界面启动后的工作目录为“文件 → 设置工作目录”所选文件夹，未设置时为
+  `文档\Mobilis_results`；命令面板的结果写在第一个输入文件所在的文件夹，输出区第一行显示输出位置。
+  开发脚本移到 `tools/`；测试若在软件文件夹中留下文件即判为失败。
+- 下拉菜单字号比正文大 1 磅 (原为 2 磅)。
+
+## v1.39.0
+- **前线轨道论文图** (`orbital-fig`，图形界面“波函数”页“论文图：HOMO/LUMO + 能级…”)：格点三次插值加密、梯度法向、
+  Taubin 平滑的等值面，带高光的光照；默认等值取包含 80% |ψ|² 的值；各轨道统一视角 (分子平面朝向观察者)；
+  能级图与能隙；给出 |φ_H||φ_L| 重叠与 HOMO/LUMO 质心距离；可导出 cube、VMD (.vmd) 与 PyMOL (.pml) 脚本。
+- **空穴–电子分析** (`hole-electron`)：由 Gaussian TD 输出与 fchk 计算 Sr、D、H、t、Δσ，判断局域激发 / 短程 CT / CT，
+  作空穴 (蓝)、电子 (绿) 分布图 (Liu, Lu, Chen, Carbon 2020)。
+- **结构变化** (`geom-diff`)：S0/S1/T1 等结构叠合后的 RMSD、逐原子位移着色图、变化最大的键长。
+- 图形界面中轨道等值面也改为平滑曲面。
+
+## v1.38.1
+- 测试在中文 Windows 上也能通过：子进程输出统一按 UTF-8 读写；测试不再受图形界面保存的语言影响；
+  模拟 GROMACS 的测试改为跨平台；未安装 PyYAML 时跳过 phonopy 测试。
+- 多态动力学的 PLQY 严格 ≤ 1 (舍入误差)。
+
+## v1.38.0
+- **速率基准测试集** (`bench-gen`、`bench-run`)：蒽 (k_r、k_ISC)、薁 (k_IC)、二苯甲酮 (k_ISC)、4CzIPN 与 DABNA 类 MR-TADF，
+  与文章同一计算级别；参考值附出处，并列出文献中的 TVCF 结果；`bench-run` 给出计算/实验的 log10 比值表。
+- **第一批作业生成** (`batch1-gen`)：由 CIF (自动取主体分子)、xyz、gjf 或输出文件生成 S0、S1、T1、阳离子、阴离子的
+  opt+freq 输入，附 Windows 脚本。`batch2-gen --only 06,07,13` 只生成 SOC 与 NAC 作业，ORCA NAC 输入也可由 S1 的 .out 生成。
+
+## v1.37.1
+- 凡是读 freq fchk 的地方 (tvcf、tadf、spectrum、reorg-decomp、ht-gen 等)，现在也直接接受 **Gaussian 频率计算的输出
+  (.log / .out，读归档段，不需要 formchk；Windows 版的 | 分隔符同样支持)** 和 **ORCA 的 .hess**。在 PTZBN1 的真实输出上，
+  153 个频率与 Gaussian 打印值的偏差 < 0.01 cm⁻¹。
+- 修正：多态动力学在速率跨越很多个数量级时 (如 k_TT ~ 10¹¹ 与 RISC ~ 10⁰ 并存)，本征展开的数值误差可使 PLQY 略大于 1；
+  现在总量子产率由线性方程直接求解，延迟部分 = 总量 − 瞬时部分。
+
+## v1.37.0
+- **消融分析** (`tadf --ablate`，可加 `--exp k_RISC=…`)：从完整模型出发，依次关闭 Duschinsky 混合、HT、自旋–振动耦合、T2/T3
+  与高精度能量校正，列出各速率的变化以及与实验的对数偏差。
+- **效率滚降** (`rolloff`)：含 TTA、STA 的稳态激子动力学，给出 EQE(J)、J90、J50 与稳态三重态寿命；可由实验点拟合 k_TT。
+- **EQE 拆解汇总** (`eqe-series`)：各发光体的 Θ、η_out、η_激子、计算与实验 EQE、隐含的 γ·χ，表格与图。
+- **分子形状描述符** (`shape`)：尺寸、长宽比、平面度、跃迁偶极方向与平躺时的 Θ。
+
+## v1.36.0
+- **出光与 EQE** (`outcouple`)：器件多层膜中偶极发光的平面波展开，给出出射到空气、衬底模、波导模与吸收、表面等离激元各占多少，
+  以及 Purcell 因子；对发射光谱和发光位置取平均；η_out(Θ) 扫描；EQE = γ·η_激子·η_out，η_激子 由 TADF 动力学求得
+  (25% 单重态 / 75% 三重态，k_r 乘 Purcell 因子)。
+- **水平偶极比 Θ** (`theta`)：跃迁偶极取自 Gaussian TD 输出；取向来自成膜 MD (含深度分布)、晶面 (hkl) 或序参数。
+- **蒸镀成膜 MD** (`film-setup`、`film-run`)：主体与发光体按掺杂比例逐批沉积到冻结衬底上 (GROMACS，可中断续算)，
+  结束后直接用 `theta --film` 求 Θ。多个 Sobtop itp 的 [atomtypes] 合并写入 topol.top (`md-setup` 同样适用)。
+
+## v1.35.0
+- **动态无序下的跳跃迁移率** (`hopping`)：弱耦合晶体 (2|V|/λ ≪ 1，MR-TADF 发光体的典型情形) 的速率用 ⟨V²⟩ = ⟨V⟩² + σ_V²
+  (快涨落、非 Condon 极限)，⟨V⟩、σ_V 取自 `ceds mc / md / traj` 的结果；Marcus、MLJ 或 FGR 速率；晶胞内全部分子的晶体图上
+  求精确的零场张量，同时给出静态与动态迁移率，可选 KMC 检验。对称性使 ⟨V⟩ ≈ 0 的二聚体只通过 σ_V 传输。
+- **溶剂化晶体** (`cif-clean`)：区分主体与溶剂分子，读取 SQUEEZE / Olex2 溶剂掩蔽的空腔 (折合每个主体分子的溶剂数)，
+  计算主体晶格的溶剂可及空隙，写出去溶剂的 P1 CIF。
+- **GROMACS 晶体 MD** (`md-setup`)：CIF + Sobtop 的 itp/top → 按成键图匹配原子顺序、超胞、约化三斜盒子、topol.top、各温度的
+  EM/NVT/NPT/产出 mdp、run_md.bat / run_md.sh；产出轨迹 (每 5 fs 一帧) 直接给 `ceds traj`，再给 `hopping`。
+- **第二批作业** (`batch2-gen`)：由第一批的 gjf 生成 S1、T1 极小点的 PySOC TD 计算 (保留 rwf)、四点法单点、极化率、ORCA S1–S0
+  NACME 输入，以及 run_pysoc.bat。
+- **多晶体汇总** (`series`)：由各晶体 optoel 的 JSON 生成表格、四联图，以及与实验值的秩相关。
+- **界面**：新增“命令面板”页，所有命令行功能都有自动生成的表单 (文件框、选项、后台运行、显示生成的图)；菜单与下拉列表字体
+  加大。
+
+## v1.34.0
+- **经 T2 的自旋–振动 RISC** (`ht-read` → `ht_sv.csv`，`tadf --ht-sv`)：由 HT 作业的三重态能隙求 T1–T2 线性振动耦合
+  (LVC 模型)，二阶耦合 V(S1,T2)λ/ΔE 加入 S1–T1 耦合，按随机相对符号给出平均值与范围。
+- **混合精度能量** (`hl-gen`、`hl-energies`、`tadf --energies`)：ORCA STEOM-DLPNO-CCSD 输入；由 ORCA STEOM / TDDFT 或任意
+  表格的垂直能量校正 DFT 的 S1、T1、T2、T3 绝热能量。
+- **固态环境**：`oniom-gen` (由 CIF 建 ONIOM QM:UFF 团簇，UFF 原子类型，可选嵌入电荷)，`tadf` / `spectrum` 的
+  `--qm-atoms` (团簇 Hessian 的 QM 块，环境固定)；`aggregate` (晶体的 Holstein 激子光谱，单粒子近似：Davydov 劈裂、H/J
+  特征、0–0/0–1 比、相干数、FWHM，掺杂薄膜的稀释，静态与 MD 无序；与 Clark–Spano 公式一致)。
+- **低频模** (`modes`、`--curvilinear`、`--freeze-below`)：逐模 λ、大振幅模、逐一去掉模的速率；内坐标位移消除大幅扭转的
+  直线坐标假象。
+- **不确定度** (`tadf --unc-gap/--unc-soc/--unc-tn/--unc-ktt`)：蒙特卡洛给出 k_ISC、k_RISC、实验提取的 k_RISC、τ_延迟、
+  PLQY 的区间，关联函数只算一次。
+- **一次计算输运与光物理** (`optoel`，项目模板 `optoelectronic`)：空穴/电子 Marcus 迁移率与输运区间、由 fchk 求 λ、TADF
+  速率、发射 FWHM、Davydov 劈裂与聚集体发射。
+
+## v1.33.0
+- **读取其他程序的耦合** (`socnac.py`)：SOC 来自 PySOC (Gaussian TDDFT；表格或 CSV)、ORCA (SOCME) 或表格
+  (`tadf --soc-file`)；NAC 来自 Gaussian TD 频率作业的输出或 fchk、ORCA 或表格。
+- **TADF 动力学加入高位三重态** (`tadf --e-t2/--e-t3`，可选 `--t2/--t3` fchk，`--k-tt`)：TVCF 计算 S1 ⇄ Tn 的 ISC/RISC，
+  三重态间内转换按细致平衡，给出本征寿命、量子产率、各三重态在 RISC 通量中的份额、三重态预平衡 k_RISC，以及按实验方法
+  (τ/Φ 两态模型) 提取的速率；用文献的 τ、Φ 复现 N[B-N-B]N-2B/4B 报道的 k_r 与 k_RISC。
+- **Herzberg–Teller 导数** (`ht-gen`、`ht-read`、`htderiv.py`)：沿选定简正模 ±δ 的 Gaussian 输入 (SOC 取核平面外模)、
+  带 PySOC 的 Windows 运行脚本、对齐态符号 (偶极) 或由 |V|² (SOC) 求导；`tadf --ht-soc/--ht-dipole`，RISC 用变换到
+  T1 简正模的 SOC 导数 (保持细致平衡)。
+- **振动分辨光谱** (`spectrum`、`spectra.py`)：吸收、荧光、磷光，峰位、FWHM (nm、meV)、Stokes 位移、高斯展宽，与实验
+  光谱比较 (CSV、PNG、JSON)。
+- **TVCF 提速**：每个时间步每个矩阵只做一次 Bunch–Kaufman 分解，时间步由谱宽决定，按阻尼后的被积函数提前结束：大分子快
+  10–30 倍 (480 个模每个关联函数 2 核约 2 分钟，0.5 GB)，速率变化 < 10⁻⁵ (`tests/bench_tvcf.py`)。
+
+## v1.32.0
+- **CEDS 使用外部 MD 轨迹** (`exttraj.py`，`ceds traj`)：热采样可以来自 GROMACS、OpenMM、LAMMPS、AMBER 等程序，分子可以是
+  柔性的、带侧链，力场不限 (GAFF、OPLS-AA、CHARMM、拟合力场)。直接读取 .gro、.pdb 与 LAMMPS 文本 dump (三斜盒子，折回、
+  未折回或分数坐标)；.xtc / .trr / .dcd / .nc 经 MDAnalysis 或 mdtraj 读取。按共轭核的质心与取向把分子分配到晶体超胞的
+  格点，核原子与参考单体一一对应，每帧拟合参考核，并报告拟合 RMSD (核形变)。NPT 轨迹的盒子涨落不进入二聚体坐标。分析与输出
+  与 `ceds md` 相同 (σ_V、τ_c、TLT μ、晶格稳定性检查、`--frame-tlt`)。把刚体 MD 轨迹打乱后写成 GRO、PDB、LAMMPS 文件，
+  读回的二聚体坐标在各格式的精度内一致 (`tests/test_v55.py`)。
 
 ## v1.31.0
 - **热振动关联函数 (TVCF) 激发态速率** (`tvcf.py`)：由两个 freq fchk 建立含频率变化与完整 Duschinsky 转动的谐振态；
@@ -75,7 +419,7 @@ mobilis-gui                                   # 图形界面 (等同 python run_
   B 的轨道相位按 p 系数与参考单体对齐，整个扫描中 V 的符号一致 (与 ADF 冻结片段相同)。生成 bash 与 Windows 批处理；
   预检查、收集、曲面拟合与 `ceds al` 用法与 ADF 层级相同。程序不在 PATH 中时用环境变量 `ORCA_EXE` / `XTB_EXE` 指定。
 - **numba 加速 EHT 基线** (可选，`pip install numba`)：分子间重叠块改为编译的循环并筛除可忽略的高斯原函数对，
-  结果与原来一致到机器精度；未安装 numba 时仍用 numpy。`python tools_bench_eht.py 晶体.cif` 可在本机比较两者速度。
+  结果与原来一致到机器精度；未安装 numba 时仍用 numpy。`python tools/bench_eht.py 晶体.cif` 可在本机比较两者速度。
 
 ## v1.28.3
 - **并行 EHT 修正线程过载**：工作进程改为每个只用 1 个 BLAS/LAPACK 线程。此前每个工作进程默认开与核数相同的 BLAS 线程

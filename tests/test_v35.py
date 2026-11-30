@@ -4,6 +4,10 @@ import re
 import subprocess
 import sys
 
+# child processes: UTF-8 output and English messages unless a test asks for Chinese (Windows, GUI language)
+os.environ["PYTHONIOENCODING"] = "utf-8"  # _WINENV
+os.environ.setdefault("MOBILIS_LANG", "en")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HAN = re.compile(r"[一-鿿]")
 CMDS = ("reorg-gen reorg-analyze ti-gen ti-calc mobility reorg-decomp adf-gen adf-read crystal ipea orbitals fcht-gen "

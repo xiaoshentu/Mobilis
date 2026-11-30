@@ -1,0 +1,222 @@
+# excerpt of cclib test data (data/ORCA/basicORCA6.0/dvb_td.out), BSD 3-Clause License, (c) the cclib development team
+
+                                 *****************
+                                 * O   R   C   A *
+                                 *****************
+
+                                            #,                                       
+                                            ###                                      
+                                            ####                                     
+                                            #####                                    
+                                            ######                                   
+                                           ########,                                 
+                                     ,,################,,,,,                         
+                               ,,#################################,,                 
+                          ,,##########################################,,             
+                       ,#########################################, ''#####,          
+                    ,#############################################,,   '####,        
+                  ,##################################################,,,,####,       
+                ,###########''''           ''''###############################       
+              ,#####''   ,,,,##########,,,,          '''####'''          '####       
+            ,##' ,,,,###########################,,,                        '##       
+           ' ,,###''''                  '''############,,,                           
+         ,,##''                                '''############,,,,        ,,,,,,###''
+      ,#''                                            '''#######################'''  
+     '                                                          ''''####''''         
+             ,#######,   #######,   ,#######,      ##                                
+            ,#'     '#,  ##    ##  ,#'     '#,    #''#        ,####,   ,####,        
+            ##       ##  ##   ,#'  ##            #'  '#       #'       #'  '#        
+            ##       ##  #######   ##           ,######,      #####,   #    #        
+            '#,     ,#'  ##    ##  '#,     ,#' ,#      #,     #,   #   #,  ,#        
+             '#######'   ##     ##  '#######'  #'      '#     '####' # '####'        
+
+
+
+                #########################################################
+                #                        -***-                          #
+                #          Department of theory and spectroscopy        #
+                #                                                       #
+                #                      Frank Neese                      #
+                #                                                       #
+                #     Directorship, Architecture, Infrastructure        #
+                #                    SHARK, DRIVERS                     #
+                #        Core code/Algorithms in most modules           #
+                #                                                       #
+                #        Max Planck Institute fuer Kohlenforschung      #
+                #                Kaiser Wilhelm Platz 1                 #
+                #                 D-45470 Muelheim/Ruhr                 #
+                #                      Germany                          #
+                #                                                       #
+                #                  All rights reserved                  #
+                #                        -***-                          #
+                #########################################################
+
+
+                         Program Version 6.0.0  -   RELEASE  -
+
+
+ With contributions from (in alphabetic order):
+   Daniel Aravena         : Magnetic Suceptibility
+   Michael Atanasov       : Ab Initio Ligand Field Theory (pilot matlab implementation)
+   Alexander A. Auer      : GIAO ZORA, VPT2 properties, NMR spectrum
+                 *** DAVIDSON DONE ***
+
+Total time for solving the CIS problem:     1.685sec
+
+------------------------------------
+TD-DFT/TDA EXCITED STATES (SINGLETS)
+------------------------------------
+
+the weight of the individual excitations are printed if larger than 1.0e-02
+
+STATE  1:  E=   0.196688 au      5.352 eV    43168.0 cm**-1 <S**2> =   0.000000 Sym: Bu Mult 1
+    33a ->  35a  :     0.562531 (c=  0.75002079)
+    34a ->  36a  :     0.427794 (c= -0.65405973)
+
+STATE  2:  E=   0.210622 au      5.731 eV    46226.2 cm**-1 <S**2> =   0.000000 Sym: Bu Mult 1
+    32a ->  37a  :     0.016613 (c= -0.12889225)
+    33a ->  36a  :     0.016280 (c=  0.12759439)
+    34a ->  35a  :     0.934296 (c=  0.96659001)
+
+STATE  3:  E=   0.228756 au      6.225 eV    50206.1 cm**-1 <S**2> =   0.000000 Sym: Ag Mult 1
+    32a ->  35a  :     0.593666 (c= -0.77049699)
+    34a ->  37a  :     0.399641 (c=  0.63217165)
+
+STATE  4:  E=   0.261612 au      7.119 eV    57417.3 cm**-1 <S**2> =   0.000000 Sym: Bu Mult 1
+    31a ->  36a  :     0.110454 (c=  0.33234614)
+    33a ->  35a  :     0.332286 (c= -0.57644251)
+    33a ->  38a  :     0.057360 (c=  0.23949868)
+    34a ->  36a  :     0.476368 (c= -0.69019447)
+
+STATE  5:  E=   0.272503 au      7.415 eV    59807.6 cm**-1 <S**2> =   0.000000 Sym: Ag Mult 1
+    32a ->  36a  :     0.647335 (c=  0.80457132)
+    33a ->  37a  :     0.351054 (c= -0.59249837)
+
+
+                  ********************************
+                  * Entering triplet calculation *
+                  ********************************
+
+------------------------
+DAVIDSON-DIAGONALIZATION
+------------------------
+
+Dimension of the eigenvalue problem            ...    625
+Number of roots to be determined               ...      5
+Maximum size of the expansion space            ...     50
+Maximum number of iterations                   ...    100
+Convergence tolerance for the residual         ...    1.000e-06
+Convergence tolerance for the energies         ...    1.000e-06
+Orthogonality tolerance                        ...    1.000e-14
+Level Shift                                    ...    0.000e+00
+Constructing the preconditioner                ... o.k.
+Building the initial guess                     ... o.k.
+Number of trial vectors determined             ...     50
+
+
+                       ****Iteration    0****
+   Time for iteration     :  TOTAL=0.3 TRAFO=0.0 COSX=0.2 XC=0.1
+   Size of expansion space: 15
+   Lowest Energy          :     0.122043613258
+   Maximum Energy change  :     0.195010550657 (vector 4)
+   Maximum residual norm  :     0.002872151614
+
+                       ****Iteration    1****
+   Time for iteration     :  TOTAL=0.3 TRAFO=0.0 COSX=0.2 XC=0.1
+   Size of expansion space: 20
+   Lowest Energy          :     0.115030808681
+   Maximum Energy change  :     0.016881083247 (vector 1)
+   Maximum residual norm  :     0.000080862146
+
+                       ****Iteration    2****
+   Time for iteration     :  TOTAL=0.3 TRAFO=0.0 COSX=0.2 XC=0.1
+   Size of expansion space: 25
+   Lowest Energy          :     0.114999140358
+   Maximum Energy change  :     0.000293398947 (vector 1)
+   Maximum residual norm  :     0.000004626342
+
+                       ****Iteration    3****
+   Time for iteration     :  TOTAL=0.3 TRAFO=0.0 COSX=0.2 XC=0.1
+   Size of expansion space: 30
+   Lowest Energy          :     0.114998834243
+   Maximum Energy change  :     0.000013963288 (vector 1)
+   Maximum residual norm  :     0.000000136680
+
+      *** CONVERGENCE OF RESIDUAL NORM REACHED ***
+
+Storing the converged CI vectors               ... dvb_td.cis3
+
+                 *** DAVIDSON DONE ***
+
+------------------------------------
+TD-DFT/TDA EXCITED STATES (TRIPLETS)
+------------------------------------
+
+the weight of the individual excitations are printed if larger than 1.0e-02
+
+STATE  6:  E=   0.114999 au      3.129 eV    25239.3 cm**-1 <S**2> =   2.000000 Sym: Bu Mult 3
+    31a ->  38a  :     0.016508 (c= -0.12848466)
+    32a ->  37a  :     0.059371 (c= -0.24366214)
+    33a ->  36a  :     0.030301 (c= -0.17407151)
+    34a ->  35a  :     0.886488 (c= -0.94153466)
+
+STATE  7:  E=   0.155762 au      4.238 eV    34185.7 cm**-1 <S**2> =   2.000000 Sym: Ag Mult 3
+    31a ->  37a  :     0.055802 (c= -0.23622346)
+    32a ->  35a  :     0.520668 (c=  0.72157300)
+    32a ->  38a  :     0.045950 (c= -0.21435859)
+    34a ->  37a  :     0.365980 (c=  0.60496262)
+
+STATE  8:  E=   0.172971 au      4.707 eV    37962.8 cm**-1 <S**2> =   2.000000 Sym: Bu Mult 3
+    31a ->  36a  :     0.010178 (c= -0.10088552)
+    33a ->  35a  :     0.699736 (c= -0.83650226)
+    33a ->  38a  :     0.012801 (c= -0.11314151)
+    34a ->  36a  :     0.264649 (c= -0.51444022)
+
+STATE  9:  E=   0.182145 au      4.956 eV    39976.1 cm**-1 <S**2> =   2.000000 Sym: Bu Mult 3
+    27a ->  37a  :     0.014372 (c= -0.11988499)
+    31a ->  35a  :     0.093509 (c=  0.30579246)
+    32a ->  37a  :     0.026524 (c= -0.16286342)
+    33a ->  36a  :     0.761076 (c=  0.87239688)
+    34a ->  35a  :     0.013866 (c= -0.11775536)
+    34a ->  36a  :     0.014650 (c=  0.12103733)
+    34a ->  38a  :     0.051230 (c=  0.22633951)
+
+STATE 10:  E=   0.194703 au      5.298 eV    42732.3 cm**-1 <S**2> =   2.000000 Sym: Bu Mult 3
+    31a ->  36a  :     0.010550 (c=  0.10271187)
+    33a ->  35a  :     0.282790 (c= -0.53177986)
+    34a ->  36a  :     0.698474 (c=  0.83574779)
+
+
+-----------------------------
+TD-DFT/TDA-EXCITATION SPECTRA
+-----------------------------
+
+Center of mass = ( -0.0000,  0.0000,  0.0000)
+Generating CIS transition densities           ... done
+
+----------------------------------------------------------------------------------------------------
+                     ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS    
+----------------------------------------------------------------------------------------------------
+     Transition      Energy     Energy  Wavelength fosc(D2)      D2        DX        DY        DZ   
+                      (eV)      (cm-1)    (nm)                 (au**2)    (au)      (au)      (au)  
+----------------------------------------------------------------------------------------------------
+  0-1Ag ->  1-3Bu   3.129277   25239.3   396.2   0.000000000   0.00000   0.00000   0.00000   0.00000
+  0-1Ag ->  2-3Ag   4.238487   34185.7   292.5   0.000000000   0.00000   0.00000   0.00000   0.00000
+  0-1Ag ->  3-3Bu   4.706791   37962.8   263.4   0.000000000   0.00000   0.00000   0.00000   0.00000
+  0-1Ag ->  4-3Bu   4.956410   39976.1   250.1   0.000000000   0.00000   0.00000   0.00000   0.00000
+  0-1Ag ->  5-3Bu   5.298129   42732.3   234.0   0.000000000   0.00000   0.00000   0.00000   0.00000
+  0-1Ag ->  1-1Bu   5.352154   43168.0   231.7   0.005038390   0.03842   0.16288   0.10906   0.00000
+  0-1Ag ->  2-1Bu   5.731321   46226.2   216.3   1.170940055   8.33915   2.88656   0.08326  -0.00000
+  0-1Ag ->  3-1Ag   6.224766   50206.1   199.2   0.000000000   0.00000   0.00000   0.00001  -0.00000
+  0-1Ag ->  4-1Bu   7.118836   57417.3   174.2   0.218077849   1.25039  -0.43765  -1.02901  -0.00000
+  0-1Ag ->  5-1Ag   7.415191   59807.6   167.2   0.000000006   0.00000  -0.00017  -0.00001  -0.00000
+
+----------------------------------------------------------------------------------------------------
+Sum of individual times          ...       11.793 sec (=   0.197 min)
+Startup calculation              ...        0.870 sec (=   0.015 min)   7.4 %
+SCF iterations                   ...        7.323 sec (=   0.122 min)  62.1 %
+Property integrals               ...        0.267 sec (=   0.004 min)   2.3 %
+Property calculations            ...        0.055 sec (=   0.001 min)   0.5 %
+CIS module                       ...        3.277 sec (=   0.055 min)  27.8 %
+                             ****ORCA TERMINATED NORMALLY****
+TOTAL RUN TIME: 0 days 0 hours 0 minutes 11 seconds 854 msec

@@ -293,8 +293,14 @@ def read_fchk(path):
 
 
 def read_fchk_hessian(path):
-    """从 freq 计算的 fchk 读取: 元素符号、坐标(Å)、质量(amu)、笛卡尔 Hessian (Hartree/Bohr^2)。"""
+    """从 freq 计算读取: 元素符号、坐标(Å)、质量(amu)、笛卡尔 Hessian (Hartree/Bohr^2)、能量 (Hartree)。
+    支持 Gaussian fchk、Gaussian freq 输出 (.log/.out，读归档段，无需 formchk) 与 ORCA .hess。"""
     import numpy as np
+    low = str(path).lower()
+    if low.endswith(".hess"):
+        return read_orca_hess(path)
+    if low.endswith((".log", ".out")):
+        return read_log_hessian(path)
     d = read_fchk(path)
     if "Cartesian Force Constants" not in d:
         raise ValueError(f"{path} 中没有 Hessian (Cartesian Force Constants)，请确认是 freq 计算的 fchk")
@@ -309,6 +315,99 @@ def read_fchk_hessian(path):
     masses = np.array(d.get("Real atomic weights") or [MASSES[s] for s in symbols])
     return {"symbols": symbols, "coords": coords, "masses": masses, "hessian": h,
             "energy": d.get("Total Energy")}
+
+
+def read_log_hessian(path):
+    """Gaussian freq 输出的最后一个归档段 (Linux 用 \\，Windows 版用 | 作分隔符)：坐标 (输入取向)、下三角 Hessian；
+    能量取最后的 E(TD-HF/TD-DFT) (激发态) 或 SCF Done；质量取输出中 "has atomic number … and mass" 的值。"""
+    import re
+    import numpy as np
+    txt = open(path, encoding="utf-8", errors="ignore").read()
+    starts = [m.start() for m in re.finditer(r"^ 1[\\|]1[\\|]", txt, re.M)]
+    if not starts:
+        raise ValueError(f"{path}: 没有归档段 (archive entry)，请确认作业正常结束")
+    k = starts[-1]
+    end = txt.find("@", k)
+    arch = "".join(line[1:] if line.startswith(" ") else line for line in txt[k:end].splitlines())
+    sep = "|" if arch[1] == "|" else "\\"
+    secs = arch.split(sep + sep)
+    if not any("NImag" in x for x in secs):
+        raise ValueError(f"{path}: 最后一个归档段不是频率计算 (没有 NImag)")
+    geo = secs[3].split(sep)[1:]
+    symbols, X = [], []
+    for g in geo:
+        p = g.split(",")
+        symbols.append(p[0].split("-")[0].strip().capitalize())
+        X.append([float(v) for v in p[-3:]])
+    X = np.array(X)
+    ih = next(i for i, x in enumerate(secs) if "NImag" in x)
+    tri = np.array([float(v) for v in secs[ih + 1].split(",") if v.strip()])
+    n3 = 3 * len(symbols)
+    if len(tri) != n3 * (n3 + 1) // 2:
+        raise ValueError(f"{path}: 归档段中 Hessian 的长度 {len(tri)} 与 {len(symbols)} 个原子不符")
+    h = np.zeros((n3, n3))
+    h[np.tril_indices(n3)] = tri
+    h = h + h.T - np.diag(np.diag(h))
+    m = re.findall(r"Atom\s+\d+ has atomic number\s+\d+ and mass\s+([\d.]+)", txt)
+    masses = np.array([float(x) for x in m[-len(symbols):]]) if len(m) >= len(symbols) else \
+        np.array([MASSES[x] for x in symbols])
+    e = re.findall(r"Total Energy, E\(TD-HF/TD-DFT\)\s*=\s*(-?[\d.]+)", txt)
+    if not e:
+        e = re.findall(r"SCF Done:\s+E\(\S+\)\s*=\s*(-?[\d.]+)", txt)
+    return {"symbols": symbols, "coords": X, "masses": masses, "hessian": h,
+            "energy": float(e[-1]) if e else None}
+
+
+def read_orca_hess(path):
+    """ORCA .hess: $atoms (元素 质量 x y z，Bohr)、$hessian (分块，每块若干列)；能量取 $act_energy，或同名 .out 中的
+    最后一个 FINAL SINGLE POINT ENERGY。"""
+    import os
+    import re
+    import numpy as np
+    L = open(path, encoding="utf-8", errors="ignore").read().splitlines()
+
+    def section(name):
+        for i, ln in enumerate(L):
+            if ln.strip().lower() == name:
+                return i
+        return None
+    ia = section("$atoms")
+    ih = section("$hessian")
+    if ia is None or ih is None:
+        raise ValueError(f"{path}: 缺少 $atoms 或 $hessian")
+    nat = int(L[ia + 1].split()[0])
+    symbols, masses, X = [], [], []
+    for ln in L[ia + 2:ia + 2 + nat]:
+        p = ln.split()
+        symbols.append(p[0].capitalize())
+        masses.append(float(p[1]))
+        X.append([float(v) * BOHR2ANG for v in p[2:5]])
+    n3 = int(L[ih + 1].split()[0])
+    h = np.zeros((n3, n3))
+    i = ih + 2
+    while i < len(L):
+        head = L[i].split()
+        if not head or L[i].strip().startswith("$"):
+            break
+        cols = [int(c) for c in head]
+        for r in range(n3):
+            p = L[i + 1 + r].split()
+            h[int(p[0]), cols] = [float(v) for v in p[1:1 + len(cols)]]
+        i += 1 + n3
+    h = 0.5 * (h + h.T)
+    e = None
+    ie = section("$act_energy")
+    if ie is not None:
+        try:
+            e = float(L[ie + 1].split()[0])
+        except (ValueError, IndexError):
+            e = None
+    out = os.path.splitext(path)[0] + ".out"
+    if os.path.exists(out):
+        found = re.findall(r"FINAL SINGLE POINT ENERGY\s+(-?[\d.]+)", open(out, encoding="utf-8", errors="ignore").read())
+        if found:
+            e = float(found[-1])
+    return {"symbols": symbols, "coords": np.array(X), "masses": np.array(masses), "hessian": h, "energy": e}
 
 
 # ----------------------------------------------------------------------------------------------

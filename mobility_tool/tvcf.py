@@ -43,6 +43,7 @@ DEBYE_AU = 0.393430307              # e·a0 per debye
 _E, _A0, _EPS0, _HBAR_JS, _C = 1.602176634e-19, 5.29177210903e-11, 8.8541878128e-12, 1.054571817e-34, 2.99792458e8
 K_RAD = _E ** 3 * (_E * _A0) ** 2 / (3 * math.pi * _EPS0 * _HBAR_JS ** 4 * _C ** 3)
 Q_AU_TO_EV = 1 / math.sqrt(EV_AU)   # q (ħ = 1, eV units) per mass-weighted a.u. coordinate (√m_e · a0)
+DT_CAP, PTS_PER_PERIOD = 0.6, 10   # time-step limits (ħ/eV; points per period of the highest mode)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -98,28 +99,73 @@ class Pair:
         return cls(w, w, None, np.sqrt(2 * S / w), label_i, label_f)
 
     @classmethod
-    def from_fchk(cls, initial, final, floor_cm=0.0, label_i=None, label_f=None):
+    def from_fchk(cls, initial, final, floor_cm=0.0, label_i=None, label_f=None, atoms=None, freeze_below=0.0,
+                  curvilinear=False, env=None, duschinsky="full"):
         """Normal modes of both states from their freq fchk files (same atoms, same order). The final geometry and
         its modes are rotated onto the initial one (mass-weighted Kabsch). Imaginary modes are taken as real with
-        a warning; modes below floor_cm are raised to floor_cm."""
+        a warning; modes below floor_cm are raised to floor_cm.
+
+        atoms: indices of the QM molecule in a cluster (ONIOM) calculation. Its block of the Hessian is the
+        Hessian with the environment held fixed: no rotation/translation is projected out (the cage turns them
+        into librations), the geometries are not superimposed (common fixed frame).
+        freeze_below: displacements of modes below this frequency (cm⁻¹) are set to zero (motion hindered in the
+        solid).
+        curvilinear: the displacement between the minima is taken in internal coordinates (bonds, angles,
+        dihedrals) and mapped back with the Wilson B matrix of the final state, Δx = B⁺Δs. A large torsion of a
+        phenyl or mesityl group then stays a torsion instead of appearing as spurious stretches and bends
+        (rectilinear artefact), which otherwise inflates λ and k_IC.
+        env: an envcage.EnvCage — restraint of the environment along the low S0 modes, centred at the S0 minimum
+        (stiffer caged modes, smaller displacements between the states).
+        duschinsky: "full" (default) keeps the rectilinear Duschinsky rotation J = L_fᵀL_i. "none" pairs every
+        initial mode with the final mode it overlaps most (maximum Σ J_kl² assignment) and sets J to the identity,
+        keeping the frequency change and the displacement of every mode. For molecules with soft torsions of
+        peripheral aryl groups the rectilinear rotation mixes the lowest modes strongly and broadens the bands
+        artificially (PTZBN2/3: FWHM 3–4 × the measured one); with "none" and curvilinear displacements the
+        widths of PTZBN1–3 agree with experiment."""
         from pathlib import Path
         from .decomposition import kabsch_align, normal_modes
         from .gaussian_io import BOHR2ANG, read_fchk_hessian
         si, sf = read_fchk_hessian(initial), read_fchk_hessian(final)
         if si["symbols"] != sf["symbols"]:
             raise ValueError("the two fchk files have different atoms or atom order")
+        if atoms is not None:
+            idx = np.asarray(atoms, int)
+            cart = (3 * idx[:, None] + np.arange(3)).ravel()
+            for st in (si, sf):
+                st["symbols"] = [st["symbols"][k] for k in idx]
+                st["coords"] = np.asarray(st["coords"])[idx]
+                st["masses"] = np.asarray(st["masses"])[idx]
+                st["hessian"] = st["hessian"][np.ix_(cart, cart)]
         mass = si["masses"]
-        _, li, w2i, q = normal_modes(si["hessian"], mass, si["coords"])
-        _, lf, w2f, _ = normal_modes(sf["hessian"], sf["masses"], sf["coords"])
-        xf, rot = kabsch_align(si["coords"], sf["coords"], mass, return_rotation=True)
         nat = len(mass)
-        lf = (lf.T.reshape(-1, nat, 3) @ rot).reshape(lf.shape[1], -1).T
-        lf = lf - q @ (q.T @ lf)
-        lf /= np.linalg.norm(lf, axis=0)
+        if atoms is not None:
+            li, w2i = _embedded_modes(si["hessian"], mass)
+            lf, w2f = _embedded_modes(sf["hessian"], sf["masses"])
+            xf = np.asarray(sf["coords"], float)
+        else:
+            _, li, w2i, q = normal_modes(si["hessian"], mass, si["coords"])
+            _, lf, w2f, _ = normal_modes(sf["hessian"], sf["masses"], sf["coords"])
+            xf, rot = kabsch_align(si["coords"], sf["coords"], mass, return_rotation=True)
+            lf = (lf.T.reshape(-1, nat, 3) @ rot).reshape(lf.shape[1], -1).T
+            lf = lf - q @ (q.T @ lf)
+            lf /= np.linalg.norm(lf, axis=0)
+        dy_env = None
+        if env is not None:
+            if atoms is not None or curvilinear:
+                raise ValueError("--env-cage / --env-modes cannot be combined with --qm-atoms or --curvilinear")
+            li, w2i, lf, w2f, dy_env = env.apply(np.asarray(si["coords"], float), xf, mass, li, w2i, lf, w2f, q)
         J = lf.T @ li
         sm = np.repeat(np.sqrt(mass * AMU_ME), 3)
-        D = lf.T @ (sm * ((si["coords"] - xf) / BOHR2ANG).ravel()) * Q_AU_TO_EV
-        warn = []
+        dx = ((si["coords"] - xf) / BOHR2ANG).ravel()
+        if curvilinear:
+            from .decomposition import _q_values, _wrap, build_internal_coords, wilson_b
+            ic = build_internal_coords(sf["symbols"], xf)
+            xfb, xib = xf / BOHR2ANG, np.asarray(si["coords"]) / BOHR2ANG
+            B = wilson_b(xfb, ic)
+            ds = _wrap(_q_values(xib, ic) - _q_values(xfb, ic), len(ic["bond"]))
+            dx = B.T @ np.linalg.lstsq(B @ B.T, ds, rcond=1e-10)[0]
+        D = lf.T @ (sm * dx if dy_env is None else dy_env) * Q_AU_TO_EV
+        warn = [] if env is None else [f"environment: {len(env.kappa)} S0 mode(s) caged"]
         out = []
         for w2, lab in ((w2i, "initial"), (w2f, "final")):
             w = np.sqrt(np.abs(w2)) * EV_AU
@@ -132,8 +178,27 @@ class Pair:
             if (w <= 0).any():
                 raise ValueError(f"zero frequency in the {lab} state: use floor_cm")
             out.append(w)
+        if freeze_below:
+            fz = out[1] < freeze_below * CM_EV
+            if fz.any():
+                warn.append(f"displacements of {int(fz.sum())} final-state mode(s) below {freeze_below:g} cm⁻¹ set to "
+                            "zero (frozen)")
+                D = np.where(fz, 0.0, D)
+        if duschinsky not in ("full", "none"):
+            raise ValueError("duschinsky: 'full' or 'none'")
+        if duschinsky == "none":
+            from scipy.optimize import linear_sum_assignment
+            rows, cols = linear_sum_assignment(-(J ** 2))          # final mode r ↔ initial mode c
+            perm = np.empty(len(rows), int)
+            perm[rows] = cols
+            purity = float(np.mean(J[rows, cols] ** 2))
+            out[0] = out[0][perm]
+            li = li[:, perm]
+            J = np.eye(len(perm))
+            warn.append(f"Duschinsky rotation removed: modes paired by maximum overlap (mean J_kk² = {purity:.2f})")
         p = cls(out[0], out[1], J, D, label_i or Path(initial).stem, label_f or Path(final).stem, warn)
         p.symbols, p.coords_i, p.modes_i, p.masses = si["symbols"], si["coords"], li, mass
+        p.embedded = atoms is not None
         e_i, e_f = si.get("energy"), sf.get("energy")
         p.dE_fchk = (e_i - e_f) * EV_AU if e_i is not None and e_f is not None else None
         return p
@@ -150,6 +215,13 @@ class Pair:
         sm = np.repeat(np.sqrt(self.masses * AMU_ME), 3)
         n_au = self.modes_i.T @ (v if mass_weighted else v / sm)
         return n_au / Q_AU_TO_EV
+
+
+def _embedded_modes(hessian, masses_amu):
+    """All 3N modes of a molecule held in a fixed environment: eigenvectors of the mass-weighted Hessian block."""
+    sm = np.repeat(np.sqrt(np.asarray(masses_amu, float) * AMU_ME), 3)
+    w2, vec = np.linalg.eigh(hessian / np.outer(sm, sm))
+    return vec, w2
 
 
 # ----------------------------------------------------------------------------------------------
@@ -176,6 +248,40 @@ def _i_kernel(w, t, beta):
     a = 2j * w * z / den
     logpre = np.log(w * ph * (1 - eb) ** 2 / (np.pi * den))
     return b - a, b + a, a, b, logpre
+
+
+def _sym_factor(A):
+    """Bunch–Kaufman factorizations (LAPACK zsytrf) of a batch of complex symmetric matrices and their log det
+    (det A = det D: block-diagonal D with 1×1 and 2×2 blocks)."""
+    from scipy.linalg import lapack
+    facs, logdet = [], np.empty(len(A), complex)
+    for k in range(len(A)):
+        lu, ipiv, info = lapack.zsytrf(A[k])
+        if info < 0:
+            raise RuntimeError(f"zsytrf failed (info {info})")
+        d = np.diagonal(lu)
+        neg = ipiv < 0
+        if neg.any():
+            # negative pivots come in adjacent pairs, one per 2×2 block: blocks start at even offsets of each run
+            pos = np.arange(len(d))
+            start_run = neg & ~np.concatenate(([False], neg[:-1]))
+            run0 = np.maximum.accumulate(np.where(start_run, pos, 0))
+            i = pos[neg & ((pos - run0) % 2 == 0)]
+            mask = ~neg
+            ld = np.log(d[mask]).sum() + np.log(d[i] * d[i + 1] - lu[i, i + 1] ** 2).sum()
+        else:
+            ld = np.log(d).sum()
+        facs.append((lu, ipiv))
+        logdet[k] = ld
+    return facs, logdet
+
+
+def _sym_solve(facs, B):
+    from scipy.linalg import lapack
+    out = np.empty(B.shape, complex)
+    for k, (lu, ipiv) in enumerate(facs):
+        out[k], info = lapack.zsytrs(lu, ipiv, B[k])
+    return out
 
 
 class Correlator:
@@ -210,7 +316,7 @@ class Correlator:
             a1 = (4 * L[0] - L[1]) / (2 * h)
             b2 = (L[1] - 2 * L[0]) / (2 * h * h)
             wc, sig = abs(a1), math.sqrt(2 * abs(b2))
-            dt = min(0.15, 2 * np.pi / wmax / 40, np.pi / (wc + 10 * sig + abs(emax) + 0.5))
+            dt = min(DT_CAP, 2 * np.pi / wmax / PTS_PER_PERIOD, np.pi / (wc + 10 * sig + abs(emax) + 0.5))
         tmax = (tmax_fs / HBAR_FS) if tmax_fs else 6.0 * self.tau
         self.dt = dt
         self.t = (np.arange(int(np.ceil(tmax / dt))) + 0.5) * dt
@@ -230,7 +336,7 @@ class Correlator:
             for k in mom:
                 moments[k].append(mom[k])
             if self.tol:
-                amp = np.exp(0.5 * lw.real + ex.real)
+                amp = np.exp(0.5 * lw.real + ex.real) * self.damp[sl][:len(lw)]   # integrand incl. damping
                 small = True
                 for k in ops:
                     m = amp * (np.abs(mom[k]) if k in mom else 1.0)
@@ -275,17 +381,18 @@ class Correlator:
             Au[:, idx, idx] += -1j * tmi
             Av[:, idx, idx] += -1j * tpi
             bu = r2 * 1j * ((tmf * D) @ J)                 # Jᵀ (T_f D)
-            su0, ldu = np.linalg.slogdet(Au)
-            sv0, ldv = np.linalg.slogdet(Av)
-            logdet = np.log(su0) + ldu + np.log(sv0) + ldv
-            mu = np.linalg.solve(Au, bu[..., None])[..., 0]
+            # A_u, A_v are complex symmetric: one Bunch–Kaufman factorization each gives log det and every solve
+            fu, ldu = _sym_factor(Au)
+            fv, ldv = _sym_factor(Av)
+            logdet = ldu + ldv
+            mu = _sym_solve(fu, bu)
             expo = 1j * (tmf * D ** 2).sum(1) + 0.5 * (bu * mu).sum(1)
 
             def su(vec1, vec2):
-                return (vec1 * np.linalg.solve(Au, vec2[..., None])[..., 0]).sum(-1)
+                return (vec1 * _sym_solve(fu, np.broadcast_to(vec2, mu.shape))).sum(-1)
 
             def sv(vec1, vec2):
-                return (vec1 * np.linalg.solve(Av, vec2[..., None])[..., 0]).sum(-1)
+                return (vec1 * _sym_solve(fv, np.broadcast_to(vec2, mu.shape))).sum(-1)
         logw = lpf.sum(1) + lpi.sum(1) + 2 * n * np.log(2 * np.pi) + 2 * np.log(p.detJ) - logdet
         mom = {}
         for name, spec in ops.items():
@@ -457,15 +564,145 @@ def tadf_kinetics(k_rS, k_icS, k_isc, k_risc, k_rT=0.0, k_nrT=0.0):
             "PLQY_total": float(phi_pf + phi_df + phi_ph), "Phi_ISC": float(phi_isc), "Phi_RISC": float(phi_risc)}
 
 
+def apparent_rates(tau_p, tau_d, phi_p, phi_d):
+    """Rate constants as extracted from transient PL in experiments (two-state S1/T1 model, no non-radiative S1
+    decay; e.g. Masui et al., Org. Electron. 2013, 14, 2721): k_r = Φ_p/τ_p, k_ISC = (1 − Φ_p)/τ_p,
+    k_RISC = Φ_d/(Φ_p τ_d) · k_p/k_ISC."""
+    kp, kd = 1.0 / tau_p, 1.0 / tau_d
+    k_isc = kp * (1.0 - phi_p)
+    k_risc = kp * kd * phi_d / (k_isc * phi_p) if k_isc > 0 and phi_p > 0 else float("nan")
+    return {"k_r_app": phi_p * kp, "k_ISC_app": k_isc, "k_RISC_app": k_risc}
+
+
+def fit_transient(components, n_t=300, dynamic_range=1e3, split=10.0):
+    """Prompt and delayed parts of an ensemble transient I(t) = (1/N) Σ_sites Σ_j A_ij e^{−r_ij t} (A in s⁻¹, so ∫I dt
+    is the fluorescence yield), analysed as in transient-PL experiments: the prompt and delayed decays are measured
+    on different time windows. τ_p: single-exponential fit from t = 0 over `dynamic_range` of the prompt intensity;
+    the split time t_s ≥ split · τ_p, late enough that the prompt components are < 1% of the delayed intensity;
+    τ_d: single-exponential fit of I(t) from t_s over `dynamic_range` of I(t_s);
+    Φ_p = ∫_0^{t_s} I dt, Φ_d = ∫_{t_s}^∞ I dt. Returns also the rms of log I of both fits."""
+    r = np.array([x[0] for c in components for x in c])
+    A = np.array([x[1] for c in components for x in c]) / len(components)
+    keep = (np.abs(A) > 0) & (r > 0)
+    r, A = r[keep], A[keep]
+
+    def I(t):
+        return (A[None, :] * np.exp(-np.outer(np.atleast_1d(t), r))).sum(1)
+
+    def fit1(t0):
+        i0 = I(t0)[0]
+        if i0 <= 0:
+            return float("inf"), 0.0, t0
+        # end of the window: I(t) = i0 / dynamic_range (bisection on a log grid)
+        lo, hi = t0, t0 + 1.0 / r.min() * 50
+        for _ in range(200):
+            mid = np.sqrt(lo * hi) if lo > 0 else hi / 2
+            if I(mid)[0] > i0 / dynamic_range:
+                lo = mid
+            else:
+                hi = mid
+        t = np.linspace(t0, hi, n_t)
+        y = I(t)
+        ok = y > 0
+        c = np.polyfit(t[ok] - t0, np.log(y[ok]), 1)
+        rms = float(np.sqrt(np.mean((np.polyval(c, t[ok] - t0) - np.log(y[ok])) ** 2)))
+        return (-1.0 / c[0] if c[0] < 0 else float("inf")), rms, hi
+
+    tau_p, rms_p, _ = fit1(0.0)
+    ts = split * tau_p
+    # the delayed window starts when the prompt components have died out (< 1% of the delayed intensity)
+    fast = r > np.sqrt(r.max() * r.min()) if r.max() > 100 * r.min() else np.ones(len(r), bool)
+    if (~fast).any():
+        for _ in range(60):
+            pf = (A[fast] * np.exp(-r[fast] * ts)).sum()
+            ps = (A[~fast] * np.exp(-r[~fast] * ts)).sum()
+            if ps <= 0 or pf <= 0.01 * ps:
+                break
+            ts *= 1.5
+    tot = float((A / r).sum())
+    php = float((A / r * (1 - np.exp(-r * ts))).sum())
+    phd = tot - php
+    if phd <= 1e-12 * tot:
+        return {"tau_p_s": tau_p, "tau_d_s": float("inf"), "Phi_p": tot, "Phi_d": 0.0, "rms_log": rms_p,
+                "t_split_s": ts}
+    tau_d, rms_d, t_end = fit1(ts)
+    e = A * np.exp(-r * ts)                                   # all components: I(t) ≥ 0, single amplitudes may not be
+    tau_amp = float((e / r).sum() / e.sum())                  # ∫_{t_s} I / I(t_s): initial delayed decay
+    tau_int = float((e / r ** 2).sum() / (e / r).sum())       # intensity-weighted mean delay after t_s
+    return {"tau_p_s": float(tau_p), "tau_d_s": float(tau_d), "Phi_p": php, "Phi_d": float(phd),
+            "tau_d_amp_s": float(tau_amp), "tau_d_int_s": float(tau_int),
+            "rms_log": max(rms_p, rms_d), "rms_log_prompt": rms_p, "rms_log_delayed": rms_d, "t_split_s": float(ts),
+            "t_end_s": float(t_end)}
+
+
+def multistate_kinetics(names, rates, k_r, start="S1", k_p=None):
+    """First-order kinetics among excited states (S0 is the sink). rates: {(from, to): k / s⁻¹}; k_r: radiative rate
+    of the emitting singlet `start`; k_p: {state: phosphorescence rate}. The S1 population after excitation of S1 is
+    a sum of exponentials; components decaying faster than √(k_S1 · k_slowest) form the prompt fluorescence, the
+    others the delayed fluorescence. Also returns the share of each triplet in the RISC flux of the delayed phase."""
+    n = len(names)
+    ix = {s: i for i, s in enumerate(names)}
+    K = np.zeros((n, n))
+    for (a, b), k in rates.items():
+        if k <= 0 or a not in ix:
+            continue
+        K[ix[a], ix[a]] -= k
+        if b in ix:
+            K[ix[b], ix[a]] += k
+    lam, V = np.linalg.eig(K)
+    lam, V = lam.real, V.real
+    p0 = np.zeros(n)
+    p0[ix[start]] = 1.0
+    c = np.linalg.solve(V, p0)
+    amp = V[ix[start]] * c                                # P_S1(t) = Σ_j amp_j e^{λ_j t}
+    rate = -lam
+    order = np.argsort(rate)
+    slow = rate[order[0]]
+    kS = -K[ix[start], ix[start]]
+    split = np.sqrt(max(kS, slow) * max(slow, 1e-300))
+    yld = k_r * amp / np.where(rate > 0, rate, np.inf)
+    prompt = rate > split
+    jp = max(np.where(prompt)[0], key=lambda j: yld[j]) if prompt.any() else order[-1]
+    try:
+        integ = np.linalg.solve(-K, p0)                   # ∫ P(t) dt
+    except np.linalg.LinAlgError:                         # no channel to S0 (e.g. k_r = 0 and no T1 decay)
+        integ = np.linalg.solve(-K + 1e-12 * max(np.abs(K).max(), 1.0) * np.eye(n), p0)
+    phi_ph = sum(k * integ[ix[s]] for s, k in (k_p or {}).items() if s in ix)
+    # The eigen-expansion amplitudes lose precision when the rates span many decades (k_TT ~1e11 next to RISC ~1e0):
+    # the total yield comes from the linear solve ∫P dt = (−K)⁻¹ p0, which is exact; the prompt part from the fast
+    # components, bounded by the total; delayed = total − prompt.
+    tot_fl = float(min(k_r * integ[ix[start]], 1.0))      # ≤ 1 up to round-off
+    pr = float(min(max(yld[prompt].sum(), 0.0), tot_fl))
+    out = {"tau_prompt_s": float(1 / rate[jp]), "tau_delayed_s": float(1 / slow) if slow > 0 else float("inf"),
+           "PLQY_prompt": pr, "PLQY_delayed": tot_fl - pr,
+           "PLQY_phos": float(phi_ph), "rates_eig_s-1": sorted(float(x) for x in rate)}
+    out["PLQY_total"] = tot_fl + out["PLQY_phos"]
+    out["S1_components"] = [(float(rate[j]), float(amp[j])) for j in range(n) if rate[j] > 0]
+    v = V[:, order[0]]
+    flux = {a: k * v[ix[a]] for (a, b), k in rates.items() if b == start and a in ix and a != start}
+    tot = sum(flux.values())
+    out["RISC_share"] = {a: float(f / tot) for a, f in flux.items()} if tot else {}
+    return out
+
+
 class Emitter:
-    """S0 / S1 / T1 of one molecule from three freq fchk files, with the couplings needed for its decay channels.
-    rates(T) returns k_r(S1), k_IC(S1), k_ISC, k_RISC, k_p(T1), k_nr(T1) and the S1/T1 kinetics."""
+    """S0 / S1 / T1 (optionally T2, T3, …) of one molecule from freq fchk files, with the couplings needed for its
+    decay channels. rates(T) returns k_r(S1), k_IC(S1), k_ISC, k_RISC, k_p(T1), k_nr(T1) and the kinetics.
+
+    Higher triplets: triplets = [{"name": "T2", "e": E above S0 / eV, "soc": ⟨S1|H_SO|T2⟩ / cm⁻¹,
+    "fchk": optional freq fchk}, …]. Without an fchk file the T1 surface is used, shifted to the energy of Tn.
+    Triplet-to-triplet internal conversion T_{n+1} → T_n has the rate k_tt (s⁻¹); the upward rate follows from
+    detailed balance with the adiabatic gap."""
 
     def __init__(self, s0, s1, t1, soc, fosc=None, e_vert=None, mu_s1=None, mu_t1=None, soc_t1s0=0.0, nac=None,
-                 e_s1=None, e_t1=None, n_refr=1.0, floor_cm=0.0, damping_fs=500.0):
-        self.s1s0 = Pair.from_fchk(s1, s0, floor_cm=floor_cm, label_i="S1", label_f="S0")
-        self.s1t1 = Pair.from_fchk(s1, t1, floor_cm=floor_cm, label_i="S1", label_f="T1")
-        self.t1s0 = Pair.from_fchk(t1, s0, floor_cm=floor_cm, label_i="T1", label_f="S0")
+                 e_s1=None, e_t1=None, n_refr=1.0, floor_cm=0.0, damping_fs=500.0, triplets=(), k_tt=1e11,
+                 ht_mu=None, ht_soc=None, ht_sv=None, sv_samples=8, atoms=None, freeze_below=0.0,
+                 curvilinear=False, env=None, duschinsky="full"):
+        fk = dict(floor_cm=floor_cm, atoms=atoms, freeze_below=freeze_below, curvilinear=curvilinear, env=env,
+                  duschinsky=duschinsky)
+        self.s1s0 = Pair.from_fchk(s1, s0, label_i="S1", label_f="S0", **fk)
+        self.s1t1 = Pair.from_fchk(s1, t1, label_i="S1", label_f="T1", **fk)
+        self.t1s0 = Pair.from_fchk(t1, s0, label_i="T1", label_f="S0", **fk)
         self.e_s1 = e_s1 if e_s1 is not None else self.s1s0.dE_fchk
         self.e_t1 = e_t1 if e_t1 is not None else self.t1s0.dE_fchk
         if self.e_s1 is None or self.e_t1 is None:
@@ -473,32 +710,314 @@ class Emitter:
         self.mu = mu_from_fosc(fosc, e_vert or self.e_s1) if fosc is not None else (mu_s1 or 0.0)
         self.mu_t1 = mu_t1
         self.soc, self.soc_t1s0 = float(soc), float(soc_t1s0 or 0.0)
-        self.nac = self.s1s0.project_cartesian(read_vector(nac, len(self.s1s0.masses))) if nac else None
+        if nac:
+            from .socnac import read_nac
+            self.nac = self.s1s0.project_cartesian(read_nac(nac, len(self.s1s0.masses)))
+        else:
+            self.nac = None
         self.n_refr, self.damping_fs = n_refr, damping_fs
-        self.warnings = sorted(set(self.s1s0.warnings + self.s1t1.warnings + self.t1s0.warnings))
+        self.k_tt = float(k_tt)
+        # Herzberg–Teller derivatives along the S1 normal modes (tables of htderiv / ht-read, per √amu·a0)
+        self.ht_mu = ht_from_au(self.s1s0, _mode_table(ht_mu, self.s1s0.n, 3)) if ht_mu is not None else None
+        self.ht_soc = ht_from_au(self.s1t1, _mode_table(ht_soc, self.s1t1.n, 1)[:, 0]) if ht_soc is not None else None
+        # second-order spin-vibronic coupling V(S1,T2) λ_k(T1,T2) / ΔE(T2−T1) along the S1 modes (signs unknown:
+        # sampled over random sign vectors, the spread is reported)
+        self.ht_sv = ht_from_au(self.s1t1, _mode_table(ht_sv, self.s1t1.n, 1)[:, 0]) if ht_sv is not None else None
+        self.sv_samples = int(sv_samples)
+        self.triplets = []
+        for t in triplets:
+            if t.get("e") is None:
+                raise ValueError(f"{t['name']}: give its adiabatic energy above S0")
+            pair = Pair.from_fchk(s1, t["fchk"], label_i="S1", label_f=t["name"], **fk) \
+                if t.get("fchk") else None
+            self.triplets.append({"name": t["name"], "e": float(t["e"]), "soc": float(t.get("soc") or 0.0),
+                                  "pair": pair})
+        self.triplets.sort(key=lambda t: t["e"])
+        self.warnings = sorted(set(self.s1s0.warnings + self.s1t1.warnings + self.t1s0.warnings +
+                                   sum((list(t["pair"].warnings) for t in self.triplets if t["pair"]), [])))
 
     def summary(self):
-        return {"E_S1_eV": self.e_s1, "E_T1_eV": self.e_t1, "dE_ST_eV": self.e_s1 - self.e_t1,
-                "lambda_S1S0_eV": self.s1s0.lambda_f(), "lambda_S1T1_eV": self.s1t1.lambda_f(),
-                "lambda_T1S0_eV": self.t1s0.lambda_f(), "n_modes": self.s1s0.n}
+        out = {"E_S1_eV": self.e_s1, "E_T1_eV": self.e_t1, "dE_ST_eV": self.e_s1 - self.e_t1,
+               "lambda_S1S0_eV": self.s1s0.lambda_f(), "lambda_S1T1_eV": self.s1t1.lambda_f(),
+               "lambda_T1S0_eV": self.t1s0.lambda_f(), "n_modes": self.s1s0.n}
+        for t in self.triplets:
+            out[f"E_{t['name']}_eV"] = t["e"]
+            out[f"SOC_S1{t['name']}_cm-1"] = t["soc"]
+            out[f"surface_{t['name']}"] = "own fchk" if t["pair"] else "T1 surface shifted"
+        return out
+
+    def _st_rates(self, T, pair, chans):
+        """S1 → T and T → S1 rates (FC) for channels [(gap E_S1 − E_T, SOC cm⁻¹)] on one S1/T pair."""
+        emax = max(abs(g) for g, _ in chans) + 0.6
+        out = []
+        cf = Correlator(pair, T, self.damping_fs, emax=emax)
+        Cf = cf.run({"fc": "fc"})
+        cb = Correlator(pair.swapped(), T, self.damping_fs, emax=emax)
+        Cb = cb.run({"fc": "fc"})
+        for g, v in chans:
+            v2 = (v * CM_EV) ** 2
+            out.append((float(cf.rate(Cf["fc"], g)[0]) * v2, float(cb.rate(Cb["fc"], -g)[0]) * v2 / 3))
+        return out
+
+    def _sv_rates(self, T, k_isc_fc, k_risc_fc):
+        """S1 ⇄ T1 with direct HT (ht_soc) plus the spin-vibronic term with random relative signs per mode."""
+        n = self.s1t1.n
+        base = self.ht_soc if self.ht_soc is not None else np.zeros(n)
+        rng = np.random.default_rng(2026)
+        Gs = [base + self.ht_sv * rng.choice([-1.0, 1.0], n) for _ in range(max(self.sv_samples, 1))]
+        gap = self.e_s1 - self.e_t1
+        emax = abs(gap) + 0.6
+        sw = self.s1t1.swapped()
+        cf = Correlator(self.s1t1, T, self.damping_fs, emax=emax)
+        Cf = cf.run({f"s{j}": ("coord", self.soc * CM_EV, G * CM_EV) for j, G in enumerate(Gs)})
+        cb = Correlator(sw, T, self.damping_fs, emax=emax)
+        Cb = cb.run({f"s{j}": ("coord", (self.soc + float(G @ sw.D)) * CM_EV, (sw.J.T @ G) * CM_EV)
+                     for j, G in enumerate(Gs)})
+        kf = np.array([float(cf.rate(Cf[f"s{j}"], gap)[0]) for j in range(len(Gs))])
+        kb = np.array([float(cb.rate(Cb[f"s{j}"], -gap)[0]) / 3 for j in range(len(Gs))])
+        return {"k_ISC_FC": k_isc_fc, "k_RISC_FC": k_risc_fc, "k_ISC_mean": float(kf.mean()),
+                "k_RISC_mean": float(kb.mean()), "k_ISC_range": [float(kf.min()), float(kf.max())],
+                "k_RISC_range": [float(kb.min()), float(kb.max())], "sv_samples": len(Gs)}
+
+    def uncertainty(self, T, n=1000, sd_gap=0.05, sd_soc=0.3, ktt=None, sd_tn=0.05, seed=7, nominal=None):
+        """Monte Carlo propagation: ΔE_ST ~ N(ΔE, sd_gap), each Tn − T1 ~ N(·, sd_tn), every SOC × lognormal(sd_soc),
+        k_TT log-uniform in ktt = (lo, hi). The S1 ⇄ T correlation functions are computed once and evaluated at the
+        sampled gaps; Herzberg–Teller and spin-vibronic enhancements are kept as factors of the nominal FC rates.
+        Returns percentiles (2.5, 16, 50, 84, 97.5) of k_ISC, k_RISC, k_RISC_app, τ_delayed and PLQY."""
+        nom = nominal or self.rates(T)
+        rng = np.random.default_rng(seed)
+        emax = abs(self.e_s1 - self.e_t1) + 4 * sd_gap + 0.8
+        cf = Correlator(self.s1t1, T, self.damping_fs, emax=emax)
+        Cf = cf.run({"fc": "fc"})["fc"]
+        cb = Correlator(self.s1t1.swapped(), T, self.damping_fs, emax=emax)
+        Cb = cb.run({"fc": "fc"})["fc"]
+        own = {}
+        for t in self.triplets:
+            if t["pair"] is not None:
+                a = Correlator(t["pair"], T, self.damping_fs, emax=emax)
+                b = Correlator(t["pair"].swapped(), T, self.damping_fs, emax=emax)
+                own[t["name"]] = (a, a.run({"fc": "fc"})["fc"], b, b.run({"fc": "fc"})["fc"])
+        gap0 = self.e_s1 - self.e_t1
+        f_isc = nom.get("k_ISC", 0) / max(nom.get("k_ISC_FC", nom["k_ISC"]), 1e-300)
+        f_risc = nom.get("k_RISC", 0) / max(nom.get("k_RISC_FC", nom["k_RISC"]), 1e-300)
+        gaps = gap0 + rng.normal(0, sd_gap, n) if sd_gap else np.full(n, gap0)
+        soc = self.soc * np.exp(rng.normal(0, sd_soc, n)) if sd_soc else np.full(n, self.soc)
+        v2 = (soc * CM_EV) ** 2
+        k_isc = cf.rate(Cf, gaps) * v2 * f_isc
+        k_risc = cb.rate(Cb, -gaps) * v2 / 3 * f_risc
+        out = {"k_ISC": k_isc, "k_RISC": k_risc}
+        kS0 = nom["k_r_S1"] + nom["k_IC_S1"]
+        kT0 = nom["k_p_T1"] + nom["k_nr_T1"]
+        if self.triplets:
+            lo, hi = ktt or (self.k_tt / 10, self.k_tt * 10)
+            kt = np.exp(rng.uniform(np.log(lo), np.log(hi), n))
+            tn = []
+            for t in self.triplets:
+                off = (t["e"] - self.e_t1) + (rng.normal(0, sd_tn, n) if sd_tn else 0.0)
+                g = gaps - off                                           # E_S1 − E_Tn
+                vs = (t["soc"] * np.exp(rng.normal(0, sd_soc, n)) if sd_soc else np.full(n, t["soc"])) * CM_EV
+                if t["name"] in own:
+                    a, Ca, b, Cb2 = own[t["name"]]
+                    kf, kb = a.rate(Ca, g) * vs ** 2, b.rate(Cb2, -g) * vs ** 2 / 3
+                else:
+                    kf, kb = cf.rate(Cf, g) * vs ** 2, cb.rate(Cb, -g) * vs ** 2 / 3
+                tn.append((t["name"], off, kf, kb))
+            app, td, plqy = np.empty(n), np.empty(n), np.empty(n)
+            aisc, tp = np.empty(n), np.empty(n)
+            kT = KB_EV * T
+            for i in range(n):
+                names = ["S1", "T1"]
+                rates = {("S1", "S0"): kS0, ("S1", "T1"): k_isc[i], ("T1", "S1"): k_risc[i], ("T1", "S0"): kT0}
+                prev, eprev = "T1", 0.0
+                for name, off, kf, kb in tn:
+                    o = off[i] if np.ndim(off) else off
+                    names.append(name)
+                    rates[("S1", name)], rates[(name, "S1")] = kf[i], kb[i]
+                    rates[(name, prev)] = kt[i]
+                    rates[(prev, name)] = kt[i] * math.exp(-(o - eprev) / kT) if T > 0 else 0.0
+                    prev, eprev = name, o
+                ms = multistate_kinetics(names, rates, nom["k_r_S1"], k_p={"T1": nom["k_p_T1"]})
+                ap = apparent_rates(ms["tau_prompt_s"], ms["tau_delayed_s"], ms["PLQY_prompt"], ms["PLQY_delayed"]) \
+                    if ms["PLQY_delayed"] > 0 else {"k_RISC_app": float("nan"), "k_ISC_app": float("nan")}
+                app[i], td[i], plqy[i] = ap["k_RISC_app"], ms["tau_delayed_s"], ms["PLQY_total"]
+                aisc[i], tp[i] = ap["k_ISC_app"], ms["tau_prompt_s"]
+            out.update(k_RISC_app=app, k_ISC_app=aisc, tau_delayed_s=td, tau_prompt_s=tp, PLQY_total=plqy)
+        else:
+            td, plqy, app = np.empty(n), np.empty(n), np.empty(n)
+            aisc, tp = np.empty(n), np.empty(n)
+            for i in range(n):
+                kin = tadf_kinetics(nom["k_r_S1"], nom["k_IC_S1"], k_isc[i], k_risc[i], nom["k_p_T1"], nom["k_nr_T1"])
+                td[i], plqy[i] = kin["tau_delayed_s"], kin["PLQY_total"]
+                ap = apparent_rates(kin["tau_prompt_s"], kin["tau_delayed_s"], kin["PLQY_prompt"], kin["PLQY_delayed"]) \
+                    if kin["PLQY_delayed"] > 0 else {"k_RISC_app": float("nan"), "k_ISC_app": float("nan")}
+                app[i], aisc[i], tp[i] = ap["k_RISC_app"], ap["k_ISC_app"], kin["tau_prompt_s"]
+            out.update(k_RISC_app=app, k_ISC_app=aisc, tau_delayed_s=td, tau_prompt_s=tp, PLQY_total=plqy)
+        q = (2.5, 16, 50, 84, 97.5)
+        return {k: [float(x) for x in np.nanpercentile(v, q)] for k, v in out.items()} | {"n": n, "percentiles": q}
+
+    def disorder(self, T, shifts, nominal=None):
+        """Ensemble of emitters whose levels are shifted site by site (static disorder of a film or solution).
+        shifts: array (n, 3) of ΔE(S1), ΔE(T1), ΔE(T2) / eV relative to the levels of this Emitter (T3, … follow T2).
+        Every site gets its own S1–T1 and S1–Tn gaps (the correlation functions are computed once), k_r ∝ E_S1³; its
+        S1 population is a sum of exponentials. The ensemble transient I(t) = ⟨k_r P_S1(t)⟩ is fitted with two
+        exponentials as in experiments, and the apparent k_ISC, k_RISC follow from τ_p, τ_d, Φ_p, Φ_d."""
+        nom = nominal or self.rates(T)
+        sh = np.atleast_2d(np.asarray(shifts, float))
+        n = len(sh)
+        dS1, dT1 = sh[:, 0], sh[:, 1]
+        dT2 = sh[:, 2] if sh.shape[1] > 2 else np.zeros(n)
+        gap0 = self.e_s1 - self.e_t1
+        gaps = gap0 + dS1 - dT1
+        emax = abs(gap0) + 6 * float(np.std(dS1 - dT1) + abs(np.mean(dS1 - dT1))) + 0.8
+        cf = Correlator(self.s1t1, T, self.damping_fs, emax=emax)
+        Cf = cf.run({"fc": "fc"})["fc"]
+        cb = Correlator(self.s1t1.swapped(), T, self.damping_fs, emax=emax)
+        Cb = cb.run({"fc": "fc"})["fc"]
+        f_isc = nom.get("k_ISC", 0) / max(nom.get("k_ISC_FC", nom["k_ISC"]), 1e-300)
+        f_risc = nom.get("k_RISC", 0) / max(nom.get("k_RISC_FC", nom["k_RISC"]), 1e-300)
+        v2 = (self.soc * CM_EV) ** 2
+        k_isc = cf.rate(Cf, gaps) * v2 * f_isc
+        k_risc = cb.rate(Cb, -gaps) * v2 / 3 * f_risc
+        tn = []
+        for t in self.triplets:
+            off = (t["e"] - self.e_t1) + dT2 - dT1                     # E_Tn − E_T1 per site
+            g = gaps - off
+            vs = t["soc"] * CM_EV
+            if t["pair"] is not None:
+                a_ = Correlator(t["pair"], T, self.damping_fs, emax=emax)
+                b_ = Correlator(t["pair"].swapped(), T, self.damping_fs, emax=emax)
+                kf, kb = a_.rate(a_.run({"fc": "fc"})["fc"], g) * vs ** 2, \
+                    b_.rate(b_.run({"fc": "fc"})["fc"], -g) * vs ** 2 / 3
+            else:
+                kf, kb = cf.rate(Cf, g) * vs ** 2, cb.rate(Cb, -g) * vs ** 2 / 3
+            tn.append((t["name"], off, kf, kb))
+        kr = nom["k_r_S1"] * ((self.e_s1 + dS1) / self.e_s1) ** 3
+        kT0 = nom["k_p_T1"] + nom["k_nr_T1"]
+        kT = KB_EV * T
+        comps, plqy, krisc_site, share = [], np.empty(n), np.empty(n), []
+        for i in range(n):
+            names = ["S1", "T1"]
+            rates = {("S1", "S0"): kr[i] + nom["k_IC_S1"], ("S1", "T1"): k_isc[i], ("T1", "S1"): k_risc[i],
+                     ("T1", "S0"): kT0}
+            prev, eprev = "T1", 0.0
+            for name, off, kf, kb in tn:
+                names.append(name)
+                rates[("S1", name)], rates[(name, "S1")] = kf[i], kb[i]
+                rates[(name, prev)] = self.k_tt
+                rates[(prev, name)] = self.k_tt * math.exp(-(off[i] - eprev) / kT) if T > 0 else 0.0
+                prev, eprev = name, off[i]
+            ms = multistate_kinetics(names, rates, kr[i], k_p={"T1": nom["k_p_T1"]})
+            comps.append([(r_, kr[i] * a_) for r_, a_ in ms["S1_components"]])
+            plqy[i] = ms["PLQY_total"]
+            ap = apparent_rates(ms["tau_prompt_s"], ms["tau_delayed_s"], ms["PLQY_prompt"], ms["PLQY_delayed"]) \
+                if ms["PLQY_delayed"] > 0 else {"k_RISC_app": float("nan")}
+            krisc_site[i] = ap["k_RISC_app"]
+            share.append(ms.get("RISC_share", {}))
+        fit = fit_transient(comps)
+        ap = apparent_rates(fit["tau_p_s"], fit["tau_d_s"], fit["Phi_p"], fit["Phi_d"]) if fit["Phi_d"] > 0 else {}
+        rng_ = [apparent_rates(fit["tau_p_s"], fit[k], fit["Phi_p"], fit["Phi_d"])["k_RISC_app"]
+                for k in ("tau_d_int_s", "tau_d_amp_s") if fit["Phi_d"] > 0]
+        q = (2.5, 16, 50, 84, 97.5)
+        out = {"n_sites": n, "gap_mean_eV": float(gaps.mean()), "gap_sigma_eV": float(gaps.std()),
+               "sigma_S1_eV": float(dS1.std()), "sigma_T1_eV": float(dT1.std()), "sigma_T2_eV": float(dT2.std()),
+               "corr_S1_T1": float(np.corrcoef(dS1, dT1)[0, 1]) if n > 2 and dS1.std() > 0 and dT1.std() > 0 else None,
+               "tau_prompt_s": fit["tau_p_s"], "tau_delayed_s": fit["tau_d_s"], "PLQY_prompt": fit["Phi_p"],
+               "PLQY_delayed": fit["Phi_d"], "PLQY_total": float(plqy.mean()), "fit_rms_log": fit["rms_log"],
+               "k_r_app": ap.get("k_r_app"), "k_ISC_app": ap.get("k_ISC_app"), "k_RISC_app": ap.get("k_RISC_app"),
+               "tau_delayed_amp_s": fit.get("tau_d_amp_s"), "tau_delayed_int_s": fit.get("tau_d_int_s"),
+               "k_RISC_app_range": [float(x) for x in rng_] if rng_ else None,
+               "fit_rms_log_delayed": fit.get("rms_log_delayed"),
+               "k_RISC_site_percentiles": [float(x) for x in np.nanpercentile(krisc_site, q)],
+               "mean_of_site_k_RISC": float(np.nanmean(krisc_site)), "percentiles": q}
+        if share and share[0]:
+            out["RISC_share"] = {k: float(np.mean([s_.get(k, 0.0) for s_ in share])) for k in share[0]}
+        return out
 
     def rates(self, T):
         kw = dict(damping_fs=self.damping_fs)
-        r1 = decay_rates(self.s1s0, T, self.e_s1, mu=self.mu, nac=self.nac, n_refr=self.n_refr, **kw)
-        r2 = decay_rates(self.s1t1, T, self.e_s1 - self.e_t1, soc=self.soc, **kw)
-        r3 = decay_rates(self.s1t1.swapped(), T, self.e_t1 - self.e_s1, soc=self.soc, soc_average=1 / 3, **kw)
+        r1 = decay_rates(self.s1s0, T, self.e_s1, mu=self.mu, ht_mu=self.ht_mu, nac=self.nac, n_refr=self.n_refr,
+                         **kw)
+        shared = [(self.e_s1 - self.e_t1, self.soc)] + [(self.e_s1 - t["e"], t["soc"]) for t in self.triplets
+                                                          if t["pair"] is None]
+        st = self._st_rates(T, self.s1t1, shared)
+        k_isc, k_risc = st[0]
+        ht = {}
+        if self.ht_sv is not None:
+            ht = self._sv_rates(T, k_isc, k_risc)
+            k_isc, k_risc = ht["k_ISC_mean"], ht["k_RISC_mean"]
+        elif self.ht_soc is not None:
+            # V(Q_S1) = V0 + gᵀQ_S1; on the T1 modes (Q_S1 = J′Q_T1 + D′): V0 + gᵀD′ + (J′ᵀg)ᵀQ_T1
+            gap = self.e_s1 - self.e_t1
+            f = spin_orbit(self.s1t1, T, gap, self.soc, ht=self.ht_soc, damping_fs=self.damping_fs)
+            sw = self.s1t1.swapped()
+            g_t = sw.J.T @ self.ht_soc
+            v0_t = self.soc + float(self.ht_soc @ sw.D)
+            b = spin_orbit(sw, T, -gap, v0_t, ht=g_t, damping_fs=self.damping_fs, average=1 / 3)
+            ht = {"k_ISC_FC": k_isc, "k_RISC_FC": k_risc}
+            k_isc, k_risc = f["k"], b["k"]
         r4 = decay_rates(self.t1s0, T, self.e_t1, soc=self.soc_t1s0 or None, mu=self.mu_t1 or None,
                          soc_average=1 / 3, n_refr=self.n_refr, **kw) if (self.soc_t1s0 or self.mu_t1) else {}
-        k = {"k_r_S1": r1.get("k_r", 0.0), "k_IC_S1": r1.get("k_IC", 0.0), "k_ISC": r2["k_ISC"],
-             "k_RISC": r3["k_ISC"], "k_p_T1": r4.get("k_r", 0.0), "k_nr_T1": r4.get("k_ISC", 0.0)}
+        k = {"k_r_S1": r1.get("k_r", 0.0), "k_IC_S1": r1.get("k_IC", 0.0), "k_ISC": k_isc,
+             "k_RISC": k_risc, "k_p_T1": r4.get("k_r", 0.0), "k_nr_T1": r4.get("k_ISC", 0.0)}
         kin = tadf_kinetics(k["k_r_S1"], k["k_IC_S1"], k["k_ISC"], k["k_RISC"], k["k_p_T1"], k["k_nr_T1"])
-        return {"T": float(T), **k, **kin, "peak_nm": r1.get("peak_nm"), "E_eV": r1.get("E_eV"),
-                "spectrum": r1.get("spectrum")}
+        res = {"T": float(T), **k, **kin, **ht, "peak_nm": r1.get("peak_nm"), "E_eV": r1.get("E_eV"),
+               "spectrum": r1.get("spectrum")}
+        if self.ht_mu is not None:
+            res["k_r_S1_FC"] = r1.get("k_r_FC")
+        if self.triplets:
+            it = iter(st[1:])
+            names, rates = ["S1", "T1"], {("S1", "S0"): k["k_r_S1"] + k["k_IC_S1"], ("S1", "T1"): k_isc,
+                                          ("T1", "S1"): k_risc, ("T1", "S0"): k["k_p_T1"] + k["k_nr_T1"]}
+            prev, e_prev = "T1", self.e_t1
+            kT = KB_EV * T
+            for t in self.triplets:
+                kf, kb = self._st_rates(T, t["pair"], [(self.e_s1 - t["e"], t["soc"])])[0] if t["pair"] \
+                    else next(it)
+                n = t["name"]
+                names.append(n)
+                rates[("S1", n)], rates[(n, "S1")] = kf, kb
+                rates[(n, prev)] = self.k_tt
+                rates[(prev, n)] = self.k_tt * math.exp(-(t["e"] - e_prev) / kT) if T > 0 else 0.0
+                res[f"k_ISC_S1{n}"], res[f"k_RISC_{n}S1"] = kf, kb
+                prev, e_prev = n, t["e"]
+            ms = multistate_kinetics(names, rates, k["k_r_S1"], k_p={"T1": k["k_p_T1"]})
+            # pre-equilibrium of the triplet manifold (fast T–T conversion): Boltzmann-weighted RISC
+            es = [self.e_t1] + [t["e"] for t in self.triplets]
+            kr_n = [k_risc] + [res[f"k_RISC_{t['name']}S1"] for t in self.triplets]
+            w = np.exp(-(np.array(es) - self.e_t1) / (KB_EV * T)) if T > 0 else np.eye(len(es))[0]
+            ms["k_RISC_eq"] = float((w * kr_n).sum() / w.sum())
+            ms.update(apparent_rates(ms["tau_prompt_s"], ms["tau_delayed_s"], ms["PLQY_prompt"],
+                                     ms["PLQY_delayed"]) if ms["PLQY_delayed"] > 0 else {})
+            res["multistate"] = ms
+        return res
 
 
 # ----------------------------------------------------------------------------------------------
 # input helpers
 # ----------------------------------------------------------------------------------------------
+def _mode_table(src, n, ncol):
+    """Per-mode table (path or array) → (n, ncol) array; rows given as 'mode, values' with 1-based mode numbers."""
+    if isinstance(src, (str, bytes)) or hasattr(src, "__fspath__"):
+        rows = []
+        with open(src, encoding="utf-8-sig") as fh:
+            for r in csv.reader(fh):
+                try:
+                    vals = [float(x.split("#")[0]) for x in r if x.strip() and not x.strip().startswith("#")]
+                except ValueError:
+                    continue
+                if len(vals) >= ncol + 1:
+                    rows.append(vals[:ncol + 1])
+        out = np.zeros((n, ncol))
+        for r in rows:
+            k = int(round(r[0]))
+            if not 1 <= k <= n:
+                raise ValueError(f"{src}: mode {k} outside 1–{n}")
+            out[k - 1] = r[1:]
+        return out
+    a = np.asarray(src, float).reshape(n, ncol)
+    return a
+
+
 def read_vector(path, natoms=None):
     """Cartesian vector (one row per atom, the last three numbers of each row: x y z). Understands ORCA's
     'CARTESIAN NON-ADIABATIC COUPLINGS' block; otherwise every row with ≥ 3 numbers is taken."""

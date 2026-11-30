@@ -45,4 +45,4 @@ packages = ["mobility_tool"]
 version = {attr = "mobility_tool.__version__"}
 
 [tool.setuptools.package-data]
-mobility_tool = ["assets/*", "*.npz"]
+mobility_tool = ["assets/*", "assets/gaussian_win/*", "*.npz"]
