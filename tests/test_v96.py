@@ -44,31 +44,31 @@ def main():
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env=dict(os.environ, MOBILIS_LANG="zh"))
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "残基名 MOL" in r.stdout and "NPB_0" in r.stdout and "前 5 个字符" in r.stdout, r.stdout
+        assert "残基名 MOL" in r.stdout and "→ NPB " in r.stdout and "去掉作业后缀" in r.stdout, r.stdout
         rec = json.load(open(os.path.join(fd, "film.json")))
-        assert rec["names"] == ["NPB_0"] and rec["resname_fixed"][0]["from"] == ["MOL"]
+        assert rec["names"] == ["NPB"] and rec["resname_fixed"][0]["from"] == ["MOL"]
         copy = open(os.path.join(fd, "NPB_01_S0_optfreq.itp")).read()
-        assert " MOL " not in copy and " NPB_0 " in copy
+        assert " MOL " not in copy and " NPB " in copy
         assert " MOL " in open(itp).read()                       # the user's file is untouched
         shim = [sys.executable, os.path.join(ROOT, "tests", "fake_gmx.py")]
         FM.run(fd, shim, 1, echo=lambda s: None)
         r2 = json.load(open(os.path.join(fd, "film.json")))
         assert r2["status"] == "finished" and r2["done"] == 12, r2
         kinds = {rn for rn, _ in FM.molecules_of(FM.read_state(os.path.join(fd, "final_frames.gro"))) if rn != "SUB"}
-        assert kinds == {"NPB_0"}, kinds
+        assert kinds == {"NPB"}, kinds
 
         # a v1.58 directory: itp copy still has MOL and the current film already contains MOL residues
         fo = os.path.join(d, "old")
         FM.setup(fo, (itp, xyz), [], n_total=12, box_xy=(4.0, 4.0), per_cycle=4, cycle_ps=20.0)
         p = os.path.join(fo, "NPB_01_S0_optfreq.itp")
         txt = open(p).read()
-        open(p, "w").write(txt.replace(" NPB_0 ", " MOL "))
+        open(p, "w").write(txt.replace(" NPB ", " MOL "))
         FM.run(fo, shim, 1, max_cycles=1, echo=lambda s: None)
         cur = FM.read_state(os.path.join(fo, "film_current.gro"))
-        cur["resname"] = ["MOL" if rn == "NPB_0" else rn for rn in cur["resname"]]
+        cur["resname"] = ["MOL" if rn == "NPB" else rn for rn in cur["resname"]]
         FM.write_state(os.path.join(fo, "film_current.gro"), cur)
         txt = open(p).read()
-        open(p, "w").write(txt.replace(" NPB_0 ", " MOL "))
+        open(p, "w").write(txt.replace(" NPB ", " MOL "))
         msgs = []
         FM.run(fo, shim, 1, echo=msgs.append)
         assert any("residue names set" in m for m in msgs) and any("renamed after their atom names" in m
@@ -77,8 +77,8 @@ def main():
         en = subprocess.run([sys.executable, "-m", "mobility_tool", "film-setup", "--guest-itp", itp, "--guest-geom",
                              xyz, "--n", "8", "--outdir", os.path.join(d, "f2")], cwd=ROOT, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", env=dict(os.environ, MOBILIS_LANG="en"))
-        assert en.returncode == 0 and "residue name MOL changed to NPB_0" in en.stdout, en.stdout
-        assert "use --resname NPB_0" in en.stdout, en.stdout
+        assert en.returncode == 0 and "residue name MOL changed to NPB " in en.stdout, en.stdout
+        assert "use --resname NPB)" in en.stdout, en.stdout
         assert not any("一" <= ch <= "鿿" for ch in en.stdout), en.stdout
     print("[通过] 薄膜：Sobtop 残基名 MOL 与长 moleculetype 名 (setup 改副本、run 保留残基名、修复旧目录)")
 

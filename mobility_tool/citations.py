@@ -28,17 +28,17 @@ REFS = {
         "van Duijnen, P. T.; Swart, M. J. Phys. Chem. A 1998, 102, 2399–2407.",
         "Tsiper, E. V.; Soos, Z. G. Phys. Rev. B 2003, 68, 085301.",
         "Rühle, V.; Lukyanov, A.; May, F.; Schrader, M.; Vehoff, T.; Kirkpatrick, J.; Baumeier, B.; Andrienko, D. "
-        "J. Chem. Theory Comput. 2011, 7, 3335–3345. (VOTCA-CTP)",
+        "J. Chem. Theory Comput. 2011, 7, 3335–3345.",
         "Singh, U. C.; Kollman, P. A. J. Comput. Chem. 1984, 5, 129–145. (ESP 电荷)"],
     "无定形形貌 (MD → 转移积分 → 位点能 → KMC)": [
         "Rühle, V.; Lukyanov, A.; May, F.; Schrader, M.; Vehoff, T.; Kirkpatrick, J.; Baumeier, B.; Andrienko, D. "
-        "J. Chem. Theory Comput. 2011, 7, 3335–3345. (VOTCA-CTP)",
+        "J. Chem. Theory Comput. 2011, 7, 3335–3345.",
         "Abraham, M. J.; Murtola, T.; Schulz, R.; Páll, S.; Smith, J. C.; Hess, B.; Lindahl, E. SoftwareX 2015, 1–2, 19–25. "
         "(GROMACS)",
         "Kabsch, W. Acta Crystallogr. A 1976, 32, 922–923. (刚性叠合)",
         "Michaud-Agrawal, N.; Denning, E. J.; Woolf, T. B.; Beckstein, O. J. Comput. Chem. 2011, 32, 2319–2327. "
         "(MDAnalysis，读取 xtc / trr)"],
-    "ZINDO/S 与 MOO 转移积分 (VOTCA izindo)": [
+    "ZINDO/S 与 MOO 转移积分": [
         "Ridley, J.; Zerner, M. Theor. Chim. Acta 1973, 32, 111–134. (INDO/S)",
         "Mataga, N.; Nishimoto, K. Z. Phys. Chem. 1957, 13, 140–157.",
         "Kirkpatrick, J. Int. J. Quantum Chem. 2008, 108, 51–56. (MOO)",

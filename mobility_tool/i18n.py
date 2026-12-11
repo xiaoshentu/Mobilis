@@ -16,9 +16,14 @@ def tr(text):
         return text
     global _SORTED
     if _SORTED is None:
+        from ._cli_i18n_adv import ZH_EN_ADV
+        from ._cli_i18n_lat import ZH_EN_LAT
         from ._cli_i18n_more import ZH_EN_MORE
+        from ._cli_i18n_case import ZH_EN_CASE
+        from ._cli_i18n_v2 import ZH_EN_V2
         from ._i18n_table import ZH_EN
-        _SORTED = sorted({**ZH_EN_MORE, **ZH_EN}.items(), key=lambda kv: -len(kv[0]))
+        _SORTED = sorted({**ZH_EN_V2, **ZH_EN_CASE, **ZH_EN_LAT, **ZH_EN_ADV, **ZH_EN_MORE, **ZH_EN}.items(),
+                         key=lambda kv: -len(kv[0]))
     if text in dict(_SORTED):
         return dict(_SORTED)[text]
     for zh, en in _SORTED:
@@ -54,6 +59,24 @@ _EN_SORTED = None
 _LATIN = re.compile(r"[A-Za-z]{2}")
 
 
+_OPTION = re.compile(r"--[A-Za-z][\w-]*")
+
+
+def _replace_outside_options(text, en, zh):
+    """v1.98.1: replace en by zh except where en starts inside an option name, so that fragments such as 'only ' or
+    'carriers' do not rename --only, --sigma-only or --embed-carriers in usage lines and help texts."""
+    spans = [(m.start(), m.end()) for m in _OPTION.finditer(text)]
+    out, i = [], 0
+    while True:
+        j = text.find(en, i)
+        if j < 0:
+            out.append(text[i:])
+            return "".join(out)
+        inside = any(a < j < b for a, b in spans)
+        out.append(text[i:j] + (en if inside else zh))
+        i = j + len(en)
+
+
 def tr_cli_zh(text):
     """Chinese interface: English fragments of messages and help texts written in English (EN_ZH) → Chinese."""
     if not isinstance(text, str) or not _LATIN.search(text):
@@ -61,13 +84,21 @@ def tr_cli_zh(text):
     global _EN_SORTED
     if _EN_SORTED is None:
         from ._cli_i18n_more import EN_ZH
+        from ._cli_i18n_adv import EN_ZH_ADV
+        from ._cli_i18n_lat import EN_ZH_LAT
+        from ._cli_i18n_case import EN_ZH_CASE
+        from ._cli_i18n_v2 import EN_ZH_V2
+        EN_ZH = {**EN_ZH, **EN_ZH_ADV, **EN_ZH_LAT, **EN_ZH_CASE, **EN_ZH_V2}
         _EN_SORTED = (dict(EN_ZH), sorted(EN_ZH.items(), key=lambda kv: -len(kv[0])))
     table, items = _EN_SORTED
     if text in table:
         return table[text]
     for en, zh in items:
         if en in text:
-            text = text.replace(en, zh)
+            if "--" in text:
+                text = _replace_outside_options(text, en, zh)
+            else:
+                text = text.replace(en, zh)
     return text
 
 
@@ -83,7 +114,15 @@ def tr_cli(text):
         from ._cli_i18n import CLI_ZH_EN
         from ._cli_i18n_more import ZH_EN_MORE
         from ._i18n_table import ZH_EN
+        from ._cli_i18n_adv import ZH_EN_ADV
         table = dict(ZH_EN)
+        table.update(ZH_EN_ADV)
+        from ._cli_i18n_lat import ZH_EN_LAT
+        table.update(ZH_EN_LAT)
+        from ._cli_i18n_case import ZH_EN_CASE
+        table.update(ZH_EN_CASE)
+        from ._cli_i18n_v2 import ZH_EN_V2
+        table.update(ZH_EN_V2)
         table.update(ZH_EN_MORE)
         table.update(CLI_ZH_EN)
         _CLI_SORTED = (table, sorted(table.items(), key=lambda kv: -len(kv[0])))

@@ -38,11 +38,22 @@ CHARGE_JOBS = {"S0": "17_S0_chelpg", "S1": "18_S1_chelpg", "T1": "19_T1_chelpg",
 
 # ---------------------------------------------------------------------------------------------- species
 def _find(folder, name, tag):
-    for ext in (".out", ".log", ".fchk"):
+    for ext in (".out", ".log", ".fchk", ".chg"):
         p = os.path.join(folder, f"{name}_{tag}{ext}")
         if os.path.exists(p):
             return p
     return None
+
+
+def _charges_from_table(sym, Y, path):
+    """Charges of an 'element x y z q' table (.chg) in the atom order of the reference (matched by geometry)."""
+    from .ffbuild import match_table
+    from .ffcharges import read_charge_source
+    tsym, tX, tq, _, _ = read_charge_source(path)
+    if len(tq) != len(sym):
+        raise ValueError(f"{len(tq)} charges for {len(sym)} atoms")
+    perm = match_table(list(sym), Y, list(tsym), tX)
+    return np.asarray(tq, float)[perm]
 
 
 def load_species(spec, name=None):
@@ -55,8 +66,11 @@ def load_species(spec, name=None):
         folder = spec
         name = name or os.path.basename(os.path.normpath(folder))
         ref = _find(folder, name, "01_S0_optfreq")
+        if ref is None or ref.endswith(".chg"):
+            xyz = os.path.join(folder, f"{name}_01_S0_optfreq.xyz")      # quick route: optimized xyz + .chg tables
+            ref = xyz if os.path.exists(xyz) else None
         if ref is None:
-            raise FileNotFoundError(f"{folder}: no {name}_01_S0_optfreq (.fchk / .out)")
+            raise FileNotFoundError(f"{folder}: no {name}_01_S0_optfreq (.fchk / .out / .xyz)")
     else:
         folder, ref = os.path.dirname(spec), spec
         name = name or os.path.splitext(os.path.basename(spec))[0]
@@ -66,7 +80,12 @@ def load_species(spec, name=None):
     q = {}
     for st, tag in CHARGE_JOBS.items():
         p = _find(folder, name, tag) if os.path.isdir(spec) else None
-        if p and not p.endswith(".fchk"):
+        if p and p.endswith(".chg"):          # 'element x y z q' table from any charge program
+            try:
+                q[st] = _charges_from_table(sym, Y, p)
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"{os.path.basename(p)}: {e}")
+        elif p and not p.endswith(".fchk"):
             try:
                 q[st], kind, rmsd = charges_from_log(sym, Y, p)
                 if kind not in ("ESP", "Charges"):
@@ -75,6 +94,11 @@ def load_species(spec, name=None):
                 notes.append(f"{os.path.basename(p)}: {e}")
     q0 = q.get("S0")
     if q0 is None:
+        mixed = sorted(st for st in q if st != "S0")
+        if mixed:     # Δq = q(state) − q0 would contain the difference between the two charge models
+            raise ValueError(f"{folder}: ESP charges of {', '.join(mixed)} but none for the neutral molecule "
+                             f"({name}_{CHARGE_JOBS['S0']}): the charge changes would mix two charge models; add the "
+                             "neutral job or remove the ion jobs")
         q0 = np.asarray(dflt["q0"], float)
         notes.append("neutral charges: built-in defaults (" + dflt["note"] + ")")
     dq = {}
@@ -117,14 +141,62 @@ def map_film(frame, species):
         if len(idx) != len(sp["symbols"]):
             raise ValueError(f"residue {res}: {len(idx)} atoms, the reference {sp['name']} has {len(sp['symbols'])}")
         if "checked" not in sp:
-            el = [guess_element(frame["names"][a]) for a in idx]
-            if [e.capitalize() for e in el] != [e.capitalize() for e in sp["symbols"]]:
-                raise ValueError(f"residue {res}: atom names do not follow the element order of {sp['name']} "
-                                 "(the itp / film must be built from the same geometry)")
+            el = [guess_element(frame["names"][a]).capitalize() for a in idx]
+            if el != [e.capitalize() for e in sp["symbols"]]:
+                # the quantum-chemistry reference was written in another atom order than the force field: match the
+                # two bond graphs once (same order for every molecule of this residue)
+                sp["_perm"] = film_atom_order(res, sp, el, unwrap(frame["X"][idx], box))
+                sp.setdefault("notes", []).append(f"{res}: atom order of the film differs from {sp['name']}; "
+                                                  "matched by the bond graph")
             sp["checked"] = True
         X = unwrap(frame["X"][idx], box)
-        mols.append({"res": res, "X": X, "c": X.mean(0)})
+        if sp.get("_perm") is not None:
+            X = X[sp["_perm"]]
+        mols.append({"res": res, "X": X, "c": X.mean(0), "heavy": sp.setdefault(
+            "_heavy", np.array([str(e).capitalize() != "H" for e in sp["symbols"]]))})
+    if species and not mols:
+        # v1.98.3: say which residue names the frames do contain (e.g. CBP_0 written by bulk-setup v1.98.1 for the
+        # Sobtop moleculetype CBP_01_S0_optfreq), instead of failing later with an empty film
+        present = sorted({r for r, _ in split_residues(frame)})
+        raise ValueError("none of the residue names given in --species (" + ", ".join(sorted(species))
+                         + ") occur in the frames; residue names in the frames: " + ", ".join(present)
+                         + ". Use these names in --species")
     return mols
+
+
+def film_atom_order(res, sp, film_el, X):
+    """perm with film atom perm[k] ↔ reference atom k, from the bond graphs (elements as node labels)."""
+    import networkx as nx
+    from networkx.algorithms import isomorphism as iso
+    from .mdsetup import crystal_bonds
+    ref_el = [e.capitalize() for e in sp["symbols"]]
+    if sorted(ref_el) != sorted(film_el):
+        raise ValueError(f"residue {res}: the film molecule and the reference {sp['name']} differ in composition")
+    g1, g2 = nx.Graph(), nx.Graph()
+    for g, el, Y in ((g1, ref_el, np.asarray(sp["Y"], float)), (g2, film_el, np.asarray(X, float))):
+        for i, e in enumerate(el):
+            g.add_node(i, el=e)
+        g.add_edges_from(crystal_bonds(el, Y))
+    gm = iso.GraphMatcher(g1, g2, node_match=lambda a, b: a["el"] == b["el"])
+    Y = np.asarray(sp["Y"], float)
+    Y = Y - Y.mean(0)
+    best = None
+    for n, m in enumerate(gm.isomorphisms_iter()):     # symmetric molecules: the automorphism closest in space
+        perm = np.array([m[k] for k in range(len(ref_el))])
+        P = np.asarray(X, float)[perm]
+        P = P - P.mean(0)
+        U, _, Vt = np.linalg.svd(P.T @ Y)
+        d = np.sign(np.linalg.det(U @ Vt))
+        R = U @ np.diag([1, 1, d]) @ Vt
+        rmsd = float(np.sqrt(((P @ R - Y) ** 2).sum(1).mean()))
+        if best is None or rmsd < best[0]:
+            best = (rmsd, perm)
+        if n >= 500:
+            break
+    if best is not None:
+        return best[1]
+    raise ValueError(f"residue {res}: atom names do not follow the element order of {sp['name']} and the bond "
+                     "graphs differ (the itp / film must describe the same molecule)")
 
 
 def xy_shifts(box, R):
@@ -142,11 +214,94 @@ def xy_shifts(box, R):
     return np.array([i * a + j * b for i in range(-na, na + 1) for j in range(-nb, nb + 1)])
 
 
-def z_setup(mols, box, z_period=None, trim=0.0):
+Z_CONTACT = 4.0     # Å, heavy-atom contact of neighbours (same as film-couplings)
+Z_CLASH = 2.8       # Å, shortest heavy-atom distance accepted across the stacking interface
+
+
+def _heavy_atoms(mols, sel):
+    A, owner = [], []
+    for k in sel:
+        m = mols[k]
+        h = m.get("heavy")
+        X = m["X"] if h is None else m["X"][h]
+        A.append(X)
+        owner.append(np.full(len(X), k))
+    if not A:
+        return np.zeros((0, 3)), np.zeros(0, int)
+    return np.concatenate(A), np.concatenate(owner)
+
+
+def _cross_contacts(A, oa, B, ob, lx, ly, dz, cutoff=Z_CONTACT):
+    """Molecule pairs (a in A, b in B shifted by dz along z) with a heavy-atom distance < cutoff, periodic in x, y
+    (rectangular cell). Returns (number of pairs, shortest distance or None)."""
+    from scipy.spatial import cKDTree
+    if not len(A) or not len(B):
+        return 0, None
+    big = 1e6
+    f = lambda X, s: np.c_[np.mod(X[:, 0], lx), np.mod(X[:, 1], ly), X[:, 2] + s + big / 2]  # noqa: E731
+    ta = cKDTree(f(A, 0.0), boxsize=[lx, ly, big])
+    tb = cKDTree(f(B, dz), boxsize=[lx, ly, big])
+    d = ta.sparse_distance_matrix(tb, cutoff, output_type="ndarray")
+    if not len(d):
+        return 0, None
+    pairs = set(zip(oa[d["i"]].tolist(), ob[d["j"]].tolist()))
+    return len(pairs), float(d["v"].min())
+
+
+def auto_z_period(mols, idx, box, report=None):
+    """Stacking period of a trimmed slab: the largest L at which the molecules of the top layer touch those of the
+    bottom layer (shifted by L) as often as the molecules on the two sides of a plane through the middle of the slab
+    (heavy-atom contacts < 4 Å), provided the shortest distance across the interface stays ≥ 2.8 Å; otherwise the
+    smallest L without such clashes. A guess from the density (t + d, d³ = A (t + d) / N) is used when the cell is
+    not rectangular, the slab is too thin or no molecules touch inside it."""
+    box = np.asarray(box, float)
+    z = np.array([mols[k]["c"][2] for k in idx])
+    t = float(z.max() - z.min()) if len(z) else 0.0
+    area = float(np.linalg.norm(np.cross(box[0], box[1])))
+    d = (area * max(t, 1.0) / max(len(idx), 1)) ** (1 / 3)
+    for _ in range(30):                                       # d³ = A (t + d) / N
+        d = (area * (t + d) / max(len(idx), 1)) ** (1 / 3)
+    guess = t + d
+    rect = abs(box[0][1]) < 1e-6 and abs(box[1][0]) < 1e-6
+    if report is not None:
+        report.update({"method": "density", "L_A": guess, "L_density_A": guess})
+    if not rect or t < 2 * d:
+        return guess
+    lx, ly = float(box[0][0]), float(box[1][1])
+    zmin, zmax = float(z.min()), float(z.max())
+    zmid = 0.5 * (zmin + zmax)
+    lay = 1.5 * d
+    lo = [k for k, zz in zip(idx, z) if zmid - lay <= zz < zmid]
+    hi = [k for k, zz in zip(idx, z) if zmid <= zz <= zmid + lay]
+    n_ref, _ = _cross_contacts(*_heavy_atoms(mols, lo), *_heavy_atoms(mols, hi), lx, ly, 0.0)
+    if n_ref == 0:                                            # no contacts < 4 Å inside: criterion undefined
+        return guess
+    top = [k for k, zz in zip(idx, z) if zz >= zmax - lay]
+    bot = [k for k, zz in zip(idx, z) if zz <= zmin + lay]
+    At, ot = _heavy_atoms(mols, top)
+    Ab, ob = _heavy_atoms(mols, bot)
+    scan = []
+    for L in np.arange(max(t, guess - d), guess + 1.5 * d, 0.2):
+        n, dm = _cross_contacts(At, ot, Ab, ob, lx, ly, L)
+        scan.append((float(L), n, dm))
+    ok = [x for x in scan if x[1] >= n_ref]
+    L, n, dm = max(ok, key=lambda x: x[0]) if ok else min(scan, key=lambda x: x[0])
+    if dm is not None and dm < Z_CLASH:                     # clash: open the gap until it is gone
+        free = [x for x in scan if x[0] >= L and (x[2] is None or x[2] >= Z_CLASH)]
+        if free:
+            L, n, dm = min(free, key=lambda x: x[0])
+    if report is not None:
+        report.update({"method": "contacts", "L_A": L, "n_interface": n, "n_bulk_plane": n_ref,
+                       "dmin_interface_A": dm})
+    return L
+
+
+def z_setup(mols, box, z_period=None, trim=0.0, report=None):
     """Which molecules to keep and the cell for z. trim: drop molecules with the centroid within trim Å of the top /
     bottom of the film (rough surface, substrate). z_period: None (slab), "box" (3D-periodic MD box: the third box
-    vector), "auto" (stack the kept slab: period = span of the centroids t + the mean spacing d, d³ = A (t + d) / N;
-    an estimate — check the contact distance across the interface reported by film-couplings) or a length in Å. Returns (indices kept, box) with box 4 × 3 (a, b, c, z vector) when periodic in z."""
+    vector), "auto" (stack the kept slab with the period of auto_z_period: as many contacts across the interface as
+    across a plane inside the film, no clashes) or a length in Å. report: optional dict (auto: L, contacts, shortest
+    distance). Returns (indices kept, box) with box 4 × 3 (a, b, c, z vector) when periodic in z."""
     box = np.asarray(box, float)
     z = np.array([m["c"][2] for m in mols])
     keep = np.ones(len(mols), bool)
@@ -158,17 +313,63 @@ def z_setup(mols, box, z_period=None, trim=0.0):
     if z_period == "box":
         zv = box[2].copy()
     else:
-        if z_period == "auto":
-            t = float(z[idx].max() - z[idx].min())          # span of the centroids: one spacing short
-            area = float(np.linalg.norm(np.cross(box[0], box[1])))
-            d = (area * max(t, 1.0) / max(len(idx), 1)) ** (1 / 3)
-            for _ in range(30):                               # d³ = A (t + d) / N
-                d = (area * (t + d) / max(len(idx), 1)) ** (1 / 3)
-            L = t + d
-        else:
-            L = float(z_period)
+        L = auto_z_period(mols, idx, box, report) if z_period == "auto" else float(z_period)
         zv = np.array([0.0, 0.0, L])
     return idx, np.vstack([box[:3], zv])
+
+
+def _mp_sources(entries, species):
+    """Rotated point dipoles / quadrupoles of the molecules in entries [(mol, shift, id)] whose species carries
+    distributed multipoles ("mp"). Each atom's dipole and quadrupole is rotated with its own local frame (the atom and
+    its bonded neighbours, polar.local_rotations), so that the multipoles follow the torsions of a flexible molecule
+    on MD coordinates; for a rigid molecule this equals the rotation of the whole molecule. Returns
+    (X, ids, dip, quad) or None."""
+    from .polar import local_rotations, local_sets
+    X, ids, dip, quad = [], [], [], []
+    for m, s, k in entries:
+        mp = species[m["res"]].get("mp")
+        if mp is None:
+            continue
+        Rm = m.get("_mpR")
+        if Rm is None:
+            if "sets" not in mp:
+                mp["sets"] = local_sets(species[m["res"]]["symbols"], mp["Y"])
+            Rm = m["_mpR"] = local_rotations(mp["Y"], m["X"], mp["sets"])
+        X.append(m["X"] + s)
+        ids.append(np.full(len(m["X"]), k))
+        dip.append(np.einsum("na,nab->nb", mp["mu"], Rm))
+        quad.append(np.einsum("nji,njk,nkl->nil", Rm, mp["th"], Rm))
+    if not X:
+        return None
+    return np.concatenate(X), np.concatenate(ids), np.concatenate(dip), np.concatenate(quad)
+
+
+def attach_multipoles(sp, path):
+    """Distributed multipoles of the neutral molecule (GDMA punch) for species sp: the charges replace q0 (the
+    state Δq are kept) and the dipoles / quadrupoles are added to the permanent field and potential. An .itp file
+    gives the force-field charges of the MD (charges only)."""
+    if str(path).lower().endswith(".itp"):
+        # force-field charges of the MD (e.g. RESP): charges only, same atom order as the reference geometry
+        from .mdsetup import read_itp
+        from .morphology import guess_element
+        at = read_itp(path)["atoms"]
+        if len(at) != len(sp["symbols"]):
+            raise ValueError(f"{os.path.basename(path)}: {len(at)} atoms, {sp['name']} has {len(sp['symbols'])}")
+        el = [guess_element(a["name"]).capitalize() for a in at]
+        if el != [e.capitalize() for e in sp["symbols"]]:
+            raise ValueError(f"{os.path.basename(path)}: atom order differs from the reference geometry of {sp['name']}")
+        q = np.array([a["charge"] for a in at], float)
+        sp["q0"] = q
+        sp["notes"].append(f"neutral charges from {os.path.basename(path)} (total {q.sum():+.3f} e); the state Δq "
+                           "are kept")
+        return {"q": q, "q_total": float(q.sum())}
+    from .polar import multipole_set
+    mp = multipole_set(sp["symbols"], sp["Y"], path)
+    sp["mp"] = mp
+    sp["q0"] = np.asarray(mp["q"], float)
+    sp["notes"].append(f"distributed multipoles {os.path.basename(path)}: total charge {mp['q_total']:+.3f} e, "
+                       f"dipole {mp['dipole_D']:.2f} D, atom match RMSD {mp['rmsd']:.2f} Å")
+    return mp
 
 
 def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd=None):
@@ -211,6 +412,14 @@ def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd
     else:
         th = Thole(Xa, alpha, mol)
     F = th.charge_field(Q)
+    mps = _mp_sources([(m, sft, k + 1) for k, (m, sft) in enumerate(inner)]
+                      + [(m, sft, len(X) + k) for k, (m, sft) in enumerate(outer)], species)
+    phi_mp = 0.0
+    if mps is not None:                         # dipoles / quadrupoles of the environment (inner zone polarized)
+        from .polar import multipole_field_potential
+        Fm, _ = multipole_field_potential(Xa, mol, *mps)
+        F[:, :, 0] += Fm
+        _, phi_mp = multipole_field_potential(Xa[:nI], mol[:nI], *mps, field=False)
     if outer:                                   # permanent charges of the outer zone polarize the inner zone
         Xo = np.concatenate([m["X"] + s for m, s in outer])
         qo = np.concatenate([species[m["res"]]["q0"] for m, _ in outer])
@@ -225,7 +434,7 @@ def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd
         allX = np.concatenate([allX, Xo])
         allq = np.concatenate([allq, qo])
     d = Xa[:nI, None, :] - allX[None, :, :]
-    phi = (allq[None, :] / np.linalg.norm(d, axis=-1)).sum(1)
+    phi = (allq[None, :] / np.linalg.norm(d, axis=-1)).sum(1) + phi_mp
     cross_o = np.zeros(len(states))
     pol_o = np.zeros(len(states))
     if outer:

@@ -18,7 +18,7 @@ HAN = re.compile(r"[一-鿿]")
 SENT = re.compile(r"\b[a-z]{3,}\b(?:[ ,;:]+\b[a-z]{2,}\b){2,}")       # three or more lower-case English words
 CALLS = {"print", "progress", "on_progress", "report", "SystemExit", "ValueError", "RuntimeError", "FileNotFoundError",
          "KeyError", "FileExistsError", "add_argument", "add_parser", "warn", "warning", "ArgumentParser"}
-SKIP_FILES = {"_cli_i18n.py", "_cli_i18n_more.py", "_i18n_table.py", "i18n.py", "_sto6g.py"}
+SKIP_FILES = {"_cli_i18n.py", "_cli_i18n_more.py", "_cli_i18n_adv.py", "_cli_i18n_lat.py", "_cli_i18n_case.py", "_cli_i18n_v2.py", "_i18n_table.py", "i18n.py", "_sto6g.py"}
 FILE_CONTENT = re.compile(r"^\s*(#|rem |echo |where |@echo|if not|set |cd |%|\")|\\s|_黄昆因子|_矩阵|^中文$|^语言 / Language$")
 TECH = re.compile(r"(--[\w-]+|\S+\.(?:py|csv|json|xyz|cif|gjf|inp|out|log|fchk|t21|rkf|bat|sh|npz)\b|\b[A-Z][\w=/-]*=\S+|"
                   r"python -m \S+(?: \S+)*|pip install \S+|gmx \S+(?: -\S+ \S+)*|<[^>]+>|'[^']*'|\"[^\"]*\")")

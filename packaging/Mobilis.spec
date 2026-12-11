@@ -3,7 +3,8 @@
 import os
 root = os.path.abspath(os.path.join(SPECPATH, ".."))
 a = Analysis([os.path.join(root, "run_gui.py")], pathex=[root],
-             datas=[(os.path.join(root, "mobility_tool", "assets"), "mobility_tool/assets")],
+             datas=[(os.path.join(root, "mobility_tool", "assets"), "mobility_tool/assets"),
+                    (os.path.join(root, "mobility_tool", "cases"), "mobility_tool/cases")],
              hiddenimports=["matplotlib.backends.backend_tkagg", "skimage.measure._marching_cubes_lewiner",
                             "mobility_tool.scanflow", "mobility_tool.scananalysis", "mobility_tool.ceds", "mobility_tool.rigidmd", "mobility_tool.compare", "mobility_tool.polar", "mobility_tool.morphology", "mobility_tool.zindo", "scipy.special", "scipy.stats._qmc", "scipy.optimize"],
              excludes=["tests", "pytest", "IPython"])

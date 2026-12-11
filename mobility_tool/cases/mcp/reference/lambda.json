@@ -1,0 +1,26 @@
+{
+ "level": "B3LYP/6-31G(d) single points (density fitting) on GFN2-optimized S0 / cation / anion geometries",
+ "hole": {
+  "lambda1_eV": 0.0437423078048946,
+  "lambda2_eV": -0.00628231494708099,
+  "four_point_eV": 0.037459992857813616
+ },
+ "electron": {
+  "lambda1_eV": 0.11323517641790416,
+  "lambda2_eV": 0.002177567331421078,
+  "four_point_eV": 0.11541274374932524
+ },
+ "IP_vertical_eV": 6.594842713693605,
+ "IP_adiabatic_eV": 6.55110040588871,
+ "EA_vertical_eV": -0.4437913725923491,
+ "EA_adiabatic_eV": -0.3305561961744449,
+ "GFN2_four_point": {
+  "lambda_h_eV": 0.032,
+  "lambda_e_eV": 0.106
+ },
+ "recommended": {
+  "lambda_h_eV": 0.087,
+  "lambda_e_eV": 0.226,
+  "note": "lambda2 is near zero or negative because the GFN2 geometries are not B3LYP minima; 2*lambda1 (ion relaxation) is used as the estimate. Replace with the Gaussian four-point result (batch1-gen --transport jobs 08-11)."
+ }
+}

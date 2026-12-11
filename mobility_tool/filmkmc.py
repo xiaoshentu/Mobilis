@@ -13,14 +13,23 @@ Hop i → j:  ΔG_ij = ε_j − ε_i − q F·r_ij   (q = +1 hole, −1 electron
     Marcus  k = (2π/ħ) J² (4πλ k_BT)^−½ exp[−(ΔG + λ)²/(4λ k_BT)],  λ = λ_int + λ_out
     Miller–Abrahams  k = k_Marcus(ΔG = 0) · min(1, e^−ΔG/k_BT)
     mlj0    the T = 0 Jortner form (n ≥ 0, Poisson weights e^−S Sⁿ/n!): violates detailed balance; comparison only
+    mlj2    MLJ with separate neutral and charged vibrational frequencies of each species (λ1 ≠ λ2 of the four-point
+            method, --lam-split): forward λ1_i + λ2_j and backward λ1_j + λ2_i differ for unlike molecules; exact
+            Franck–Condon sums, detailed balance with the site energies (ratemlj2.py)
     λ_int of a pair = (λ_i + λ_j)/2 (λ of each species: the reorganization energy of the self-exchange).
 Couplings of several frames: J² averaged over the frames per pair (absent in a frame → 0); energies averaged per
 molecule (static disorder; the dynamic part averages out during a hop) — or every frame on its own.
 
-Exact zero-field mobility (single carrier, periodic in x, y): the walk is reversible with π_i ∝ e^−ε_i/kT;
+Exact zero-field mobility (single carrier, periodic in x, y): for rates that obey detailed balance (mlj, marcus,
+miller) the walk is reversible with π_i ∝ e^−ε_i/kT;
 homogenization gives D = ½ Σ_i π_i Σ_j k_ij u_ij u_ijᵀ, u_ij = r_ij + χ_j − χ_i, with the corrector χ from
 Σ_j π_i k_ij (r_ij + χ_j − χ_i) = 0 (a symmetric graph-Laplacian system). μ = D/k_BT. Free of statistical noise; z is
 not periodic (slab), so only the in-plane components are meaningful.
+Rates without detailed balance (mlj0) have neither a Boltzmann occupation nor a symmetric π_i k_ij, and a periodic
+network can even drift without a field. Their zero-field mobility is the linear response of the stationary master
+equation, μ_ab = q ∂v_a/∂F_b at F = 0 (central difference; v(0) ≠ 0 is reported as the drift without field), and
+the field-dependent mobility is q (v(F) − v(0))·F̂/|F|. exact_mobility refuses such rates (v1.71.2; before it
+symmetrized them and returned nearly the mlj value).
 
 μ(T): the same exact solution at several temperatures for the frozen film (static energies, ⟨J²⟩, λ_out of the MD
 temperature), fitted like experimental data: GDM ln μ = ln μ∞ − (2σ/3kT)², correlated disorder (3σ/5kT)², Arrhenius.
@@ -35,6 +44,7 @@ from .mobility import HBAR_EVS, KB_EV
 
 CARRIERS = ("hole", "electron")
 STATE = {"hole": "cation", "electron": "anion"}
+REVERSIBLE = ("mlj", "mlj2", "marcus", "miller")   # rate models that obey detailed balance
 
 
 # ---------------------------------------------------------------------------------------------- rates
@@ -177,7 +187,10 @@ def _species_params(lam, res, hw):
 def edge_rates(net, lam, lam_out, T, model="mlj", hw=0.2, field=(0, 0, 0)):
     """Directed edges (both directions) with rates. lam: see _species_params; a pair takes the mean of its two
     molecules. MLJ: λ_q in the quantum mode ħω, λ_cl + λ_out classical; Marcus / Miller–Abrahams: λ = sum of all.
-    field in V/cm."""
+    field in V/cm. mlj2: separate neutral / charged frequencies per species (ratemlj2.py)."""
+    if model == "mlj2":
+        from .ratemlj2 import edge_rates as _mlj2_rates
+        return _mlj2_rates(net, lam, lam_out, T, hw, field)
     q = 1.0 if net["carrier"] == "hole" else -1.0
     F = np.asarray(field, float) * 1e-8
     lq, lc, w = _species_params(lam, net["res"], hw)
@@ -202,11 +215,37 @@ def edge_rates(net, lam, lam_out, T, model="mlj", hw=0.2, field=(0, 0, 0)):
 
 
 # ---------------------------------------------------------------------------------------------- exact zero field
-def exact_mobility(net, i, j, r, k, T):
-    """Zero-field mobility tensor (cm²/Vs) of the periodic network, exact for a single carrier (see module doc)."""
+def detailed_balance_error(net, i, j, k, T):
+    """Largest relative asymmetry |π_i k_ij − π_j k_ji| / max of the two over the edges (π Boltzmann); 0 for rates
+    that obey detailed balance, 1 for an edge without its reverse. Edges with a negligible flux (below 10⁻¹² of the
+    largest) are ignored, so that underflowing uphill rates do not count."""
+    from scipy.sparse import coo_matrix, csr_matrix
+    n = len(net["eps"])
+    e = net["eps"]
+    w = np.exp(-(e - e.min()) / (KB_EV * T))
+    pi = w / w.sum()
+    A = csr_matrix(coo_matrix((pi[i] * k, (i, j)), shape=(n, n)))
+    B = A.T.tocsr()
+    a = np.asarray(A[i, j]).ravel()
+    b = np.asarray(B[i, j]).ravel()
+    if not len(a):
+        return 0.0
+    den = np.maximum(a, b)
+    use = den > 1e-12 * den.max()                     # edges whose flux underflows on both sides do not count
+    return float(np.max(np.abs(a - b)[use] / den[use]))
+
+
+def exact_mobility(net, i, j, r, k, T, check=True):
+    """Zero-field mobility tensor (cm²/Vs) of the periodic network, exact for a single carrier (see module doc).
+    Only for rates with detailed balance: others raise ValueError (use linear_response_mobility)."""
     from scipy.sparse import coo_matrix, csr_matrix
     from scipy.sparse.csgraph import connected_components
     from scipy.sparse.linalg import spsolve
+    if check:
+        err = detailed_balance_error(net, i, j, k, T)
+        if err > 1e-6:
+            raise ValueError(f"the rates violate detailed balance (largest asymmetry of π_i k_ij {err:.1e}): the "
+                             "homogenization solution does not apply; use linear_response_mobility (rate mlj0)")
     n = len(net["eps"])
     kt = KB_EV * T
     e = net["eps"]
@@ -240,19 +279,14 @@ def exact_mobility(net, i, j, r, k, T):
             "n_eff_sites": float(1 / np.sum(pi ** 2)), "eps_eq_eV": float(pi @ (e - e.mean()))}
 
 
-def steady_state_mobility(net, i, j, r, k, field, T=300.0):
-    """Exact mobility along the field from the stationary master equation of the periodic network (single carrier):
-    Σ_j (p_j k_ji − p_i k_ij) = 0 in each connected part, Σ p = 1;  v = Σ_ij p_i k_ij r_ij,  μ = q v·F̂/|F|.
-    Any field strength; no noise. Disconnected parts (e.g. isolated stacks) are solved separately and weighted by
-    their zero-field Boltzmann occupation (a carrier starting in equilibrium never leaves its part)."""
+def stationary_occupation(net, i, j, k, T=300.0):
+    """Stationary occupation p of the master equation Σ_j (p_j k_ji − p_i k_ij) = 0 in each connected part, the
+    parts weighted by their zero-field Boltzmann occupation (a carrier starting in equilibrium never leaves its
+    part). Returns (p, number of parts, part label of each site)."""
     from scipy.sparse import coo_matrix, csr_matrix
     from scipy.sparse.csgraph import connected_components
     from scipy.sparse.linalg import spsolve
     n = len(net["eps"])
-    F = np.asarray(field, float)
-    Fv = np.linalg.norm(F)
-    if Fv == 0:
-        raise ValueError("field must be non-zero (use exact_mobility at zero field)")
     A = csr_matrix(coo_matrix((np.ones(len(i)), (i, j)), shape=(n, n)))
     ncomp, lab = connected_components(A, directed=False)
     kt = KB_EV * T
@@ -281,10 +315,68 @@ def steady_state_mobility(net, i, j, r, k, field, T=300.0):
         pc = np.maximum(np.real(pc), 0)
         p[mem] = wc * pc / pc.sum()
     p /= p.sum()
+    return p, int(ncomp), lab
+
+
+def drift_velocity(net, i, j, r, k, T=300.0):
+    """Stationary drift velocity (cm/s, vector) for the given rates; zero without field for rates with detailed
+    balance."""
+    p, _, _ = stationary_occupation(net, i, j, k, T)
+    return (p[i] * k) @ (r * 1e-8)
+
+
+def steady_state_mobility(net, i, j, r, k, field, T=300.0, v0=None):
+    """Exact mobility along the field from the stationary master equation of the periodic network (single carrier):
+    Σ_j (p_j k_ji − p_i k_ij) = 0 in each connected part, Σ p = 1;  v = Σ_ij p_i k_ij r_ij,  μ = q (v − v0)·F̂/|F|.
+    Any field strength; no noise. Disconnected parts (e.g. isolated stacks) are solved separately and weighted by
+    their zero-field Boltzmann occupation. v0: drift without field (cm/s), to be subtracted for rates without
+    detailed balance (drift_velocity with the zero-field rates); None = 0."""
+    F = np.asarray(field, float)
+    Fv = np.linalg.norm(F)
+    if Fv == 0:
+        raise ValueError("field must be non-zero (use exact_mobility at zero field)")
+    p, ncomp, _ = stationary_occupation(net, i, j, k, T)
     q = 1.0 if net["carrier"] == "hole" else -1.0
     v = (p[i] * k) @ (r * 1e-8)                                              # cm/s
-    return {"mu_field": float(q * v @ (F / Fv) / Fv), "velocity_cm_s": v, "field_V_cm": float(Fv),
+    dv = v - (np.zeros(3) if v0 is None else np.asarray(v0, float))
+    return {"mu_field": float(q * dv @ (F / Fv) / Fv), "velocity_cm_s": v, "field_V_cm": float(Fv),
             "components": int(ncomp)}
+
+
+def linear_response_mobility(net, lam, lam_out, T, model="mlj0", hw=0.2, dF=1e3):
+    """Zero-field mobility tensor for any rates (needed for rates without detailed balance, mlj0): μ_ab =
+    q [v_a(+dF b̂) − v_a(−dF b̂)] / 2dF from the stationary master equation (exact up to O(dF²)); b over x, y and z
+    when the network is z-periodic. Same keys as exact_mobility plus the drift without field."""
+    q = 1.0 if net["carrier"] == "hole" else -1.0
+    i0, j0, r0, k0 = edge_rates(net, lam, lam_out, T, model, hw)
+    p0, ncomp, lab = stationary_occupation(net, i0, j0, k0, T)
+    v0 = (p0[i0] * k0) @ (r0 * 1e-8)
+    mu = np.zeros((3, 3))
+    axes = (0, 1, 2) if net.get("z_periodic") else (0, 1)
+    for b in axes:
+        vv = []
+        for s_ in (1.0, -1.0):
+            F = np.zeros(3)
+            F[b] = s_ * dF
+            ii, jj, rr, kk = edge_rates(net, lam, lam_out, T, model, hw, tuple(F))
+            p, _, _ = stationary_occupation(net, ii, jj, kk, T)
+            vv.append((p[ii] * kk) @ (rr * 1e-8))
+        mu[:, b] = q * (vv[0] - vv[1]) / (2 * dF)
+    e = net["eps"]
+    big = float(np.bincount(lab, weights=p0).max())
+    return {"mu_tensor_cm2_Vs": mu, "mu_inplane": float((mu[0, 0] + mu[1, 1]) / 2), "D_tensor_cm2_s": None,
+            "components": ncomp, "occupation_largest_cluster": big, "n_eff_sites": float(1 / np.sum(p0 ** 2)),
+            "eps_eq_eV": float(p0 @ (e - e.mean())), "zero_field_drift_cm_s": v0, "method": "linear response",
+            "dF_V_cm": float(dF)}
+
+
+def zero_field_mobility(net, lam, lam_out, T, model="mlj", hw=0.2):
+    """exact_mobility for rates with detailed balance, linear_response_mobility otherwise."""
+    if model in REVERSIBLE:
+        out = exact_mobility(net, *edge_rates(net, lam, lam_out, T, model, hw), T)
+        out["method"] = "homogenization"
+        return out
+    return linear_response_mobility(net, lam, lam_out, T, model, hw)
 
 
 # ---------------------------------------------------------------------------------------------- KMC
@@ -379,7 +471,7 @@ def solve(net, lam, lam_out, T, model="mlj", hw=0.2):
     """Exact zero-field mobility plus two ablations: no energetic disorder (ε = const per species) and energies
     shuffled within each species (same σ, no spatial correlation; mean of 5 shuffles)."""
     i, j, r, k = edge_rates(net, lam, lam_out, T, model, hw)
-    out = exact_mobility(net, i, j, r, k, T)
+    out = zero_field_mobility(net, lam, lam_out, T, model, hw)
     out["z_periodic"] = bool(net.get("z_periodic"))
     if out["z_periodic"]:
         out["mu_zz"] = float(out["mu_tensor_cm2_Vs"][2][2])
@@ -389,8 +481,7 @@ def solve(net, lam, lam_out, T, model="mlj", hw=0.2):
     flat = e0.copy()
     for s_ in set(net["res"]):
         flat[res == s_] = e0[res == s_].mean()
-    out["mu_no_energy_disorder"] = exact_mobility(dict(net, eps=flat), *edge_rates(dict(net, eps=flat), lam, lam_out,
-                                                                                   T, model, hw), T)["mu_inplane"]
+    out["mu_no_energy_disorder"] = zero_field_mobility(dict(net, eps=flat), lam, lam_out, T, model, hw)["mu_inplane"]
     rng = np.random.default_rng(3)
     sh = []
     for _ in range(5):
@@ -399,7 +490,7 @@ def solve(net, lam, lam_out, T, model="mlj", hw=0.2):
             m = np.where(res == s_)[0]
             e[m] = rng.permutation(e0[m])
         n2 = dict(net, eps=e)
-        sh.append(exact_mobility(n2, *edge_rates(n2, lam, lam_out, T, model, hw), T)["mu_inplane"])
+        sh.append(zero_field_mobility(n2, lam, lam_out, T, model, hw)["mu_inplane"])
     out["mu_shuffled"] = float(np.exp(np.mean(np.log(np.maximum(sh, 1e-300)))))
     out["mu_shuffled_range"] = [float(min(sh)), float(max(sh))]
     kt = KB_EV * T
@@ -423,14 +514,86 @@ def temperature_scan(net, lam, lam_out, temps, model="mlj", hw=0.2):
     rates and the Boltzmann occupation change."""
     rows = []
     for T in temps:
-        e = edge_rates(net, lam, lam_out, T, model, hw)
-        m = exact_mobility(net, *e, T)
+        m = zero_field_mobility(net, lam, lam_out, T, model, hw)
         row = {"T": float(T), "mu_inplane": m["mu_inplane"], "n_eff_sites": m["n_eff_sites"],
                "eps_eq_eV": m["eps_eq_eV"], "occupation_largest_cluster": m["occupation_largest_cluster"]}
         if net.get("z_periodic"):
             row["mu_zz"] = float(m["mu_tensor_cm2_Vs"][2][2])
         rows.append(row)
     return rows
+
+
+ND_TEMPS = tuple(range(300, 1001, 50))
+
+
+def nondispersive_extrapolation(net, lam, lam_out, targets, model="mlj", hw=0.2, temps=ND_TEMPS, n_min=20.0,
+                                n_fit=5):
+    """Mobility of the non-dispersive (large-system) limit from a small film, as in Lukyanov and Andrienko (Phys. Rev. B
+    82, 193202, 2010) and Mondal et al. (Chem. Phys. Rev. 2, 031304, 2021): the exact zero-field mobility of the frozen
+    film is computed at raised temperatures, the lowest n_fit temperatures at which at least n_min sites are
+    effectively occupied (the carrier samples the density of states, not a few deep sites of the cell) are fitted with
+    ln μ = a − (2σ/3kT)², and the fit is extrapolated to the target temperatures. Returns a dict; "ok" is False when
+    fewer than three temperatures qualify."""
+    rows = temperature_scan(net, lam, lam_out, temps, model, hw)
+    out = {"n_min": float(n_min), "temps_scanned": [float(t) for t in temps],
+           "scan": [{k: x[k] for k in ("T", "mu_inplane", "n_eff_sites") if k in x} | (
+               {"mu_zz": x["mu_zz"]} if "mu_zz" in x else {}) for x in rows]}
+    good = sorted((x for x in rows if x["n_eff_sites"] >= n_min and x["mu_inplane"] > 0), key=lambda x: x["T"])
+    if len(good) < 3:
+        out["ok"] = False
+        return out
+    use = good[:n_fit]
+    T = np.array([x["T"] for x in use])
+    b2 = (1 / (KB_EV * T)) ** 2
+    out.update({"ok": True, "T_fit": [float(t) for t in T], "n_eff_fit": [float(x["n_eff_sites"]) for x in use]})
+    for key in ("mu_inplane", "mu_zz"):
+        if not all(key in x and x[key] > 0 for x in use):
+            continue
+        y = np.log([x[key] for x in use])
+        c = np.polyfit(b2, y, 1)
+        p = np.polyval(c, b2)
+        r2 = float(1 - np.sum((y - p) ** 2) / max(np.sum((y - y.mean()) ** 2), 1e-300))
+        out[key] = {"sigma_GDM_eV": float(1.5 * np.sqrt(max(-c[0], 0.0))), "r2": r2,
+                    "mu_extrap": {f"{float(t):g}": float(np.exp(np.polyval(c, (1 / (KB_EV * t)) ** 2)))
+                                  for t in targets}}
+    return out
+
+
+N_EFF_MIN = 20.0
+
+
+def mobility_report(r, T):
+    """The mobility to quote (v2.0): the direct exact solution when the film is large enough (at least N_EFF_MIN
+    effectively occupied sites), otherwise the range between the direct solution and the non-dispersive extrapolation
+    (Mobilis 2 paper: above σ/kT ≈ 4 a cell of a few hundred molecules is not converged, so a single value is not
+    meaningful). Returns {mu, low, high, converged, n_eff_sites, sigma_kT, reason, [mu_zz, low_zz, high_zz]}."""
+    kt = KB_EV * T
+    out = {"mu": float(r["mu_inplane"]), "n_eff_sites": float(r["n_eff_sites"]),
+           "sigma_kT": float(r["sigma_eV"] / kt), "T": float(T)}
+    nd = r.get("nondispersive") or {}
+    key = f"{float(T):g}"
+    ok = r["n_eff_sites"] >= N_EFF_MIN
+    for sfx, mk in (("", "mu_inplane"), ("_zz", "mu_zz")):
+        d = r.get(mk)
+        if d is None:
+            continue
+        ex = (nd.get(mk) or {}).get("mu_extrap", {}).get(key) if nd.get("ok") else None
+        if sfx:
+            out["mu_zz"] = float(d)
+        if ok or ex is None:
+            out["low" + sfx], out["high" + sfx] = float(d), float(d)
+        else:
+            out["low" + sfx], out["high" + sfx] = float(min(d, ex)), float(max(d, ex))
+        if ex is not None:
+            out["extrapolated" + sfx] = float(ex)
+    out["converged"] = bool(ok)
+    if ok:
+        out["reason"] = "converged"
+    elif nd.get("ok"):
+        out["reason"] = "finite size: range direct – extrapolated"
+    else:
+        out["reason"] = "finite size: no extrapolation possible"
+    return out
 
 
 def fit_temperature(T, mu, sigma=None, n_eff=None, n_min=20.0):

@@ -157,12 +157,12 @@ class JobQueue:
             try:
                 if str(g).endswith(".sh"):
                     if not self.ams_info:
-                        raise RuntimeError("未设置 ADF/AMS 安装位置（工具 → 程序路径设置）")
+                        raise RuntimeError("未设置 ADF/AMS 安装位置（计算作业 → 程序路径设置）")
                     from .programs import run_adf_script
                     ok, out, msg = run_adf_script(self.ams_info, g, self.scratch, self.stop_event)
                 else:
                     if not self.info:
-                        raise RuntimeError("未找到高斯程序（工具 → 程序路径设置）")
+                        raise RuntimeError("未找到高斯程序（计算作业 → 程序路径设置）")
                     ok, out, msg = run_one(self.info, g, self.scratch, stop_event=self.stop_event)
             except Exception as exc:  # noqa: BLE001
                 ok, out, msg = False, None, str(exc)

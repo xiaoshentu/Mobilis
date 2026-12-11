@@ -10,7 +10,7 @@ readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
 authors = [{name = "Yarui Shi"}]
 requires-python = ">=3.9"
-dependencies = ["numpy>=1.20", "scipy>=1.7", "matplotlib>=3.5", "scikit-image>=0.19"]
+dependencies = ["numpy>=1.20", "scipy>=1.7", "matplotlib>=3.5", "scikit-image>=0.19", "networkx>=2.6"]
 
 keywords = ["organic semiconductors", "charge transport", "transfer integrals", "Marcus theory", "kinetic Monte Carlo",
             "transient localization", "TVCF", "TADF", "deformation potential"]
@@ -45,4 +45,9 @@ packages = ["mobility_tool"]
 version = {attr = "mobility_tool.__version__"}
 
 [tool.setuptools.package-data]
-mobility_tool = ["assets/*", "assets/gaussian_win/*", "*.npz"]
+mobility_tool = ["assets/*", "assets/gaussian_win/*", "*.npz", "cases/*/*", "cases/*/*/*"]
+
+[tool.pytest.ini_options]
+# the test scripts are collected by tests/conftest.py and run as subprocesses, never imported
+python_files = ["pytest_*.py"]
+testpaths = ["tests"]

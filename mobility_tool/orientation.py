@@ -76,14 +76,16 @@ def _heavy(sym):
     return np.array([s != "H" for s in sym])
 
 
-def film_theta(path, ref_sym, ref_X, mu, resname=None, normal=(0, 0, 1), frames=None, z_window=None):
+def film_theta(path, ref_sym, ref_X, mu, resname=None, normal=(0, 0, 1), frames=None, z_window=None, fit_atoms=None,
+               max_rmsd=1.5):
     """Θ of the emitter residues of a film (.gro / .pdb; all frames unless `frames`). The residue atom order must be
     that of the reference (the itp order = the Gaussian input order). z_window: (z_min, z_max) Å of the centroids
-    (e.g. leave out the substrate interface and the free surface). Returns dict with Θ, S, per-molecule cos²θ."""
+    (e.g. leave out the substrate interface and the free surface). fit_atoms (0-based) / max_rmsd: as in
+    refractive.film_tensor (flexible molecules). Returns dict with Θ, S, per-molecule cos²θ."""
     from .morphology import kabsch_batch, read_trajectory, split_residues, unwrap
     fr = read_trajectory(path, None, frames)
     ref_X = np.asarray(ref_X, float)
-    hv = _heavy(ref_sym)
+    hv = _heavy(ref_sym) if fit_atoms is None else np.asarray(fit_atoms, int)
     vecs, zs = [], []
     nres = None
     for f in fr:
@@ -93,8 +95,9 @@ def film_theta(path, ref_sym, ref_X, mu, resname=None, normal=(0, 0, 1), frames=
         nres = len(res)
         P = np.array([unwrap(f["X"][idx], f["box"]) for _, idx in res])
         R, t, rmsd = kabsch_batch(P[:, hv], ref_X[hv])
-        if rmsd.max() > 1.5:
-            raise ValueError(f"{path}: mapping RMSD up to {rmsd.max():.2f} Å — atom order differs from the reference")
+        if rmsd.max() > max_rmsd:
+            raise ValueError(f"{path}: mapping RMSD up to {rmsd.max():.2f} Å — atom order differs from the reference, "
+                             "or the molecule is flexible: fit on its rigid core (--fit-atoms) or raise --max-rmsd")
         vecs.append(np.einsum("mab,b->ma", R, mu))
         zs.append(P.mean(1) @ (np.asarray(normal, float) / np.linalg.norm(normal)))
     V, Z = np.concatenate(vecs), np.concatenate(zs)

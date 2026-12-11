@@ -225,6 +225,8 @@ def eht_from_file(dimer=None, n_a=None, mono_a=None, mono_b=None, **kw):
 # 快速实现：单体缓存 + 只计算分子间重叠块
 # ----------------------------------------------------------------------------------------------
 _MONO_CACHE = {}
+_MONO_CACHE_BYTES = [0]
+MONO_CACHE_LIMIT = 768 * 2 ** 20     # bytes of cached monomer orbitals (a film of a few hundred flexible molecules)
 _S3_ = np.sqrt(3.0)
 
 
@@ -241,9 +243,14 @@ def monomer(symbols, coords, charge=0, **kw):
     if hit is None:
         r = eht(symbols, coords, charge, **kw)
         hit = {"e": r["e"], "C": r["C"], "nocc": r["nocc"], "odd": r["odd"], "nbf": r["nbf"]}
-        if len(_MONO_CACHE) > 64:
-            _MONO_CACHE.clear()
+        size = hit["C"].nbytes + hit["e"].nbytes
+        while _MONO_CACHE and _MONO_CACHE_BYTES[0] + size > MONO_CACHE_LIMIT:   # least recently used first
+            old = _MONO_CACHE.pop(next(iter(_MONO_CACHE)))
+            _MONO_CACHE_BYTES[0] -= old["C"].nbytes + old["e"].nbytes
         _MONO_CACHE[key] = hit
+        _MONO_CACHE_BYTES[0] += size
+    else:
+        _MONO_CACHE[key] = _MONO_CACHE.pop(key)                                # mark as recently used
     return dict(hit, shells=shells)
 
 
@@ -296,8 +303,19 @@ def _coupling_block(A, B, **kw):
     return sab, kk * sab * hs / 2
 
 
+def multi_orbital_coupling(cA, eA, cB, eB, sab, hab):
+    """J_eff = √(Σ_ij J_eff,ij² / (N_A N_B)) over the orbital columns of cA (N_A) and cB (N_B); J_eff,ij Löwdin-
+    orthogonalized. Invariant under any unitary mixing within each orbital group (exactly for the unorthogonalized J,
+    to O(S²) for J_eff): near-degenerate frontier orbitals, e.g. the two triarylamine halves of TAPC. Same units as
+    the energies."""
+    J = cA.T @ hab @ cB
+    S = cA.T @ sab @ cB
+    jeff = (J - 0.5 * (eA[:, None] + eB[None, :]) * S) / (1 - S ** 2)
+    return float(np.sqrt((jeff ** 2).sum() / jeff.size))
+
+
 def eht_transfer_integrals(atoms_a, atoms_b, charge_a=0, charge_b=0, orbitals=("HOMO", "LUMO"), esd=True,
-                           _mono_b=None, _mono_a=None, pi=False, **kw):
+                           _mono_b=None, _mono_a=None, pi=False, n_orb=1, **kw):
     """atoms: [(元素, x, y, z)] (Å)。返回 J_eff、J、S、位点能 (meV/eV)，esd=True 时另给能级分裂结果。
     与 eht_transfer_integrals_full 数值一致，但单体结果被缓存，且只计算分子间的重叠块。"""
     import re
@@ -329,6 +347,14 @@ def eht_transfer_integrals(atoms_a, atoms_b, charge_a=0, charge_b=0, orbitals=("
         ea, eb = float(A["e"][ia]), float(B["e"][ib])
         jeff = (j - 0.5 * (ea + eb) * s_) / (1 - s_ ** 2)
         res[lab.upper()] = {"J_eff_meV": jeff * 1000, "J_raw_meV": j * 1000, "S_AB": s_, "e_A_eV": ea, "e_B_eV": eb}
+    if n_orb > 1:                                    # HOMO … HOMO-(n-1) and LUMO … LUMO+(n-1) of each molecule
+        for lab, ka, kb in (("HOMO", range(A["nocc"] - n_orb, A["nocc"]), range(B["nocc"] - n_orb, B["nocc"])),
+                            ("LUMO", range(A["nocc"], A["nocc"] + n_orb), range(B["nocc"], B["nocc"] + n_orb))):
+            if lab in res:
+                ka, kb = list(ka), list(kb)
+                res[lab]["J_multi_meV"] = 1000 * multi_orbital_coupling(A["C"][:, ka], A["e"][ka], B["C"][:, kb],
+                                                                        B["e"][kb], sab, hab)
+                res[lab]["n_orb"] = n_orb
     if not pi:
         pa = pi_frontier(A, sa, xa)
         if pa[2]["pi_HOMO"] < 0.5 or pa[2]["pi_LUMO"] < 0.5:
@@ -407,3 +433,4 @@ def pi_frontier(mono, symbols, coords, threshold=0.5, window=6):
 
 def clear_cache():
     _MONO_CACHE.clear()
+    _MONO_CACHE_BYTES[0] = 0

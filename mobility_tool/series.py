@@ -155,18 +155,37 @@ def plot(rows, path):
 # ------------------------------------------------------------------------------------------ EQE decomposition
 
 
-def eqe_rows(paths, exp=None):
+def eqe_rows(paths, exp=None, singlet_fraction=None):
     """One row per outcouple --out JSON: Θ, F, η_out, η_exc (or q_eff), EQE, measured EQE and the implied γ·χ =
-    EQE_exp / (η_out · η_exc). exp: {name: EQE_max %} overrides / supplies the measured values."""
+    EQE_exp / (η_out · η_exc). exp: {name: EQE_max %} overrides / supplies the measured values.
+    singlet_fraction: recompute η_exc with this fraction of singlet excitons where the JSON allows it (TADF rates
+    stored, or a fluorescent emitter with χ = singlet fraction); other rows keep their values."""
+    from .outcoupling import eta_exc
     rows = []
     for p in paths:
         js = json.load(open(p, encoding="utf-8"))
-        e, o = js["eqe"], js["optics"]
+        e, o = dict(js["eqe"]), js["optics"]
         name = js.get("name") or os.path.splitext(os.path.basename(p))[0].replace("_outcouple", "").replace("_oc", "")
+        sf_used = e.get("singlet_fraction")
+        if singlet_fraction is not None:
+            g = e.get("gamma", 1.0)
+            if e.get("rates"):
+                rt = e["rates"]
+                ex_new = eta_exc(rt["k_r"], rt["k_nrS"], rt["k_isc"], rt["k_risc"], rt["k_nrT"], o["F"],
+                                 singlet_fraction)[0]
+                e.update(eta_exc=ex_new, EQE=g * ex_new * o["eta_out"])
+                sf_used = singlet_fraction
+            elif js.get("emitter") == "fluorescent" and "q_eff" in e:
+                e.update(chi=singlet_fraction, EQE=g * singlet_fraction * e["q_eff"] * o["eta_out"])
+                sf_used = singlet_fraction
         ex = e.get("eta_exc", e.get("q_eff"))
+        if "eta_exc" not in e and js.get("emitter") == "fluorescent":
+            ex = e.get("chi", 1.0) * e["q_eff"]
         r = {"name": name, "theta": js["theta"], "F": o["F"], "eta_out": o["eta_out"], "eta_exc": ex,
              "EQE": e["EQE"], "air": o["air"], "substrate": o["substrate"],
              "waveguide": o["waveguide_absorption"], "spp": o["evanescent_spp"], "source": p}
+        if sf_used is not None:
+            r["singlet_fraction"] = sf_used
         x = (exp or {}).get(name, js.get("exp_eqe"))
         if x is not None:
             r["EQE_exp"] = x / 100.0
@@ -183,7 +202,7 @@ def eqe_rows(paths, exp=None):
 
 def eqe_write(rows, corr, prefix):
     keys = ["name", "theta", "F", "eta_out", "eta_exc", "EQE", "EQE_exp", "gamma_chi", "air", "substrate",
-            "waveguide", "spp"]
+            "waveguide", "spp"] + (["singlet_fraction"] if any("singlet_fraction" in r for r in rows) else [])
     with open(prefix + ".csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
         w.writerow(keys)

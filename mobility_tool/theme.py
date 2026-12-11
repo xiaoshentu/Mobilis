@@ -209,7 +209,7 @@ def apply_theme(root, scale=None):
     st.configure("Tool.Toolbutton", background=P["toolbar"], foreground=P["text"], padding=(8, 3), font=(ui, sz(B)))
     st.map("Tool.Toolbutton", background=[("selected", P["tool_sel"]), ("active", P["tool_hover"])])
     st.configure("ToolSep.TFrame", background=P["toolsep"])
-    # 性质领域 (电荷传输 / 光物理 / 薄膜与器件 / 结构 / 计算作业)：工具栏按钮文字、总览卡片的色头与链接
+    # 功能领域 (结构与建模 / 电荷输运 / 发光与激发态 / 薄膜与形貌 / 器件与光学 / 计算作业 / 汇总与对比)：工具栏按钮文字、总览卡片的色头与链接
     from .gui_domains import DOMAINS
     st.configure("Domain.TMenubutton", background=P["toolbar"], padding=(9, 3), relief="flat", borderwidth=1,
                  bordercolor=P["toolbar"], lightcolor=P["toolbar"], darkcolor=P["toolbar"], arrowcolor=P["muted"],

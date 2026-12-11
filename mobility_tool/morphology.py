@@ -567,7 +567,8 @@ class Morphology:
                 if on_progress and I % 10 == 0:
                     on_progress(f"极化位点能 {I}/{self.M}")
                 Xm, ci = P.box_cluster(self.com, self.X, shifts, I, R)
-                e, _ = P._cluster_energies(Xm, ci, a1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]})
+                e, _ = P._cluster_energies(Xm, ci, a1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]},
+                                           mp=charges.get("mp"))
                 Eh[I], Ee[I] = e["h"]["total"], e["e"]["total"]
         else:
             raise ValueError("位点能方式应为 static 或 polar")

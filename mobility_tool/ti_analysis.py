@@ -177,6 +177,24 @@ def degenerate_coupling(data, carrier="hole", tol_ev=0.01, window=6):
     return _to_ev(data, np.sqrt(acc / (len(LA) * len(LB)))) * 1000, len(LA), len(LB)
 
 
+def block_coupling(data, carrier="hole", n=2):
+    """√(Σ J_eff,ij² / n²) over HOMO … HOMO-(n-1) (hole) or LUMO … LUMO+(n-1) (electron) of A and B, in meV: the
+    multi-orbital coupling of film-couplings --orbitals n, from the DFT Fock matrix of the dimer."""
+    idx = {}
+    for w, nocc in (("A", data["noccA"]), ("B", data["noccB"])):
+        idx[w] = list(range(nocc - n, nocc)) if carrier == "hole" else list(range(nocc, nocc + n))
+    acc = 0.0
+    for i in idx["A"]:
+        a = data["cA"][:, i]
+        ei = _site(data, "A", i)
+        for j in idx["B"]:
+            b = data["cB"][:, j]
+            ej = _site(data, "B", j)
+            jj, ss = float(a @ data["F"] @ b), float(a @ data["S"] @ b)
+            acc += ((jj - 0.5 * (ei + ej) * ss) / (1 - ss * ss)) ** 2
+    return _to_ev(data, np.sqrt(acc / n ** 2)) * 1000
+
+
 def level_matrix(data, n_levels=2):
     """多能级转移积分矩阵：[(A 标签, B 标签, S, e_i, e_j, J, J_eff, e_i,eff, e_j,eff)]，能量单位 eV / meV。"""
     la = orbital_labels(data["noccA"], data["cA"].shape[1], n_levels)

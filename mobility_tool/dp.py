@@ -88,6 +88,9 @@ def fit_table(path, dim=3, size=None):
         for car, col in (("hole", "vbm_ev"), ("electron", "cbm_ev")):
             if all(r.get(col) for r in rows):
                 res[car] = fit_axis(st, en, [float(r[col]) for r in rows], sz, dim)
+                e = np.asarray(st, float)
+                res[car]["strain_max"] = float(np.abs(e / 100 if np.abs(e).max() > 0.2 else e).max())
+                res[car]["n_points"] = len(st)
         if not res:
             res["none"] = fit_axis(st, en, None, sz, dim)
         out[ax] = res
@@ -108,6 +111,40 @@ def bardeen_shockley(C, E1, m_eff, T=300.0, dim=3, m_d=None):
         md = (m_d if m_d is not None else m_eff) * ME
         mu = E_CH * HBAR ** 3 * C / (kT * m * md * E1j ** 2)
     return mu * 1e4
+
+
+def lang_2d(Cx, Cy, Ex, Ey, mx, my, T=300.0):
+    """Anisotropic 2D deformation-potential mobilities (μ_x, μ_y) / cm² V⁻¹ s⁻¹ of H. Lang, S. Zhang, Z. Liu,
+    Phys. Rev. B 94, 235306 (2016): a carrier moving along x is scattered by acoustic phonons of all directions, so
+    both elastic constants (N/m) and both deformation potentials (eV) enter,
+        μ_x = e ħ³ (5C_x + 3C_y)/8 / [k_BT m_x^{3/2} m_y^{1/2} (9E_x² + 7E_xE_y + 4E_y²)/20]
+    and x ↔ y for μ_y. For C_x = C_y and E_x = E_y it reduces to the isotropic 2D Bardeen–Shockley form."""
+    kT = KB_EV * T * E_CH
+    ex, ey = Ex * E_CH, Ey * E_CH
+    mxk, myk = mx * ME, my * ME
+    mux = E_CH * HBAR ** 3 * (5 * Cx + 3 * Cy) / 8 / (kT * mxk ** 1.5 * myk ** 0.5 *
+                                                       (9 * ex ** 2 + 7 * ex * ey + 4 * ey ** 2) / 20)
+    muy = E_CH * HBAR ** 3 * (3 * Cx + 5 * Cy) / 8 / (kT * mxk ** 0.5 * myk ** 1.5 *
+                                                       (4 * ex ** 2 + 7 * ex * ey + 9 * ey ** 2) / 20)
+    return mux * 1e4, muy * 1e4
+
+
+def checks(fit, dim=3):
+    """Common misuses of deformation-potential theory found in a fitted axis (list of short warnings)."""
+    out = []
+    if fit.get("n_points", 99) < 5:
+        out.append(f"only {fit['n_points']} strain points: use at least 5 (e.g. −1 … +1 % in 0.5 % steps)")
+    if fit.get("strain_max", 0) > 0.021:
+        out.append(f"strain up to {100 * fit['strain_max']:.1f} %: the linear regime of E₁ is usually ≤ 1–1.5 %")
+    if abs(fit.get("E1", 0)) > 10:
+        out.append(f"|E₁| = {abs(fit['E1']):.1f} eV is unusually large for a molecular crystal: band edges must be "
+                   "referenced to the vacuum level or a core level of each strained cell")
+    if abs(fit.get("E1", 1)) < 0.2:
+        out.append(f"|E₁| = {abs(fit.get('E1', 0)):.2f} eV is very small: the mobility diverges as 1/E₁², other "
+                   "scattering (optical, intramolecular modes) then limits transport")
+    if fit.get("rms_edge_meV", 0) > 5:
+        out.append(f"band-edge fit residual {fit['rms_edge_meV']:.0f} meV: noisy or non-linear band edges")
+    return out
 
 
 # ----------------------------------------------------------------------------------------------
@@ -182,6 +219,51 @@ def boltzmann_dp(E, V, volume, C, E1, T=300.0, directions=None, dim=3, smear=0.5
         mu = (w * vb ** 2 / inv_tau).sum() / Z / kT                                      # m² / (V s)
         out.append(mu * 1e4)
     return np.array(out)
+
+
+def boltzmann_extras(E, V, volume, C, E1, T=300.0, direction=(1, 0, 0), dim=3, density_cm3=1e18, carrier="hole",
+                     smear=0.25):
+    """Hall factor and Seebeck coefficient on the same band and DP relaxation time as boltzmann_dp.
+    r_H ≈ ⟨τ² v²⟩⟨v²⟩ / ⟨τ v²⟩² (Boltzmann averages; exact for a single isotropic parabolic band, an estimate
+    otherwise); μ_Hall = r_H μ_drift. Seebeck (non-degenerate carriers of concentration n, cm⁻³ in 3D, cm⁻² in 2D):
+    S = ±(k_B/e) [⟨τ v² ε⟩/(⟨τ v²⟩ k_BT) − η], η = ln(n / N_eff), N_eff = 2 Σ_k e^{−ε/k_BT} / (N_k V);
+    positive for holes. Returns dict with r_H, S_uV_K, eta, N_eff."""
+    kT = KB_EV * T
+    d = np.asarray(direction, float)
+    d = d / np.linalg.norm(d)
+    e = E.ravel() - E.min()
+    v = V.reshape(-1, 3)
+    nk = E.shape[0]
+    de = kT / 40
+    top = min(e.max(), 30 * kT)
+    sel = e <= top
+    bins = np.arange(0, top + 2 * de, de)
+    h, _ = np.histogram(e[sel], bins=bins)
+    sig = max(smear, 1e-3) * kT
+    x = np.arange(-int(4 * sig / de), int(4 * sig / de) + 1) * de
+    ker = np.exp(-x ** 2 / (2 * sig ** 2))
+    ker = ker / ker.sum()
+    h = np.convolve(h, ker, mode="same") / np.convolve(np.ones(len(h)), ker, mode="same")
+    g = h / (nk * volume * de)
+    idx = np.minimum((e[sel] / de).astype(int), len(g) - 1)
+    gk = np.maximum(g[idx], 1e-300)
+    w = np.exp(-e[sel] / kT)
+    cu = C * (GPA_TO_EV_A3 if dim == 3 else NM_TO_EV_A2)
+    tau = HBAR_EVS * cu / (2 * np.pi * kT * E1 ** 2 * gk)
+    vb2 = (v[sel] @ d) ** 2
+    a1 = (w * tau * vb2).sum()
+    rH = float((w * tau ** 2 * vb2).sum() * (w * vb2).sum() / a1 ** 2)
+    eps_tr = float((w * tau * vb2 * e[sel]).sum() / a1)
+    neff = 2 * np.exp(-e / kT).sum() / (nk * volume)               # per Å³ (Å²)
+    neff_cm = neff * (1e24 if dim == 3 else 1e16)
+    eta = math.log(density_cm3 / neff_cm)
+    S = (eps_tr / kT - eta) * KB_EV * 1e6
+    if eta > -1:
+        S_note = "degenerate"
+    else:
+        S_note = ""
+    return {"r_H": rH, "S_uV_K": float(S if carrier == "hole" else -S), "eta": eta, "N_eff_cm": float(neff_cm),
+            "eps_tr_kT": eps_tr / kT, "note": S_note}
 
 
 def write_strained(crys, path_prefix, strains_percent, axes=("a", "b", "c"), fmt="cif"):

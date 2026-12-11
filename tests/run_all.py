@@ -1,4 +1,10 @@
-"""依次运行 tests/ 下的全部测试脚本 (不需要 Gaussian / ADF)。用法: python tests/run_all.py [--quick] [--ioenc gbk]"""
+"""依次运行 tests/ 下的测试脚本 (不需要 Gaussian / ADF)。
+
+用法: python tests/run_all.py [--quick] [--ioenc gbk]
+      [--changed a.py,b.py]        只运行受这些文件影响的测试 (模块 → 测试的映射见 tests/testmap.py)
+      [--since 旧版本文件夹或 zip]   与旧版本比较，只运行受改动影响的测试
+      [--only test_x.py,test_y.py]  只运行列出的测试
+      [--list]                      只列出将要运行的测试，不运行"""
 import os
 import subprocess
 import sys
@@ -24,6 +30,11 @@ def main():
     env.pop("PYTHONUTF8", None)
     files = sorted(p for p in HERE.glob("test_*.py"))
     files.append(HERE / "smoke_gui.py")
+    files = _selected(files)
+    if "--list" in sys.argv:
+        for f in files:
+            print(f.name)
+        return
     bad = []
     root = HERE.parent
     keep = {"__pycache__", ".pytest_cache", "build", "mobilis.egg-info"}   # 打包测试的中间文件，结束时删除
@@ -51,6 +62,31 @@ def main():
         shutil.rmtree(root / n, ignore_errors=True)
     print("全部通过" if not bad else f"失败: {', '.join(bad)}")
     sys.exit(1 if bad else 0)
+
+
+def _arg(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+
+def _selected(files):
+    """Apply --only / --changed / --since. Without them: all files."""
+    only, changed, since = _arg("--only"), _arg("--changed"), _arg("--since")
+    if only:
+        want = {Path(x).name for x in only.replace(",", " ").split()}
+        return [f for f in files if f.name in want]
+    if not (changed or since):
+        return files
+    sys.path.insert(0, str(HERE))
+    import testmap
+    paths = [c for c in (changed or "").replace(",", " ").split() if c]
+    old = None
+    if since:
+        paths += testmap.changed_since(since)
+        old = testmap.old_sources_from(since)
+    pick = set(testmap.select(paths, old_sources=old))
+    print(f"改动文件 / changed: {' '.join(paths) or '-'}")
+    print(f"受影响的测试 / selected: {len(pick)} of {len(files)}", flush=True)
+    return [f for f in files if f.name in pick]
 
 
 if __name__ == "__main__":

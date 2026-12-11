@@ -44,7 +44,11 @@ FAMILY = {"marcus_scalar": "跳跃", "marcus_tensor": "跳跃", "kmc_marcus": "�
           "kmc_field": "跳跃", "tlt": "瞬态局域化", "band": "能带"}
 DEFAULT_METHODS = tuple(k for k in METHOD_NAMES if k not in ("fgr_tensor", "kmc_fgr"))
 FGR_METHODS = ("fgr_tensor", "kmc_fgr")
-E_HBAR = 1.0 / HBAR_EVS                  # e/ħ in 1/(V·s)
+E_HBAR = 1.0 / HBAR_EVS
+# 2J/λ thresholds shared with diagnose and the method gate of the interface (v1.69): hopping below 0.6, undecided
+# (within the factor ~1.5 of EHT couplings) up to 1.5, transient localization / band transport above
+from .diagnose import BAND as _BAND  # noqa: E402
+HOP_OK, HOP_FAIL = _BAND                  # e/ħ in 1/(V·s)
 
 
 def _rate(j, lam, T):
@@ -105,13 +109,13 @@ def _verdict(key, reg, mu_band=None, a_A=None):
     sj = reg.get("sigmaJ_rel")
     if key in ("marcus_scalar", "marcus_tensor", "kmc_marcus", "kmc_field", "kmc_mlj", "kmc_marcus_dis", "kmc_polar",
                "fgr_tensor", "kmc_fgr"):
-        if r < 0.3:
-            v, why = "适用", f"2J/λ = {r:.2f} ≪ 1，非绝热小极化子跳跃成立"
-        elif r < 1.0:
+        if r < HOP_OK:
+            v, why = "适用", f"2J/λ = {r:.2f} < {HOP_OK:g}，非绝热小极化子跳跃成立"
+        elif r < HOP_FAIL:
             v, why = "边界", f"2J/λ = {r:.2f}，J 与 λ 相当，跳跃图像只作参考 (常低估迁移率)"
         else:
-            v, why = "不适用", f"2J/λ = {r:.2f} > 1，电荷离域于多个分子，跳跃模型失效"
-        if key == "kmc_marcus" and r < 1.0:
+            v, why = "不适用", f"2J/λ = {r:.2f} ≥ {HOP_FAIL:g}，电荷离域于多个分子，跳跃模型失效"
+        if key == "kmc_marcus" and r < HOP_FAIL:
             why += "；扩散张量应与解析张量一致 (检验 KMC)"
         if key == "kmc_mlj":
             why += "；高频分子内振动按量子处理，低温下比 Marcus 可靠"
@@ -131,10 +135,12 @@ def _verdict(key, reg, mu_band=None, a_A=None):
             why += "；解析式基于三维立方格子 (Bässler 1993)"
         return v, why
     if key == "tlt":
-        if r < 0.3:
+        if r < HOP_OK:
             return "边界", f"2J/λ = {r:.2f}：电荷强局域，跳跃模型更合适"
         if sj is None or sj <= 0:
             return "边界", "未给出耦合涨落 σ_J"
+        if r < HOP_FAIL:
+            return "边界", f"2J/λ = {r:.2f}：处在跳跃与瞬态局域化之间 (EHT 耦合的不确定度内)，应与跳跃模型对比"
         return "适用", f"2J/λ = {r:.2f}、σ_J/|J| ≈ {sj:.2f}：分子间热涨落主导，适合高迁移率晶体"
     if key == "band":
         if sj is not None and sj > 0.15:
@@ -147,15 +153,52 @@ def _verdict(key, reg, mu_band=None, a_A=None):
     return "", ""
 
 
+# representatives of the two limits for the interval of the intermediate regime (first available is used)
+HOP_REPS = ("fgr_tensor", "kmc_fgr", "kmc_mlj", "marcus_tensor", "kmc_marcus", "marcus_scalar")
+DELOC_REPS = ("ceds", "tlt")
+
+
+def interval_estimate(rows, reg, probs=None):
+    """Range of the mobility between the hopping and the delocalized (transient localization) limits, for the
+    intermediate regime. No interpolation formula is used: the PCCP 2017 survey of ~60 crystals (Phys. Chem. Chem.
+    Phys. (2017), doi:10.1039/C7CP05297A) finds hopping right near 1 cm²/Vs and band models right above ~50 cm²/Vs, but gives no
+    mixing rule, and an empirical weight would fix the result by its shape. Reported: the two limits, their ratio and,
+    as a decision aid only, the log-mean weighted by the regime probabilities of diagnose --uq (probs: {"hopping",
+    "transient localization", "band-like"}), else by equal weights. Returns None when one limit is missing."""
+    by = {r["key"]: r for r in rows if np.isfinite(r.get("mu", float("nan"))) and r.get("mu", 0) > 0}
+    hop = next((by[k] for k in HOP_REPS if k in by), None)
+    dl = next((by[k] for k in DELOC_REPS if k in by), None)
+    if hop is None or dl is None:
+        return None
+    lo, hi = sorted((hop["mu"], dl["mu"]))
+    if probs:
+        w_h = float(probs.get("hopping", 0.0))
+        w_d = float(probs.get("transient localization", 0.0)) + float(probs.get("band-like", 0.0))
+        src = "diagnose --uq"
+    else:
+        w_h = w_d = 0.5
+        src = "equal"
+    tot = w_h + w_d
+    w_h, w_d = (0.5, 0.5) if tot <= 0 else (w_h / tot, w_d / tot)
+    mid = float(np.exp(w_h * np.log(hop["mu"]) + w_d * np.log(dl["mu"])))
+    r = reg.get("ratio_2J_lam", float("nan"))
+    return {"hop_method": hop["key"], "mu_hop": hop["mu"], "deloc_method": dl["key"], "mu_deloc": dl["mu"],
+            "mu_low": lo, "mu_high": hi, "ratio_high_low": hi / lo, "weight_hop": w_h, "weight_deloc": w_d,
+            "weights_from": src, "mu_weighted_logmean": mid, "ratio_2J_lam": r,
+            "intermediate": bool(HOP_OK <= r < HOP_FAIL) if np.isfinite(r) else False}
+
+
 def compare_methods(graph, lam, T=300.0, carrier="hole", methods=DEFAULT_METHODS, sigma_E=0.0, sigma_J=0.3,
                     hbar_tau=0.005, mlj_hw=0.18, mlj_lam_s=None, field=1e4, walkers=400, steps=2500, supercell=4,
-                    n_real=12, lattice=None, dim=None, seed=1, extra=(), on_progress=None, polar=None, fgr=None):
+                    n_real=12, lattice=None, dim=None, seed=1, extra=(), on_progress=None, polar=None, fgr=None,
+                    regime_probs=None):
     """graph：kmc.graph_from_crystal / graph_from_paths / CEDS.graph 的近邻图 (J 为 eV，可带符号)；lam：重组能 (eV)。
     sigma_J：TLT 的耦合涨落，标量 = 相对值 σ_J/|J|，或 {"edges": 与 graph["edges"] 对齐的 σ (eV)}。
     mlj_lam_s：MLJ 的经典部分 λ_s (默认 0.3λ)，量子部分 λ − λ_s 由一个有效模 ħω 承担。
     extra：附加结果 [{name, mu, mu2?, family?, note?, valid?}] (例如 CEDS)。
     polar：极化模型的位点能 {"offsets": 各晶胞位点的位点能 (eV), "sigma": 热涨落 σ_E (eV)}，用于 kmc_polar。
     fgr：tunneling.FGRRate (由 reorg-decomp 的模式文件构建)；给出时加入 fgr_tensor 与 kmc_fgr。
+    regime_probs：diagnose --uq 的区间概率，用于中间区数值区间 (interval_estimate) 的加权。
     无定形形貌 (graph["kind"] == "amorphous"，整个周期盒子为一个晶胞) 不计算依赖平移对称性的方法
     (标量公式、解析张量、TLT、能带)，GDM 的 μ(σ=0) 改用 KMC。
     返回 {"rows", "regime", "inputs"}。"""
@@ -290,7 +333,7 @@ def compare_methods(graph, lam, T=300.0, carrier="hole", methods=DEFAULT_METHODS
         rows.append({"key": x.get("key", "extra"), "name": x["name"], "family": x.get("family", "其它"),
                      "mu": float(x["mu"]), "mu2": float(x.get("mu2", float("nan"))), "err": float(x.get("err", float("nan"))),
                      "note": x.get("note", ""), "valid": x.get("valid", ""), "why": x.get("why", ""), "seconds": 0.0})
-    return {"rows": rows, "regime": reg,
+    return {"rows": rows, "regime": reg, "interval": interval_estimate(rows, reg, regime_probs),
             "inputs": {"T": T, "carrier": carrier, "lam": lam, "sigma_E": sigma_E,
                        "sigma_J": "按键给出" if isinstance(sigma_J, dict) else sigma_J, "hbar_tau": hbar_tau,
                        "mlj_hw": mlj_hw, "mlj_lam_s": lam_s, "field": field, "walkers": walkers, "steps": steps}}
@@ -312,6 +355,14 @@ def table_text(result_by_carrier):
             er = "" if not np.isfinite(r["err"]) else f"{r['err']:.2g}"
             lines.append(f"{r['name']:<30}{mu:>10}{mu2:>10}{er:>8}  {r['valid']:<6}  {r['why'] or r['note']}"
                          + (f" ({r['note']})" if r['why'] and r['note'] else ""))
+        iv = res.get("interval")
+        if iv:
+            lines.append(f"跳跃—离域区间：μ = {iv['mu_low']:.3g} – {iv['mu_high']:.3g} (相差 {iv['ratio_high_low']:.1f} 倍；"
+                         f"跳跃取 {METHOD_NAMES.get(iv['hop_method'], iv['hop_method'])}，离域取 "
+                         f"{METHOD_NAMES.get(iv['deloc_method'], iv['deloc_method'])})")
+            lines.append(f"  按区间概率加权的对数平均 {iv['mu_weighted_logmean']:.3g} (权重 跳跃 {iv['weight_hop']:.2f} / 离域 "
+                         f"{iv['weight_deloc']:.2f}，" + ("来自 diagnose --uq" if iv["weights_from"] != "equal" else "未给出诊断概率，等权")
+                         + ")：只是决策参考，不是预测值" + ("；当前 2J/λ 在中间区，实验值通常落在区间内" if iv["intermediate"] else ""))
         lines.append("")
     lines.append("μ 单位 cm²V⁻¹s⁻¹，为迁移率张量的最大主值 (μ_2 为第二主值)；± 为 KMC 统计误差的 3 倍。")
     return "\n".join(lines)
@@ -327,6 +378,15 @@ def export_csv(result_by_carrier, path):
             for r in res["rows"]:
                 w.writerow([car, r["key"], r["name"], r["family"], f"{r['mu']:.6g}", f"{r['mu2']:.6g}", f"{r['err']:.3g}",
                             r["valid"], r["why"], r["note"], f"{r['seconds']:.1f}"])
+        ivs = [(car, res["interval"]) for car, res in result_by_carrier.items() if res.get("interval")]
+        if ivs:
+            w.writerow([])
+            w.writerow(["carrier", "mu_low", "mu_high", "hop_method", "deloc_method", "weight_hop", "weight_deloc",
+                        "weights_from", "mu_weighted_logmean"])
+            for car, iv in ivs:
+                w.writerow([car, f"{iv['mu_low']:.6g}", f"{iv['mu_high']:.6g}", iv["hop_method"], iv["deloc_method"],
+                            f"{iv['weight_hop']:.3f}", f"{iv['weight_deloc']:.3f}", iv["weights_from"],
+                            f"{iv['mu_weighted_logmean']:.6g}"])
         w.writerow([])
         w.writerow(["carrier", "T_K", "lambda_eV", "J_max_meV", "2J_over_lambda", "sigma_over_kT", "sigmaJ_rel"])
         for car, res in result_by_carrier.items():

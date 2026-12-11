@@ -1,5 +1,9 @@
 # 07 MR-TADF 光物理全流程 (Gaussian，Windows)
 
+> **前置**：教程 04 (TVCF 的输入与输出含义)。**外部程序**：Gaussian 🔴、PySOC 🟡；第 5 步 ORCA STEOM-DLPNO-CCSD 🟡 (可选)。
+> **产出给后续教程**：`tadf.json` → 教程 10 `outcouple --tadf`、`rolloff`；`energies.json`、`soc_S1geom.csv` → 教程 08 `optoel`。
+> 本教程按 Windows 写 (`run_ht.bat` 等)；Linux / macOS 与路径、编码的注意事项见教程 01 第 6 节。
+
 本教程从 Gaussian 输出开始，依次得到发射光谱与 FWHM、k_r、k_IC、k_ISC、k_RISC (含 T2/T3 与 Herzberg–Teller)，
 并按实验的提取方法给出可以与文献直接比较的 k_RISC。
 
@@ -105,3 +109,18 @@ python -m mobility_tool oniom-gen --cif crystal.cif --charges S0_resp.chg --out 
 
 TVCF 的耗时随模数增长：150 个模约 10 s、300 个模约 30 s、480 个模约 2 min (2 核) 每个关联函数，内存约 0.5 GB。
 `tadf` 带 T2、T3 与 HT 时约需 6–8 个关联函数。
+
+## 检查点
+
+这一篇没有演示文件。下面几条可以判断一个分子的结果是否可信：
+
+| 检查 | 正常情况 | 异常时先查 |
+|---|---|---|
+| 第 3 步光谱 | 计算峰位与实验 PL 相差 ≲ 0.2 eV；FWHM 在加 `--broaden` 后接近实验 | 峰位偏差大：泛函的 S1 能量；FWHM 过宽：低频模 (第 8 步) |
+| 第 7 步 k_r | 与 τ、Φ 两态模型提取的实验 k_r 相差在 2–3 倍以内 | 振子强度 (`--fosc` 取 S1 结构上的值) |
+| 第 7 步 k_RISC 的 FC 与 HT 两种结果 | HT 结果 ≥ FC 结果；两者相差很大时 HT 是主导通道 | 第 4 步的 HT 作业是否全部完成 |
+| `--k-tt` 敏感性 | T2 份额不随 k_TT 变化 (结论稳健) | T2 份额随 k_TT 变化：k_RISC 取决于三重态之间的弛豫，报告时给出范围 |
+| `--unc-*` 区间 | 实验 k_RISC 落在 95% 区间内 | ΔE_ST (第 5 步)；k_RISC 对 ΔE_ST 指数依赖，0.05 eV 的误差约等于 7 倍的速率 |
+| 第 8 步 `modes` | 去掉单个低频模后 k_IC 变化不大 | k_IC 由一两个扭转模决定：用 `--freeze-below 100` 或第 9 步的晶体环境 |
+
+与实验比较时用“按实验方法提取的 k_r、k_ISC、k_RISC”一行；多个分子时更看重秩相关 (教程 09 第 4 步的 `series`)。

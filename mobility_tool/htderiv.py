@@ -190,6 +190,20 @@ def read_td_dipole(path, state=1):
     raise ValueError(f"{path}: state {state} not found in the transition-dipole block")
 
 
+def read_td_magnetic(path, state=1):
+    """Transition magnetic dipole (a.u.) ground → state from a Gaussian TD output (last occurrence), or None."""
+    text = open(path, encoding="utf-8", errors="ignore").read()
+    blocks = list(re.finditer(r"Ground to excited state transition magnetic dipole moments \(Au\):\s*\n[^\n]*\n",
+                              text))
+    if not blocks:
+        return None
+    for line in text[blocks[-1].end():].splitlines():
+        p = line.split()
+        if len(p) >= 4 and p[0].isdigit() and int(p[0]) == state:
+            return np.array([float(v) for v in p[1:4]])
+    return None
+
+
 def _find(outdir, name, exts):
     for e in exts:
         p = os.path.join(outdir, name + e)
@@ -216,13 +230,25 @@ def read_jobs(outdir, state=1, pair=("S1", "T1")):
     v0 = get(man["reference"])
     rows = []
     vals = np.zeros((n, 3)) if kind == "dipole" else np.zeros(n)
+    getm = None
+    if kind == "dipole":
+        getm = lambda nm: read_td_magnetic(_find(outdir, nm, (".out", ".log")), state)  # noqa: E731
+        m0 = getm(man["reference"])
+        mvals = np.zeros((n, 3)) if m0 is not None else None
     for j in man["jobs"]:
         vp, vm = get(j["plus"]), get(j["minus"])
         h = j["dQ_amu"]
         if kind == "dipole":
             s0 = np.linalg.norm(v0)
-            vp = vp if vp @ v0 >= 0 else -vp
-            vm = vm if vm @ v0 >= 0 else -vm
+            sp, sm = (1.0 if vp @ v0 >= 0 else -1.0), (1.0 if vm @ v0 >= 0 else -1.0)
+            vp, vm = sp * vp, sm * vm
+            if mvals is not None:
+                # the phase of the state, fixed by the electric dipole, applies to the magnetic dipole as well
+                mp, mm = getm(j["plus"]), getm(j["minus"])
+                if mp is None or mm is None:
+                    mvals = None
+                else:
+                    mvals[j["mode"] - 1] = (sp * mp - sm * mm) / (2 * h)
             g = (vp - vm) / (2 * h)
             curv = float(np.linalg.norm(vp + vm - 2 * v0) / max(np.linalg.norm(vp - vm), 1e-30))
             vals[j["mode"] - 1] = g
@@ -236,6 +262,9 @@ def read_jobs(outdir, state=1, pair=("S1", "T1")):
             rows.append({"mode": j["mode"], "freq_cm": j["freq_cm"], "d": g, "|d|": abs(g),
                          "V+": vp, "V-": vm})
     out = {"kind": kind, "v0": v0 if kind == "soc" else v0.tolist(), "values": vals, "rows": rows, "n_modes": n}
+    if kind == "dipole" and mvals is not None:
+        out["m0"] = m0.tolist()
+        out["magnetic_values"] = mvals
     if kind == "soc":
         out.update(_spin_vibronic(outdir, man, pair))
     return out
@@ -305,6 +334,14 @@ def write_table(res, path):
             fh.write("mode,dSOC  # cm-1 per sqrt(amu)*bohr, initial-state modes, increasing frequency\n")
             for k, v in enumerate(res["values"], 1):
                 fh.write(f"{k},{v:.8e}\n")
+
+
+def write_magnetic_table(res, path):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("mode,dm_x,dm_y,dm_z  # transition magnetic dipole, a.u. per sqrt(amu)*bohr, initial-state modes, "
+                 "increasing frequency\n")
+        for k, v in enumerate(res["magnetic_values"], 1):
+            fh.write(f"{k},{v[0]:.8e},{v[1]:.8e},{v[2]:.8e}\n")
 
 
 def write_sv_table(res, path):

@@ -34,7 +34,7 @@ def _static_energy(mols, species, I, box, R, states):
     """Electrostatic term only: Δq of molecule I in the potential of the permanent charges within R (x, y images)."""
     sh = FE.xy_shifts(box, R)
     cen = mols[I]["c"]
-    env_X, env_q = [], []
+    env_X, env_q, ent = [], [], []
     for j, m in enumerate(mols):
         q = species[m["res"]]["q0"]
         for s in sh:
@@ -43,6 +43,7 @@ def _static_energy(mols, species, I, box, R, states):
             if np.linalg.norm(m["c"] + s - cen) <= R:
                 env_X.append(m["X"] + s)
                 env_q.append(q)
+                ent.append((m, s, len(ent) + 1))
     sp = species[mols[I]["res"]]
     out = {}
     if not env_X:
@@ -50,6 +51,10 @@ def _static_energy(mols, species, I, box, R, states):
     X = np.concatenate(env_X)
     q = np.concatenate(env_q)
     phi = (q[None, :] / np.linalg.norm(mols[I]["X"][:, None, :] - X[None], axis=-1)).sum(1)
+    mps = FE._mp_sources(ent, species)
+    if mps is not None:
+        from .polar import multipole_field_potential
+        phi = phi + multipole_field_potential(mols[I]["X"], np.zeros(len(mols[I]["X"]), int), *mps, field=False)[1]
     for st in states:
         if st in sp["dq"]:
             e = COUL * float(sp["dq"][st] @ phi)
@@ -74,7 +79,7 @@ def _site_chunk(args):
     return out
 
 
-def _pool(n_jobs):
+def _pool(n_jobs, initializer=None, initargs=()):
     """Process pool with single-threaded BLAS in the workers (n_jobs processes share the cores)."""
     import os
     from concurrent.futures import ProcessPoolExecutor
@@ -83,7 +88,7 @@ def _pool(n_jobs):
     for k in keys:
         os.environ[k] = "1"
     try:
-        return ProcessPoolExecutor(max_workers=n_jobs)
+        return ProcessPoolExecutor(max_workers=n_jobs, initializer=initializer, initargs=initargs)
     finally:
         for k, v in old.items():
             if v is None:
@@ -94,15 +99,17 @@ def _pool(n_jobs):
 
 def film_all_sites(frames, species, residues=None, R=20.0, states=("cation", "anion"), mode="full", max_sites=0,
                    seed=5, on_progress=None, geometry="md", r_pol=None, r_dd=10.0, z_period=None, trim=0.0,
-                   n_jobs=1):
+                   n_jobs=1, info=None):
     """Site energies of every molecule (or max_sites sampled ones per frame) of the given residues in each frame.
     mode: "full" (charges + Thole induction) or "static" (charges only, ~100× faster).
     r_dd: dipole–dipole interactions truncated at r_dd Å (sparse solver; 0 / None = dense). r_pol: polarizable inner
     zone (outer zone first-order, screened). Benchmark (dense heptacene film, 10 sites, reference dense R = 25 Å):
     dense R = 20 10.2 s / site, rms 2.5–3.3 meV; r_dd = 10: 1.05 s, 2.8–3.2 meV; r_pol = 15: 2.0 s, 2.5–2.6 meV.
     Truncation shifts all sites of a charge by the same amount (absolute level), not the differences.
-    geometry: "md" (MD coordinates) or "qm" (reference geometry superposed onto each molecule — for λ_out from the
-    frame-to-frame fluctuations, so that intramolecular vibrations of the force field are not counted).
+    geometry: "md" (MD coordinates), "qm" (reference geometry superposed onto each molecule — for λ_out from the
+    frame-to-frame fluctuations, so that intramolecular vibrations of the force field are not counted) or "auto"
+    (qm for the residues whose molecules match the rigid reference, md for flexible ones; filmcoupling.choose_geometry).
+    info: optional dict, receives "geometry_report".
     z_period / trim: periodic in z or surface layers removed (filmexc.z_setup); removed molecules are neither sites
     nor environment; mol keeps the index of the full film (same as film-couplings with the same options).
     n_jobs: worker processes (molecules of all frames split into chunks; same result as n_jobs = 1). On Windows the
@@ -112,16 +119,27 @@ def film_all_sites(frames, species, residues=None, R=20.0, states=("cation", "an
         raise ValueError("mode: full or static")
     rng = np.random.default_rng(seed)
     boxes, work = [], []                           # work: (frame, mols, box, orig, idx)
-    for f, fr in enumerate(frames):
+    from .filmcoupling import choose_geometry, superpose, superposed_coords
+    allm, rms = [], {}
+    for fr in frames:
         mols = FE.map_film(fr, species)
-        if geometry == "qm":                      # rigid reference molecules: packing only, no FF vibrations
-            from .filmcoupling import superpose
+        if geometry != "md":
             superpose(mols, species)
             for m in mols:
-                Y = np.asarray(species[m["res"]]["Y"], float)
-                m["X"] = (Y - Y.mean(0)) @ m["R"].T + m["t"]
+                rms.setdefault(m["res"], []).append(m["rmsd"])
+        allm.append(mols)
+    qm_res, rep = choose_geometry(rms, geometry) if geometry != "md" else (set(), {})
+    if info is not None:
+        info["geometry_report"] = rep
+    for f, (fr, mols) in enumerate(zip(frames, allm)):
+        zrep = {}
+        keep, box = FE.z_setup(mols, fr["box"], z_period, trim, zrep)   # MD coordinates (same as film-couplings)
+        if info is not None and zrep:
+            info.setdefault("z_auto", []).append(zrep)
+        for m in mols:                            # rigid reference molecules: packing only, no FF vibrations
+            if m["res"] in qm_res:
+                m["X"] = superposed_coords(m, species)
                 m["c"] = m["X"].mean(0)
-        keep, box = FE.z_setup(mols, fr["box"], z_period, trim)
         orig = [int(k) for k in keep]
         mols = [mols[k] for k in keep]
         boxes.append(box)
@@ -380,3 +398,61 @@ def write_json(path, obj):
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(obj, fh, ensure_ascii=False, indent=1, default=float)
     return path
+
+
+# ---------------------------------------------------------------------------------------------- thermal mean shift
+def mean_shift(recs, ref_recs, state):
+    """Shift of the mean site energy of the MD frames against a reference structure (e.g. the minimized crystal or
+    the 0 K film), per residue: Δ = ⟨E⟩_MD − ⟨E⟩_ref, with the widths of both. Thermal disorder moves the levels as
+    a whole (Landi et al., J. Mater. Chem. C (2025), doi:10.1039/D5TC03115J); a common shift of all sites does not
+    change the mobility of a one-component film, but it changes trap depths of guests, injection barriers and the
+    comparison with measured IP / EA."""
+    out = []
+    for res in sorted({r["res"] for r in recs if state in r}):
+        md = np.array([r[state] for r in recs if state in r and r["res"] == res])
+        rf = np.array([r[state] for r in ref_recs if state in r and r["res"] == res])
+        if not len(md) or not len(rf):
+            continue
+        out.append({"state": state, "res": res, "n_md": int(len(md)), "n_ref": int(len(rf)),
+                    "mean_md_eV": float(md.mean()), "mean_ref_eV": float(rf.mean()),
+                    "shift_eV": float(md.mean() - rf.mean()),
+                    "shift_err_eV": float(md.std(ddof=1) / np.sqrt(len(md))) if len(md) > 1 else None,
+                    "sigma_md_eV": float(md.std(ddof=1)) if len(md) > 1 else 0.0,
+                    "sigma_ref_eV": float(rf.std(ddof=1)) if len(rf) > 1 else 0.0})
+    return out
+
+
+def level_table(recs, state, gas=None, k_onset=2.0, res=None):
+    """Solid-state level of a carrier split as in Mondal et al., Chem. Phys. Rev. 2, 031304 (2021), Table II:
+    gas-phase value, mean electrostatic shift (permanent charges), mean induction shift (Thole), mean level, σ and the
+    onset compared with UPS / PESA (IE) or IPES (EA): IE_onset = ⟨IE⟩ − kσ, EA_onset = ⟨EA⟩ + kσ (k = 2 in the paper).
+
+    Sign convention of the shifts: they are changes of the level itself.
+        hole      IE = IE_gas + ΔE(cation)  →  ΔIE_elec = ⟨static⟩, ΔIE_ind = ⟨cross + pol⟩
+        electron  EA = EA_gas − ΔE(anion)   →  ΔEA_elec = −⟨static⟩, ΔEA_ind = −⟨cross + pol⟩
+    gas: {"IP": eV} for cations, {"EA": eV} for anions (per residue), or None (shifts only)."""
+    if state not in ("cation", "anion"):
+        raise ValueError("level_table: cation or anion")
+    rr = _groups(recs, state, res)
+    if len(rr) < 2:
+        raise ValueError(f"fewer than two site energies for {state}")
+    E = np.array([r[state] for r in rr])
+    have = all("static" in r.get(f"{state}_parts", {}) for r in rr)
+    st = np.array([r[f"{state}_parts"]["static"] for r in rr]) if have else None
+    ind = (E - st) if have else None
+    sgn = 1.0 if state == "cation" else -1.0
+    out = {"state": state, "res": res or "all", "n": len(rr), "sigma_eV": float(E.std(ddof=1)),
+           "shift_total_eV": float(sgn * E.mean()), "k_onset": float(k_onset)}
+    if have:
+        out["shift_elec_eV"] = float(sgn * st.mean())
+        out["shift_ind_eV"] = float(sgn * ind.mean())
+    key = "IP" if state == "cation" else "EA"
+    g = (gas or {}).get(res) if res else None
+    if g is None and gas:
+        vals = {v.get(key) for v in gas.values() if key in v}
+        g = {key: vals.pop()} if len(vals) == 1 else None
+    if g and key in g:
+        out["gas_eV"] = float(g[key])
+        out["mean_eV"] = float(g[key] + out["shift_total_eV"])
+        out["onset_eV"] = float(out["mean_eV"] - sgn * k_onset * out["sigma_eV"])
+    return out

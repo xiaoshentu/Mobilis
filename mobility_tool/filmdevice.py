@@ -173,6 +173,9 @@ def tof(net, thickness_nm, field_V_cm, lam, lam_out, T, model="mlj", hw=0.2, dep
     dev = stack(net, n_z, sign * field_V_cm, lam, lam_out, T, model, hw)   # both carriers drift towards +z
     p0 = injection(dev, depth)
     t, st = first_passage(dev, p0)
+    if not np.isfinite(t) or t <= 0:
+        raise ValueError("TOF: the mean transit time is not finite (hopping rates underflow to zero: unphysical "
+                         "λ or site energies, or no path across the device)")
     Lcm = dev["L"] * 1e-8
     out = {"thickness_nm": dev["L"] / 10, "copies": n_z, "sites": dev["n"], "field_V_cm": field_V_cm,
            "t_mean_s": t, "t_std_s": st, "dispersion": st / t if t > 0 else None,

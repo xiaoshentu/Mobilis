@@ -27,7 +27,7 @@ import json
 import numpy as np
 
 # EHT → B3LYP dimer projection, through-origin factors of the four-crystal benchmark (Section 5.2)
-K_EHT = {"hole": 2.87, "electron": 2.14}
+from .ehtscale import K_EHT_BENCH as K_EHT          # shared with tlt / kmc / ceds --eht-scale bench
 HOP_LIMIT = 1.0          # 2|J|/λ below which nonadiabatic (Marcus) hopping is used
 BAND = (0.6, 1.5)        # with EHT couplings (factor ~1.5 from DFT) the regime is not decided inside this range
 INTERLAYER_WEAK = 0.2    # J_inter / J_intra below which the hopping interlayer mobility is not reliable
@@ -103,6 +103,7 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
                "mult": int(p.get("multiplicity", 1))}
         for c in ("hole", "electron"):
             row[f"J_{c}"] = K_EHT[c] * abs(V0[g][c])
+            row[f"J_{c}_eht"] = abs(V0[g][c])
             row[f"sigma_{c}"] = K_EHT[c] * sig[g][c] if g in sig else None
         pairs.append(row)
     out["pairs"] = pairs
@@ -209,6 +210,8 @@ def format_report(d):
         sh = f"{r['sigma_hole']:6.1f}" if r["sigma_hole"] is not None else "     -"
         se = f"{r['sigma_electron']:6.1f}" if r["sigma_electron"] is not None else "     -"
         L.append(f"  G{r['gid']:<3} {r['r']:6.2f} {r['J_hole']:7.1f} {sh} {r['J_electron']:7.1f} {se}")
+    L.append("  J and σ above are EHT × k; tlt, kmc and ceds use the unscaled EHT couplings unless --eht-scale bench "
+             "(same k) is given. The σ_J/|J| in the commands does not depend on k.")
     for car, c in d["carriers"].items():
         L.append("")
         s = f"{c['sigma_rel']:.2f}" if c["sigma_rel"] is not None else "-"

@@ -1,0 +1,69 @@
+﻿molecule,category,quantity,value,value_lo,value_hi,unit,method,conditions,source,doi,verify,mobilis_command,mobilis_status
+TAPC,输运,mu_h,0.01,,,cm2/Vs,TOF,295 K，真空蒸镀纯膜；场强范围原文摘要未给,"Borsenberger, Pautmeier, Richert, Bässler, J. Chem. Phys. 94, 8276 (1991)",10.1063/1.460112,A,film-kmc / film-kmc-mc,已能
+TAPC,输运,sigma_h / Sigma_h,,,,eV,"μ(E,T) 与 Monte Carlo 对比",同一批蒸镀膜；原文同时提取对角/非对角无序,"Borsenberger, Pautmeier, Bässler, J. Chem. Phys. 94, 5447 (1991)",10.1063/1.460506,未取得数值,film-kmc / film-kmc-mc (μ(T) GDM 拟合)；film-couplings 给 Σ,已能
+TAPC,输运,beta_PF,,,,(cm/V)^0.5,TOF μ(E),高场 log μ ∝ E^1/2，高温时斜率趋于 0（定性）,"Borsenberger et al., J. Chem. Phys. 94, 5447 (1991)",10.1063/1.460506,未取得数值,film-kmc / film-kmc-mc --field 多场,部分：缺 β 自动拟合
+TAPC,输运,mu_e,,,,cm2/Vs,,,,,未找到,film-kmc / film-kmc-mc,已能
+TAPC,能级,IP_film,5.5,,,eV,方法未注明,二手引用,"Tseng et al., Polymers 13, 1668 (2021)",10.3390/polym13101668,B（方法不明，低可信）,ipea + polar / site-disorder,已能
+TAPC,能级,EA_film,,,,eV,,,,,未找到,ipea + polar,已能
+TAPC,能级,E_gap_opt,3.66,3.64,3.68,eV,椭偏拟合带隙,22 °C，45 nm 膜；85 °C 降到 3.49 eV,"Aulika et al., Materials 18, 2261 (2025)",10.3390/ma18102261,A,excited-read / spectrum（吸收起点）,已能
+TAPC,光物理,T1,2.87,,,eV,"磷光（原始文献常引 Goushi 2004 J. Appl. Phys. 95, 7798）",条件未核,"Tseng 2021 引 Vamvounis et al., Synth. Met. 143, 69 (2004)",10.1016/j.synthmet.2003.10.014,B,excited-read / tadf,已能
+TAPC,形貌,Tg,,,,°C,,未找到可核实的 DSC 原始值；椭偏在 84.5 °C 观察到可逆一级相变,"Aulika et al., Materials 18, 2261 (2025)",10.3390/ma18102261,未找到 (Tg),tg-fit / bulk-run / cg 降温,已能
+TAPC,形貌,"n(λ), k(λ)",,,,,椭偏,各向同性模型；曲线数据见 Zenodo 15051868,"Aulika et al., Materials 18, 2261 (2025)",10.3390/ma18102261,A（仅图/数据集）,refractive --td,已能
+NPB,输运,mu_h,0.000233,,,cm2/Vs,SCLC + EGDM 拟合,"295 K；σ=0.09 eV, a=0.9 nm","Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018)",10.1002/aelm.201800366,A,film-kmc / film-kmc-mc,已能
+NPB,输运,mu_h,0.0003,,,cm2/Vs,TOF,室温（Kotadiya 表中引用的 TOF 值）,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018)",10.1002/aelm.201800366,A（二手表值）,film-kmc / film-kmc-mc,已能
+NPB,输运,mu_h,0.00027,,,cm2/Vs,TOF,,"Mondal et al., Chem. Phys. Rev. 2, 031304 (2021) 引 Tse, Tsang, So, Proc. SPIE 6333, 63331P (2006)",,B,film-kmc / film-kmc-mc,已能
+NPB,输运,mu_e,0.00075,0.0006,0.0009,cm2/Vs,TOF,290 K，0.04–0.8 MV/cm,"Tse, Kwok, So, Appl. Phys. Lett. 89, 262102 (2006)",10.1063/1.2420785,A,film-kmc / film-kmc-mc,已能
+NPB,输运,sigma_h,0.09,0.088,0.09,eV,SCLC μ(T) EGDM 拟合 0.09；TSL 0.088,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018); Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",10.1002/aelm.201800366,A/B,film-kmc / film-kmc-mc (μ(T) GDM 拟合)；site-disorder；tsl,已能,
+NPB,输运,sigma_h (相关无序),,,,eV,"空穴单载流子 J(V,T,L)",GDM 与 CDM 都能拟合，支持相关无序,"van Mensfoort et al., J. Appl. Phys. 107, 113710 (2010)",10.1063/1.3407561,未取得数值,site-disorder（空间相关）,已能
+NPB,输运,mu_e/mu_h (SCLC),,,,,SCLC 双载流子,,"Rohloff, Kotadiya, Crăciun, Blom, Wetzelaer, Appl. Phys. Lett. 110, 073301 (2017)",10.1063/1.4976205,未取得数值,film-kmc / film-kmc-mc,已能
+NPB,输运,beta_PF,,,,(cm/V)^0.5,,,,,未找到,film-kmc / film-kmc-mc --field 多场,部分：缺 β 自动拟合
+NPB,能级,IP_film,5.4,5.4,5.47,eV,UPS 5.4；PESA 5.47,,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018); Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",10.1002/aelm.201800366,A/B,ipea + polar / site-disorder,已能
+NPB,能级,EA_film,,,,eV,UPS/IPES（有测量，数值未取得）,,"Hill, Kahn, Soos, Pascal, Chem. Phys. Lett. 327, 181 (2000)",10.1016/S0009-2614(00)00882-4,未取得数值,ipea + polar,已能
+NPB,光物理,T1,2.32,,,eV,室温磷光 0-0 峰,2 wt% 掺入 PMMA，N2，室温,"Reineke, Baldo, Sci. Rep. 4, 3797 (2014)",10.1038/srep03797,A,excited-read / tadf,已能
+NPB,光物理,dEST,0.56,,,eV,室温荧光/磷光,2 wt% 掺入 PS / 4BrPS，室温,"Reineke, Baldo, Sci. Rep. 4, 3797 (2014)",10.1038/srep03797,A,excited-read / tadf,已能
+NPB,形貌,Tg,99.5,95,99.5,°C,DSC 99.5（Mondal）；文献 98；95（O'Brien 1998 引）,,"Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",,B,tg-fit / bulk-run,已能
+NPB,形貌,S_order,-0.16,-0.18,-0.15,,吸收+加热随机化（无模型）,蒸镀 20/50/100 nm：−0.15/−0.16/−0.18；VASE −0.20；旋涂≈0,"Sakai et al., Appl. Phys. Express 8, 096601 (2015)",10.7567/APEX.8.096601,A,order / theta / refractive,已能
+NPB,形貌,GSP_slope,5.3,,,mV/nm,Kelvin 探针,"原始：Noguchi et al., J. Appl. Phys. 111, 114508 (2012)","Noguchi, Brütting, Ishii, Jpn. J. Appl. Phys. 58, SF0801 (2019) (review)",10.7567/1347-4065/ab0de8,B,gsp,已能
+CBP,输运,mu_h,0.000217,,,cm2/Vs,SCLC + EGDM 拟合,"295 K；σ=0.10 eV, a=1.2 nm, 膜厚 138 nm","Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018)",10.1002/aelm.201800366,A,film-kmc / film-kmc-mc,已能
+CBP,输运,mu_h,0.0005,,,cm2/Vs,TOF,室温（Kotadiya 表中引用的 TOF 值）,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018)",10.1002/aelm.201800366,A（二手表值）,film-kmc / film-kmc-mc,已能
+CBP,输运,sigma_h,0.1,0.1,0.125,eV,SCLC 拟合 0.10；TSL 0.125,,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018); Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",10.1002/aelm.201800366,A/B,film-kmc / film-kmc-mc；site-disorder；tsl,已能
+CBP,输运,mu_e,,,,cm2/Vs,TOF（掺杂 CBP 有测量，纯膜数值未取得）,,"Matsusue, Suzuki, Naito, Jpn. J. Appl. Phys. 44, 3691 (2005)",10.1143/JJAP.44.3691,未取得数值,film-kmc / film-kmc-mc,已能
+CBP,能级,IP_film,6.0,6.0,6.1,eV,UPS 6.0–6.1；PESA 6.07,,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018); Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",10.1002/aelm.201800366,A/B,ipea + polar / site-disorder,已能
+CBP,能级,EA_film,,,,eV,,,,,未找到,ipea + polar,已能
+CBP,能级,E_gap_opt,2.89,,,eV,椭偏拟合带隙,22 °C，9 nm 膜；明显低于常见吸收边，慎用,"Aulika et al., Materials 18, 2261 (2025)",10.3390/ma18102261,A（存疑）,excited-read / spectrum,已能
+CBP,光物理,T1,2.58,2.56,2.58,eV,室温磷光 0-0 峰 2.58；文献常引 2.56,2 wt% 掺入 PMMA，室温,"Reineke, Baldo, Sci. Rep. 4, 3797 (2014); Shih et al., Org. Lett. 8, 2799 (2006)",10.1038/srep03797,A,excited-read / tadf,已能
+CBP,形貌,Tg,62,62,115,°C,常引 62；DSC 115（Mondal）；椭偏 112±2（Aulika）,来源间矛盾大，CBP 易结晶,"Kotadiya, Mondal, Xiong, Blom, Andrienko, Wetzelaer, Adv. Electron. Mater. 4, 1800366 (2018); Mondal et al., Chem. Phys. Rev. 2, 031304 (2021); Aulika et al., Materials 18, 2261 (2025)",10.1002/aelm.201800366,A/B（分歧）,tg-fit / bulk-run,已能
+CBP,形貌,S_order,,,,,,无模型法因 CBP 加热结晶无法得到,"Sakai et al., Appl. Phys. Express 8, 096601 (2015)",10.7567/APEX.8.096601,未找到,order / theta / refractive,已能
+CBP,形貌,"n(λ), k(λ)",,,,,椭偏,各向同性模型；数据见 Zenodo 15051868,"Aulika et al., Materials 18, 2261 (2025)",10.3390/ma18102261,A（仅图/数据集）,refractive --td,已能
+mCP,输运,mu_h,0.0005,,,cm2/Vs,TOF,场强/温度未核,"Wu et al., Adv. Funct. Mater. 17, 1887 (2007)（经 Mondal 2021、Tsai 2009 引用）",10.1002/adfm.200600800,B,film-kmc / film-kmc-mc,已能
+mCP,输运,sigma_h,0.14,,,eV,TSL,Mondal 表中未给出处,"Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",,B,site-disorder；tsl,已能
+mCP,输运,mu_e,,,,cm2/Vs,,,,,未找到,film-kmc / film-kmc-mc,已能
+mCP,能级,IP_film,5.9,5.9,5.98,eV,UPS 5.9；PESA 5.98,"UPS 原始：Holmes et al., Appl. Phys. Lett. 83, 3818 (2003)","Mondal et al., Chem. Phys. Rev. 2, 031304 (2021)",,B,ipea + polar / site-disorder,已能
+mCP,能级,EA_film,,,,eV,,,,,未找到,ipea + polar,已能
+mCP,光物理,T1,2.9,2.9,3.0,eV,磷光；常引 2.9（Holmes 2003），另有 ≈3.0 的说法,条件未核,"Holmes et al., Appl. Phys. Lett. 82, 2422 (2003); Shih et al., Org. Lett. 8, 2799 (2006)",10.1063/1.1568146,B,excited-read / tadf,已能
+mCP,形貌,Tg,60,55,66,°C,DSC 66（Mondal）；文献 55 / 60 / 65,,"Mondal et al., Chem. Phys. Rev. 2, 031304 (2021); Tsai et al., ACS Appl. Mater. Interfaces 1, 567 (2009); Shih 2006",10.1021/am800124q,B,tg-fit / bulk-run,已能
+mCP,形貌,GSP_slope,-3.9,,,mV/nm,Kelvin 探针,"原始：Osada et al., Org. Electron. 58, 313 (2018)","Noguchi, Brütting, Ishii, Jpn. J. Appl. Phys. 58, SF0801 (2019) (review)",10.7567/1347-4065/ab0de8,B,gsp,已能
+TAPC,其他,abs_peak / PL_peak / Stokes,,,,nm,,,,,未找到,spectrum / excited-read / vibronic,已能
+TAPC,其他,PLQY_film,,,,,,,,,未找到,tvcf（k_r、k_IC）,部分：无 ISC/聚集猝灭的薄膜 PLQY
+TAPC,其他,k_r / tau_rad,,,,s^-1,,,,,未找到,excited-read（f → k_r）；tvcf,已能
+TAPC,其他,density_film,,,,g/cm3,,,,,未找到,film-density / bulk-run,已能
+TAPC,其他,CV HOMO/LUMO,,,,eV,,,,,未找到,—,缺：CV 电位与 IP/EA 的换算
+TAPC,其他,单载流子 J–V,,,,,,,,,未找到,device-jv（开发中，未发布）,开发中
+NPB,其他,abs_peak / PL_peak / Stokes,,,,nm,,,,,未找到,spectrum / excited-read / vibronic,已能
+NPB,其他,PLQY_film,,,,,,,,,未找到,tvcf（k_r、k_IC）,部分：无 ISC/聚集猝灭的薄膜 PLQY
+NPB,其他,k_r / tau_rad,,,,s^-1,,,,,未找到,excited-read（f → k_r）；tvcf,已能
+NPB,其他,density_film,,,,g/cm3,,,,,未找到,film-density / bulk-run,已能
+NPB,其他,CV HOMO/LUMO,,,,eV,,,,,未找到,—,缺：CV 电位与 IP/EA 的换算
+NPB,其他,单载流子 J–V,,,,,,,,,未找到,device-jv（开发中，未发布）,开发中
+CBP,其他,abs_peak / PL_peak / Stokes,,,,nm,,,,,未找到,spectrum / excited-read / vibronic,已能
+CBP,其他,PLQY_film,,,,,,,,,未找到,tvcf（k_r、k_IC）,部分：无 ISC/聚集猝灭的薄膜 PLQY
+CBP,其他,k_r / tau_rad,,,,s^-1,,,,,未找到,excited-read（f → k_r）；tvcf,已能
+CBP,其他,density_film,,,,g/cm3,,,,,未找到,film-density / bulk-run,已能
+CBP,其他,CV HOMO/LUMO,,,,eV,,,,,未找到,—,缺：CV 电位与 IP/EA 的换算
+CBP,其他,单载流子 J–V,,,,,,,,,未找到,device-jv（开发中，未发布）,开发中
+mCP,其他,abs_peak / PL_peak / Stokes,,,,nm,,,,,未找到,spectrum / excited-read / vibronic,已能
+mCP,其他,PLQY_film,,,,,,,,,未找到,tvcf（k_r、k_IC）,部分：无 ISC/聚集猝灭的薄膜 PLQY
+mCP,其他,k_r / tau_rad,,,,s^-1,,,,,未找到,excited-read（f → k_r）；tvcf,已能
+mCP,其他,density_film,,,,g/cm3,,,,,未找到,film-density / bulk-run,已能
+mCP,其他,CV HOMO/LUMO,,,,eV,,,,,未找到,—,缺：CV 电位与 IP/EA 的换算
+mCP,其他,单载流子 J–V,,,,,,,,,未找到,device-jv（开发中，未发布）,开发中

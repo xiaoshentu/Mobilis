@@ -47,7 +47,7 @@ def collect_group_couplings(outdir, program="gaussian", xtb_exe=None, ams_info=N
         from .programs import find_xtb, xtb_dipro
         exe = xtb_exe or find_xtb()
         if not exe:
-            raise FileNotFoundError("没有找到 xtb，请在 工具 → 程序路径设置 中指定")
+            raise FileNotFoundError("没有找到 xtb，请在 计算作业 → 程序路径设置 中指定")
         info = json.loads((outdir / "dimers.json").read_text())
         for g in info["groups"]:
             try:

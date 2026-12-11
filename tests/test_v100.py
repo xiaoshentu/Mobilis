@@ -117,6 +117,11 @@ def main():
         synthetic_film(f2, hole=(np.array([1.5, 1.5, 3.2]), 1.0))
         res2 = BK.film_density(f2)
         assert res2["void_fraction_0.6nm"] > 0.0 and res2["density_interior_g_cm3"] < res["density_interior_g_cm3"]
+        # v1.66.2: largest connected void (hole of radius 1 nm: (4/3)π(1 − 0.6 + grid)³ … (4/3)π·1³ nm³)
+        assert res["largest_void_nm3"] == 0.0 and res["empty_columns_fraction"] == 0.0
+        assert 0.1 < res2["largest_void_nm3"] < 4.2 and 0.3 < res2["largest_void_height_nm"] < 2.2, res2
+        r2 = cli("film-density", f2)
+        assert r2.returncode == 0 and ("1 nm³" in r2.stdout or "connected void" in r2.stdout), r2.stdout
         r = cli("film-density", f1, "--bulk", os.path.join(bd, "bulk.json"), "--out", os.path.join(d, "fd.json"))
         assert r.returncode == 0, r.stderr
         fd = json.load(open(os.path.join(d, "fd.json")))

@@ -893,9 +893,9 @@ etp.tv_s0.set(tmp / "tvcf/s0.fchk"); etp.tv_s1.set(tmp / "tvcf/s1.fchk"); etp.tv
 etp.tv_nac.set(tmp / "tvcf/nac.txt"); etp.tv_fosc.set("0.03"); etp.tv_soc.set("0.6"); etp.tv_soc0.set("0.2")
 etp.tv_temp.set("300"); etp.tvcf_rates(); assert "PLQY" in etp.text.buf and "k_RISC" in etp.text.buf
 check("TVCF 激发态速率 (S0/S1/T1 fchk)")
-# 按性质领域组织的菜单 (三级)、模块总览、每个命令单独的计算窗口、命令面板筛选
+# 按结果组织的菜单 (三级)、模块总览、每个命令单独的计算窗口、命令面板筛选
 _ov = en.open_overview(); assert _ov is en.open_overview()
-for _lab in ("电荷传输 (迁移率)", "光物理 (发光 / TADF)", "薄膜与器件", "计算作业与汇总", "能级与重组能", "速率与动力学"):
+for _lab in ("电荷输运", "发光与激发态", "薄膜与形貌", "器件与光学", "汇总与实验对比", "能级与重组能", "发光速率 (TADF / 磷光)"):
     assert any(gui.T(_lab) in str(x) for x in SHOWN), gui.T(_lab)
 from mobility_tool.gui_domains import DOMAINS as _DOM, LABELS as _LAB
 assert any(gui.T(_LAB["tadf"]) + "…" == str(m.get("label")) for m in MENU)
@@ -907,8 +907,8 @@ for a_, k_, v_, f_ in _dr.widgets:
         (v_.var if hasattr(v_, "var") else v_).set(str(ROOT / "examples/benzene.xyz"))
 assert _dr.argv()[:1] == ["rmsd"] and len(_dr.argv()) == 3
 _dr.run(); assert "0.000" in _dr.text.get("1.0", "end") or "RMSD" in _dr.text.get("1.0", "end"), _dr.text.get("1.0", "end")
-_ct = en.cmd_tab; _ct.select("tadf"); assert _ct.cmd.get() == "tadf" and _ct.dom.get() == "光物理 (发光 / TADF)"
-_ct.dom.set("电荷传输 (迁移率)"); _ct.filter_domain(); assert _ct.cmd.get() == "ipea"
+_ct = en.cmd_tab; _ct.select("tadf"); assert _ct.cmd.get() == "tadf" and _ct.dom.get() == "发光与激发态"
+_ct.dom.set("电荷输运"); _ct.filter_domain(); assert _ct.cmd.get() == "ipea"
 _ct.dom.set("全部"); _ct.filter_domain()
 assert sorted(p_ for d_ in _DOM for p_ in d_.pages) == sorted(x for x in app.STEPS if not x.startswith("命令面板"))
 check("性质领域：三级菜单 / 模块总览 / 单独的计算窗口 / 命令面板筛选")

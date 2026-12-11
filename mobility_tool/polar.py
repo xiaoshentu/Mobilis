@@ -365,24 +365,32 @@ def crystal_cluster(lattice, frames, Y, center, R):
     return np.array(mols), np.array(kk), ci
 
 
-def _cluster_energies(Xm, ci, alpha1, q0, dq, on_iter=None):
-    """团簇 Xm (M,nat,3)、中心 ci；dq: {"h": Δq, "e": Δq}。返回各载流子的能量分项 (eV)。"""
+def _cluster_energies(Xm, ci, alpha1, q0, dq, on_iter=None, mp=None):
+    """团簇 Xm (M,nat,3)、中心 ci；dq: {"h": Δq, "e": Δq}。返回各载流子的能量分项 (eV)。
+    mp: distributed multipoles of the neutral molecule (multipole_set); they replace q0 for the permanent field and
+    the environment potential (charges + dipoles + quadrupoles, rotated onto each molecule)."""
     M, nat, _ = Xm.shape
     X = Xm.reshape(-1, 3)
     mol = np.repeat(np.arange(M), nat)
     th = Thole(X, np.tile(alpha1, M), mol)
     keys = list(dq)
     Q = np.zeros((M * nat, 1 + len(keys)))
-    Q[:, 0] = np.tile(q0, M)
+    Q[:, 0] = np.tile(mp["q"] if mp else q0, M)
     sl = slice(ci * nat, (ci + 1) * nat)
     for n, k in enumerate(keys):
         Q[sl, 1 + n] = dq[k]
     F = th.charge_field(Q)
-    mu = th.solve(F)
-    # 中心分子原子处的环境电势 (只计其它分子的永久电荷)
     other = mol != ci
+    extra_phi = 0.0
+    if mp:
+        dip, quad = rotate_multipoles(mp, Xm)
+        Fm, _ = multipole_field_potential(X, mol, X, mol, dip, quad)
+        F[:, :, 0] += Fm
+        _, extra_phi = multipole_field_potential(X[sl], mol[sl], X, mol, dip, quad, field=False)
+    mu = th.solve(F)
+    # 中心分子原子处的环境电势 (只计其它分子的永久电荷 / 多极)
     d = X[sl][:, None, :] - X[other][None, :, :]
-    phi = (Q[other, 0][None, :] / np.linalg.norm(d, axis=-1)).sum(1)
+    phi = (Q[other, 0][None, :] / np.linalg.norm(d, axis=-1)).sum(1) + extra_phi
     out = {}
     for n, k in enumerate(keys):
         dF, dmu = F[:, :, 1 + n], mu[:, :, 1 + n]
@@ -496,7 +504,8 @@ def site_energies(lattice, frames, symbols, Y, charges, radii=DEFAULT_RADII, alp
             if on_progress:
                 on_progress(f"分子 {k + 1}/{len(frames)}，R = {R:g} Å")
             Xm, _, ci = crystal_cluster(lattice, frames, Y, k, R)
-            e, info = _cluster_energies(Xm, ci, alpha1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]})
+            e, info = _cluster_energies(Xm, ci, alpha1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]},
+                                        mp=charges.get("mp"))
             rows.append(dict(R=R, **e, **info))
         site = {"k": k, "rows": rows}
         for car in ("h", "e"):
@@ -654,7 +663,8 @@ def md_site_energies(traj, charges, n_frames=24, centers=4, R=14.0, nk=None, alp
             if on_progress:
                 on_progress(f"快照 {a + 1}/{len(fidx)}，分子 {b + 1}/{len(cen)}")
             Xm, ci = box_cluster(c, A, shifts, I, R)
-            e, _ = _cluster_energies(Xm, ci, alpha1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]})
+            e, _ = _cluster_energies(Xm, ci, alpha1, charges["q0"], {"h": charges["dq_h"], "e": charges["dq_e"]},
+                                     mp=charges.get("mp"))
             Eh[a, b], Ee[a, b] = e["h"]["total"], e["e"]["total"]
     kcen = cen % nk
     out = {"E_h": Eh, "E_e": Ee, "k": kcen, "centers": cen, "frames": fidx, "R": R, "nk": nk,
@@ -779,3 +789,315 @@ def plot_md_hist(ax, md):
     ax.set_xlabel("位点能涨落 (meV)")
     ax.set_ylabel("次数")
     ax.legend(fontsize=8, frameon=False)
+
+
+# ----------------------------------------------------------------------------------------------
+# Electron–hole (CT) pair binding energy vs distance (polar --pair)
+# ----------------------------------------------------------------------------------------------
+def _coulomb_between(XA, qA, XB, qB):
+    d = np.linalg.norm(XA[:, None, :] - XB[None, :, :], axis=-1)
+    return COUL * float(qA @ (1.0 / d) @ qB)
+
+
+def pair_energies(lattice, frames, symbols, Y, charges, center=0, R=22.0, d_max=12.0, alpha_table=None,
+                  max_pairs=40, d_tol=0.05, on_progress=None, tail=True):
+    """Binding energy of an electron–hole pair on two molecules of the crystal, as a function of their centroid
+    distance d (the CT-pair profile used for exciton / CT dissociation, e.g. Markina et al., Adv. Energy Mater. 2021).
+
+    One spherical cluster of radius R around molecule `center`; the hole sits on the centre and the electron on a
+    partner within d_max (and the reverse). In linear response the static and cross terms of the two carriers add,
+    so the binding energy is only
+        E_bind(d) = E_coul + E_ind,   E_coul = Σ_ab Δq_h,a Δq_e,b / r_ab,   E_ind = −Σ Δμ_h · ΔF_e
+    (E_ind > 0: the environment screens the attraction). Partners with the same distance and sublattice are
+    computed once.
+    Finite cluster: each single carrier misses the induction beyond R, −(1 − 1/ε)e²/(2R), while the neutral pair
+    misses almost nothing, so E_ind converges only as 1/R. The missing part +(1 − 1/ε)e²/R (ε from Lorentz–Lorenz,
+    as in the site energies) is added (tail = False: raw cluster value). The raw value is kept in "ind_R".
+    Returns {"rows": [...], "eps_eff", "eps_fit_dmin", "eps_LL", "tail_eV", "R", "atoms", "molecules"}."""
+    Xm, kk, ci = crystal_cluster(lattice, frames, Y, center, R)
+    M, nat, _ = Xm.shape
+    cen = Xm.mean(1)
+    dist = np.linalg.norm(cen - cen[ci], axis=1)
+    cand = [j for j in np.argsort(dist) if j != ci and dist[j] <= d_max + 1e-9]
+    seen, partners = set(), []
+    for j in cand:
+        key = (int(round(dist[j] / d_tol)), int(kk[j]))
+        if key in seen:
+            continue
+        seen.add(key)
+        partners.append(int(j))
+        if len(partners) >= max_pairs:
+            break
+    if not partners:
+        raise ValueError(f"no partner molecule within {d_max:g} Å of the centre")
+    if d_max > R - 8.0 and on_progress:
+        on_progress(f"warning: d_max = {d_max:g} Å is close to the cluster radius R = {R:g} Å; "
+                    f"the outer partners have little environment")
+    X = Xm.reshape(-1, 3)
+    mol = np.repeat(np.arange(M), nat)
+    alpha1 = atomic_polarizabilities(symbols, alpha_table)
+    th = Thole(X, np.tile(alpha1, M), mol)
+    dqh, dqe = np.asarray(charges["dq_h"], float), np.asarray(charges["dq_e"], float)
+    sl = lambda m: slice(m * nat, (m + 1) * nat)  # noqa: E731
+    cols = [("h", ci), ("e", ci)] + [(c, j) for j in partners for c in ("h", "e")]
+    Q = np.zeros((M * nat, len(cols)))
+    for n, (c, m) in enumerate(cols):
+        Q[sl(m), n] = dqh if c == "h" else dqe
+    if on_progress:
+        on_progress(f"CT pairs: {M} molecules, {M * nat} atoms, {len(partners)} partners")
+    F = th.charge_field(Q)
+    mu = th.solve(F)
+    idx = {cm: n for n, cm in enumerate(cols)}
+    alpha_mol = molecular_polarizability(symbols, Y, alpha_table)
+    eps_ll = lorentz_lorenz(float(np.trace(alpha_mol) / 3), len(frames) / abs(np.linalg.det(np.asarray(lattice, float))))
+    t_add = (1.0 - 1.0 / eps_ll) * COUL / R if (tail and np.isfinite(eps_ll)) else 0.0
+    rows = []
+    for j in partners:
+        out = {"partner": j, "sublattice": int(kk[j]), "d": float(dist[j])}
+        for tag, a, b in (("he", ("h", ci), ("e", j)), ("eh", ("e", ci), ("h", j))):
+            na, nb = idx[a], idx[b]
+            ec = _coulomb_between(X[sl(a[1])], Q[sl(a[1]), na], X[sl(b[1])], Q[sl(b[1]), nb])
+            ei = -COUL * float((mu[:, :, na] * F[:, :, nb]).sum()) + t_add
+            out[f"coul_{tag}"], out[f"ind_{tag}"], out[f"bind_{tag}"] = ec, ei, ec + ei
+        out["coul"] = 0.5 * (out["coul_he"] + out["coul_eh"])
+        out["ind"] = 0.5 * (out["ind_he"] + out["ind_eh"])
+        out["ind_R"] = out["ind"] - t_add
+        out["bind"] = out["coul"] + out["ind"]
+        out["point"] = -COUL / out["d"]
+        rows.append(out)
+    return {"rows": rows, "R": float(R), "center": int(center), "eps_LL": float(eps_ll), "tail_eV": float(t_add), "atoms": int(M * nat), "molecules": int(M),
+            "iterations": th.iterations, **fit_screening(rows)}
+
+
+def fit_screening(rows, d_min=None):
+    """Effective dielectric constant of the CT-pair profile: E_bind(d) ≈ −e²/(4πε0 ε_eff d), least squares in
+    1/ε_eff over the pairs with d ≥ d_min (default: all beyond the nearest-neighbour shell, i.e. d ≥ 1.3 d_nn)."""
+    d = np.array([r["d"] for r in rows])
+    E = np.array([r["bind"] for r in rows])
+    if d_min is None:
+        d_min = 1.3 * d.min()
+    use = d >= d_min
+    if use.sum() < 2:
+        use = np.ones(len(d), bool)
+    x = -COUL / d[use]
+    inv = float((x @ E[use]) / (x @ x))
+    return {"eps_eff": float(1.0 / inv) if inv > 0 else float("inf"), "eps_fit_dmin": float(d[use].min()),
+            "n_fit": int(use.sum())}
+
+
+def pair_text(pr, levels=None):
+    lines = [f"CT pair binding energy (cluster R = {pr['R']:g} Å, {pr['molecules']} molecules; hole on molecule "
+             f"{pr['center'] + 1}, mean of h/e and e/h):",
+             "     d/Å  sub   E_coul/eV  E_ind/eV  E_bind/eV  point charge/eV" + ("   E_CT/eV" if levels else "")]
+    gap = (levels or {}).get("E_transport")
+    for r in pr["rows"]:
+        s = (f"  {r['d']:6.2f}  {r['sublattice'] + 1:3d}   {r['coul']:+8.3f}  {r['ind']:+8.3f}  {r['bind']:+8.3f}  "
+             f"{r['point']:+8.3f}")
+        if gap is not None:
+            s += f"   {gap + r['bind']:7.3f}"
+        lines.append(s)
+    if pr.get("tail_eV"):
+        lines.append(f"  E_ind includes the induction beyond R: +(1 − 1/ε)e²/R = {pr['tail_eV']:+.3f} eV "
+                     f"(ε_LL = {pr['eps_LL']:.2f})")
+    lines.append(f"  effective ε of the screened Coulomb fit (d ≥ {pr['eps_fit_dmin']:.1f} Å, {pr['n_fit']} pairs): "
+                 f"ε_eff = {pr['eps_eff']:.2f}")
+    if gap is not None:
+        lines.append(f"  E_CT(d) = IE_solid − EA_solid + E_bind(d), with IE_solid − EA_solid = {gap:.3f} eV")
+    return "\n".join(lines)
+
+
+def export_pairs_csv(pr, path, levels=None):
+    gap = (levels or {}).get("E_transport")
+    keys = ["d", "sublattice", "coul", "ind", "ind_R", "bind", "point", "coul_he", "ind_he", "bind_he", "coul_eh", "ind_eh",
+            "bind_eh"]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["d_A", "sublattice", "E_coul_eV", "E_ind_eV", "E_ind_cluster_eV", "E_bind_eV", "point_charge_eV", "E_coul_he_eV",
+                    "E_ind_he_eV", "E_bind_he_eV", "E_coul_eh_eV", "E_ind_eh_eV", "E_bind_eh_eV"]
+                   + (["E_CT_eV"] if gap is not None else []))
+        for r in pr["rows"]:
+            vals = [r[k] + 1 if k == "sublattice" else r[k] for k in keys]
+            w.writerow([f"{v:.5f}" if isinstance(v, float) else v for v in vals]
+                       + ([f"{gap + r['bind']:.5f}"] if gap is not None else []))
+
+
+def plot_pairs(ax, pr):
+    d = np.array([r["d"] for r in pr["rows"]])
+    ax.plot(d, [r["bind"] for r in pr["rows"]], "o", label="E_bind (Thole)")
+    ax.plot(d, [r["coul"] for r in pr["rows"]], "s", mfc="none", label="E_coul (charges, vacuum)")
+    xx = np.linspace(d.min() * 0.9, d.max() * 1.1, 100)
+    ax.plot(xx, -COUL / xx, "k:", lw=1, label="−e²/(4πε0 d)")
+    if np.isfinite(pr["eps_eff"]):
+        ax.plot(xx, -COUL / (pr["eps_eff"] * xx), "C0--", lw=1, label=f"ε_eff = {pr['eps_eff']:.2f}")
+    ax.set_xlabel("e–h distance d / Å")
+    ax.set_ylabel("binding energy / eV")
+    ax.legend(fontsize=8)
+
+
+
+# ----------------------------------------------------------------------------------------------
+# Distributed multipoles (atom-centred charge, dipole, quadrupole) for the permanent field
+# ----------------------------------------------------------------------------------------------
+BOHR = 0.529177210903
+_S3 = np.sqrt(3.0) / 2.0
+
+
+def spherical_to_cartesian(Q):
+    """Real spherical multipoles (atomic units, order Q00; Q10 Q11c Q11s; Q20 Q21c Q21s Q22c Q22s) → charge,
+    dipole (x, y, z) and the traceless Buckingham quadrupole Θ (3×3) with φ = q/r + μ·r/r³ + r·Θ·r/r⁵."""
+    Q = list(Q) + [0.0] * (9 - len(Q))
+    q = Q[0]
+    mu = np.array([Q[2], Q[3], Q[1]])
+    q20, q21c, q21s, q22c, q22s = Q[4:9]
+    th = np.array([[-0.5 * q20 + _S3 * q22c, _S3 * q22s, _S3 * q21c],
+                   [_S3 * q22s, -0.5 * q20 - _S3 * q22c, _S3 * q21s],
+                   [_S3 * q21c, _S3 * q21s, q20]])
+    return q, mu, th
+
+
+def read_punch(path):
+    """Distributed multipoles from a GDMA punch file: one site per line "label x y z Rank k" followed by the
+    (k+1)² spherical components in atomic units (sites of rank > 2 are truncated at the quadrupole). Positions in
+    bohr unless a "Units angstrom" line is present. Returns (symbols, X/Å, q/e, μ/e·Å, Θ/e·Å²)."""
+    import re
+    tok = Path(path).read_text(encoding="utf-8", errors="replace").split("\n")
+    unit = BOHR
+    for ln in tok:
+        if ln.strip().lower().startswith("units"):
+            unit = 1.0 if "ang" in ln.lower() else BOHR
+    sites, cur, need = [], None, 0
+    head = re.compile(r"^\s*([A-Za-z]{1,2})\w*\s+(-?\d+\.\d*)\s+(-?\d+\.\d*)\s+(-?\d+\.\d*)\s+Rank\s+(\d+)", re.I)
+    for ln in tok:
+        m = head.match(ln)
+        if m:
+            if cur is not None and len(cur[2]) < need:
+                raise ValueError(f"{Path(path).name}: incomplete multipoles for site {cur[0]}")
+            el = m.group(1)
+            el = el[0].upper() + el[1:].lower()
+            cur = [el, [float(m.group(i)) for i in (2, 3, 4)], []]
+            need = (int(m.group(5)) + 1) ** 2
+            sites.append(cur)
+            continue
+        if cur is not None and len(cur[2]) < need:
+            try:
+                cur[2] += [float(x) for x in ln.split()]
+            except ValueError:
+                pass
+    if not sites:
+        raise ValueError(f"{Path(path).name}: no multipole sites (lines 'label x y z Rank k')")
+    sym = [s[0] for s in sites]
+    X = np.array([s[1] for s in sites]) * unit
+    q = np.zeros(len(sites)); mu = np.zeros((len(sites), 3)); th = np.zeros((len(sites), 3, 3))
+    for i, s in enumerate(sites):
+        qi, mi, ti = spherical_to_cartesian(s[2][:9])
+        q[i], mu[i], th[i] = qi, mi * BOHR, ti * BOHR ** 2
+    return sym, X, q, mu, th
+
+
+def _kabsch(A, B):
+    """Rotation R (proper) with (A − Ā) R ≈ B − B̄ (rows are points)."""
+    P_, Q_ = A - A.mean(0), B - B.mean(0)
+    U, _, Vt = np.linalg.svd(P_.T @ Q_)
+    d = np.sign(np.linalg.det(U @ Vt))
+    return U @ np.diag([1, 1, d]) @ Vt
+
+
+def local_sets(symbols, Y, cut=1.9, cut_h=1.3):
+    """Atoms that define the local frame of every atom of a monomer: the atom, its bonded neighbours (distance below
+    cut, or cut_h when one of the two is H) and, while fewer than four atoms are collected, the neighbours of those.
+    Returns a list of index arrays (reference atom order)."""
+    Y = np.asarray(Y, float)
+    h = np.array([str(e).capitalize() == "H" for e in symbols])
+    d = np.linalg.norm(Y[:, None] - Y[None], axis=-1)
+    lim = np.where(h[:, None] | h[None, :], cut_h, cut)
+    bond = (d < lim) & ~np.eye(len(Y), dtype=bool)
+    out = []
+    for i in range(len(Y)):
+        cur = {i} | set(np.flatnonzero(bond[i]).tolist())
+        for _ in range(3):
+            if len(cur) >= 4:
+                break
+            cur |= {int(k) for j in list(cur) for k in np.flatnonzero(bond[j])}
+        out.append(np.array(sorted(cur)))
+    return out
+
+
+def local_rotations(Y, X, sets):
+    """Rotation of the local frame of every atom (nat, 3, 3): best fit of the atoms in sets[i] of the reference Y onto
+    the same atoms of X, (Y_s − Ȳ_s) R_i ≈ X_s − X̄_s. For a rigid molecule all R_i equal the global best fit; for a
+    flexible one (MD coordinates) each atom follows the orientation of its own fragment."""
+    Y, X = np.asarray(Y, float), np.asarray(X, float)
+    n = len(sets)
+    w = max(len(s) for s in sets)
+    idx = np.zeros((n, w), int)
+    msk = np.zeros((n, w))
+    for i, s in enumerate(sets):
+        idx[i, :len(s)] = s
+        msk[i, :len(s)] = 1.0
+    cnt = msk.sum(1)[:, None]
+    P = Y[idx] * msk[..., None]
+    Q = X[idx] * msk[..., None]
+    P = (P - (P.sum(1) / cnt)[:, None, :]) * msk[..., None]
+    Q = (Q - (Q.sum(1) / cnt)[:, None, :]) * msk[..., None]
+    H = np.einsum("nsa,nsb->nab", P, Q)
+    U, _, Vt = np.linalg.svd(H)
+    d = np.sign(np.linalg.det(U @ Vt))
+    D = np.zeros((n, 3, 3))
+    D[:, 0, 0] = 1.0
+    D[:, 1, 1] = 1.0
+    D[:, 2, 2] = np.where(d == 0, 1.0, d)
+    return U @ D @ Vt
+
+
+def multipole_set(symbols, Y, path):
+    """Multipoles of the punch file in the atom order and frame of the monomer (symbols, Y). Returns
+    {"Y", "q", "mu", "th", "rmsd", "q_total", "dipole_D"}."""
+    sym, X, q, mu, th = read_punch(path)
+    if len(sym) != len(symbols):
+        raise ValueError(f"{Path(path).name}: {len(sym)} sites, the monomer has {len(symbols)} atoms (atom-centred "
+                         f"multipoles are needed)")
+    perm, rmsd = match_atoms(symbols, Y, sym, X)
+    Xp, q, mu, th = X[perm], q[perm], mu[perm], th[perm]
+    R = _kabsch(Xp, np.asarray(Y, float))
+    mu = mu @ R
+    th = np.einsum("ji,njk,kl->nil", R, th, R)
+    Yc = np.asarray(Y, float)
+    dip = (q[:, None] * (Yc - Yc.mean(0))).sum(0) + mu.sum(0)
+    return {"Y": Yc, "q": q, "mu": mu, "th": th, "rmsd": float(rmsd), "q_total": float(q.sum()),
+            "dipole_D": float(np.linalg.norm(dip) * 4.80320), "sets": local_sets(symbols, Yc)}
+
+
+def rotate_multipoles(mp, Xm):
+    """Dipoles (M·nat, 3) and quadrupoles (M·nat, 3, 3) of every molecule of the cluster Xm (M, nat, 3), rotated by
+    the best fit of the reference monomer onto each molecule."""
+    M, nat, _ = Xm.shape
+    dip = np.zeros((M, nat, 3)); quad = np.zeros((M, nat, 3, 3))
+    for m in range(M):
+        R = _kabsch(mp["Y"], Xm[m])
+        dip[m] = mp["mu"] @ R
+        quad[m] = np.einsum("ji,njk,kl->nil", R, mp["th"], R)
+    return dip.reshape(-1, 3), quad.reshape(-1, 3, 3)
+
+
+def multipole_field_potential(Xt, mol_t, Xs, mol_s, dip, quad, field=True, block=256):
+    """Field (e/Å²) and potential (e/Å) of point dipoles and Buckingham quadrupoles at Xs on the targets Xt,
+    intermolecular only. E_dip = (3(μ·r)r/r² − μ)/r³, E_quad = 5(r·Θ·r) r/r⁷ − 2Θr/r⁵ (r = target − source)."""
+    nt = len(Xt)
+    F = np.zeros((nt, 3)) if field else None
+    phi = np.zeros(nt)
+    for i0 in range(0, nt, block):
+        i1 = min(i0 + block, nt)
+        r = Xt[i0:i1, None, :] - Xs[None, :, :]
+        r2 = (r * r).sum(-1)
+        same = mol_t[i0:i1, None] == mol_s[None, :]
+        r2 = np.where(same, np.inf, r2)
+        inv = 1.0 / np.sqrt(r2)
+        inv3, inv5 = inv ** 3, inv ** 5
+        mr = np.einsum("tsc,sc->ts", r, dip)
+        Thr = np.einsum("sab,tsb->tsa", quad, r)
+        rTr = (r * Thr).sum(-1)
+        phi[i0:i1] = (mr * inv3 + rTr * inv5).sum(1)
+        if field:
+            F[i0:i1] = (np.einsum("ts,tsc->tc", 3 * mr * inv5, r) - inv3 @ dip
+                        + np.einsum("ts,tsc->tc", 5 * rTr * inv5 * inv * inv, r) - 2 * np.einsum("ts,tsc->tc", inv5, Thr))
+    return F, phi

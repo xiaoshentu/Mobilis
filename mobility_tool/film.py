@@ -68,7 +68,11 @@ def read_geometry(path):
         from .morphology import guess_element, read_gro
         f = read_gro(path, {0})[0]
         return [guess_element(n) for n in f["names"]], f["X"]
-    raise ValueError(f"{path}: geometry as .fchk, .xyz, .log or .gro")
+    if low.endswith((".pdb", ".ent", ".gjf", ".com")):
+        from .gaussian_io import read_geometry as _rg
+        atoms = _rg(path)
+        return [s for s, *_ in atoms], np.array([xyz for _, *xyz in atoms], float)
+    raise ValueError(f"{path}: geometry as .fchk, .xyz, .log, .gro, .gjf or .pdb")
 
 
 def molecule(itp_path, geom_path):
@@ -78,7 +82,7 @@ def molecule(itp_path, geom_path):
         raise ValueError(f"{geom_path}: atom order / elements differ from {itp_path} (use the geometry the itp was "
                          "made from)")
     mass = np.array([float(line.split()[7]) for line in _atom_lines(t["text"])])
-    return {"itp": t, "X": X - X.mean(0), "mass": mass, "M": float(mass.sum()), "name": t["name"][:5]}
+    return {"itp": t, "X": X - X.mean(0), "mass": mass, "M": float(mass.sum()), "name": residue_name(t["name"])}
 
 
 def _atom_lines(text):
@@ -91,6 +95,15 @@ def _atom_lines(text):
         if sec == "atoms" and ln:
             out.append(ln)
     return out
+
+
+def residue_name(moltype):
+    """Residue name of a molecule type in the MD (.gro allows 5 characters). v1.98.1 and earlier took the first 5
+    characters of the moleculetype, so the Sobtop name CBP_01_S0_optfreq became CBP_0; v1.98.3 first removes the
+    suffix of a batch1-gen job (_01_S0_optfreq, _01_..., trailing underscores): CBP_01_S0_optfreq → CBP,
+    MTDATA_01_S0_optfreq → MTDAT, NPB → NPB."""
+    base = re.sub(r"_\d\d(_\w*)?$", "", moltype).rstrip("_") or moltype
+    return base[:5]
 
 
 def _set_resname(text, resname):
@@ -169,16 +182,23 @@ def composition(n_total, guest_M, host_M, wt_guest, host_ratio=None):
 
 def setup(outdir, guest, hosts, wt=0.03, n_total=400, box_xy=(8.0, 8.0), per_cycle=4, cycle_ps=100.0,
           T_sub=300.0, T_mol=500.0, v_dep=0.1, final_ps=1000.0, host_ratio=None, rc=1.2, seed=1, T_final=None,
-          cool_ps=1000.0):
+          cool_ps=1000.0, cg=False, nonbond=None, dt=None, speedup=None):
     """guest / hosts: (itp, geometry) pairs. Writes the recipe and the force field into outdir.
     T_final: deposit at T_sub, then cool linearly to T_final in cool_ps and relax final_ps at T_final (frames for
     theta etc. only from the part at T_final). MD vapour deposition works best near 0.85 Tg of the force field
-    (bulk-run gives Tg), well above room temperature because of the MD time scale."""
+    (bulk-run gives Tg), well above room temperature because of the MD time scale.
+    cg: coarse-grained film — itp = CG itp (cg-bonded), geometry = _mapping.json (cg-map); nonbond = an itp with
+    [ nonbond_params ] (cg-ibi) included after [ atomtypes ]; dt = time step / ps (default 0.002, CG 0.01);
+    speedup = CG time-scale factor (cg-speedup), stored to report effective times."""
     os.makedirs(outdir, exist_ok=True)
-    mols = [molecule(*guest)] + [molecule(*h) for h in hosts]
+    if cg:
+        from .cgfilm import cg_molecule as build
+    else:
+        build = molecule
+    mols = [build(*guest)] + [build(*h) for h in hosts]
     names = [m["name"] for m in mols]
     if len(set(names)) != len(names) or "SUB" in names:
-        raise ValueError(f"molecule names (first 5 characters of the moleculetype) must differ and not be SUB: {names}")
+        raise ValueError(f"molecule names (first 5 characters of the moleculetype without its job suffix) must differ and not be SUB: {names}")
     for m, (itp, geo) in zip(mols, [guest] + list(hosts)):
         shutil.copy(geo, os.path.join(outdir, os.path.basename(geo))) if not os.path.exists(
             os.path.join(outdir, os.path.basename(geo))) else None
@@ -204,8 +224,13 @@ def setup(outdir, guest, hosts, wt=0.03, n_total=400, box_xy=(8.0, 8.0), per_cyc
            "T_final": T_sub if T_final is None else T_final,
            "cool_ps": 0.0 if T_final is None or T_final == T_sub else cool_ps,
            "n_sub": len(S), "done": 0, "cycle": 0, "status": "setup", "resname_fixed": renamed,
-           "removed": 0, "requeued": 0}
+           "removed": 0, "requeued": 0, "cg": bool(cg), "dt": float(dt or (0.01 if cg else 0.002)),
+           "speedup": float(speedup) if speedup else None}
     _write_ff(outdir, mols)
+    if nonbond:
+        from .cgfilm import include_nonbond
+        include_nonbond(os.path.join(outdir, "topol.top"), nonbond)
+        rec["nonbond"] = os.path.basename(nonbond)
     write_mdp(outdir, rec)
     with open(os.path.join(outdir, "film.json"), "w") as fh:
         json.dump(rec, fh, indent=1)
@@ -224,6 +249,9 @@ def _write_ff(outdir, mols):
 
 
 def write_mdp(outdir, rec):
+    if rec.get("cg"):
+        from .cgfilm import write_cg_mdp
+        return write_cg_mdp(outdir, rec)
     rc = rec["rc"]
     common = (f"cutoff-scheme = Verlet\nnstlist = 20\npbc = xyz\ncoulombtype = PME\newald-geometry = 3dc\n"
               f"rcoulomb = {rc}\nrvdw = {rc}\nDispCorr = no\nconstraints = h-bonds\nfreezegrps = SUB\n"
@@ -440,8 +468,10 @@ def write_top(outdir, st, moltype=None):
 def write_index(outdir, st):
     sub = [k + 1 for k, rn in enumerate(st["resname"]) if rn == "SUB"]
     allx = list(range(1, len(st["X"]) + 1))
+    film = [k + 1 for k, rn in enumerate(st["resname"]) if rn != "SUB"]
+    groups = (("System", allx), ("SUB", sub)) + ((("FILM", film),) if sub and film else ())
     with open(os.path.join(outdir, "index.ndx"), "w") as fh:
-        for name, idx in (("System", allx), ("SUB", sub)):
+        for name, idx in groups:
             fh.write(f"[ {name} ]\n")
             for k in range(0, len(idx), 15):
                 fh.write(" ".join(str(x) for x in idx[k:k + 15]) + "\n")
@@ -601,5 +631,9 @@ def run(outdir, gmx="gmx", nt=8, max_cycles=None, dry=False, echo=print, mdrun_a
                 raise RuntimeError("gmx trjconv failed")
         rec["status"] = "finished"
         json.dump(rec, open(recp, "w"), indent=1)
-        echo("deposition finished: theta --film final_frames.gro --resname " + names[0])
+        if rec.get("cg"):
+            echo("deposition finished (coarse-grained): cg-backmap final_frames.gro --species " + names[0]
+                 + "=<mapping.json>,<all-atom itp> --library <all-atom frames>")
+        else:
+            echo("deposition finished: theta --film final_frames.gro --resname " + names[0])
     return rec

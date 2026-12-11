@@ -59,7 +59,8 @@ def uff_interaction(atoms_a, atoms_b, charges=None):
 def read_charges(log):
     """从 Gaussian 输出读取原子电荷：优先 ESP 拟合电荷 (pop=mk / chelpg)，否则 Mulliken。"""
     text = Path(log).read_text(errors="ignore")
-    for head in (r"ESP charges:", r"Charges from ESP fit", r"Mulliken charges:", r"Mulliken atomic charges:"):
+    for head in (r"ESP charges:", r"Charges from ESP fit", r"Mulliken charges:", r"Mulliken atomic charges:",
+                 r"Mulliken charges and spin densities:"):           # open-shell (ions): charge, then spin column
         idx = [m.end() for m in re.finditer(head, text)]
         if not idx:
             continue

@@ -54,7 +54,8 @@ def main():
     kt = KB_EV * 300
     up, dn = K.rate(1e-4, 0.3, 0.2, 0.05, 300, "mlj0"), K.rate(1e-4, -0.3, 0.2, 0.05, 300, "mlj0")
     assert up / dn / np.exp(-0.3 / kt) < 0.1
-    mu = {m: K.exact_mobility(net, *K.edge_rates(net, 0.2, 0.05, 300, m), 300)["mu_inplane"] for m in ("mlj", "mlj0")}
+    # (v1.71.2: zero_field_mobility — homogenization for mlj, linear response of the master equation for mlj0)
+    mu = {m: K.zero_field_mobility(net, 0.2, 0.05, 300, m)["mu_inplane"] for m in ("mlj", "mlj0")}
     assert mu["mlj0"] < mu["mlj"], mu
 
     # ---- command line: --temperatures on a z-periodic film; --rate mlj0

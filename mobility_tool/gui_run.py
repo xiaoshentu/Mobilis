@@ -364,11 +364,11 @@ class RunGaussianDialog(RunProgramDialog):
     CALCS = [
         ("opt", "结构优化 + 频率", "中性分子几何优化与频率 (检查虚频)。生成 1 个 gjf。"),
         ("reorg", "四点法重组能", "中性 / 阳离子 / 阴离子优化与交叉单点 (Link1 串联)，用于重组能 λ 与 IP / EA。"
-                               "算完后在 分析 → 重组能 中读取。"),
+                               "算完后在 汇总与对比 → 读取已完成的计算 → 重组能 中读取。"),
         ("excited", "激发态 S0 / S1 / T1", "S0、T1 优化 (UB3LYP)、S1 优化 (TD-DFT) 与吸收 / 发射单点，用于光谱、Stokes 位移、"
-                                        "辐射速率。算完后在 分析 → 激发态与光谱 中读取。"),
+                                        "辐射速率。算完后在 汇总与对比 → 读取已完成的计算 → 激发态与光谱 中读取。"),
         ("ti", "二聚体转移积分 (投影法)", "单体 A、B 与二聚体 AB 三个单点 (nosymm，保存 chk / fchk)，用二聚体投影法求 J。"
-                                    "选“晶体全部近邻二聚体”时为每个等价组生成一套，算完后在 分析 → 转移积分 中读入迁移率表。"),
+                                    "选“晶体全部近邻二聚体”时为每个等价组生成一套，算完后在 汇总与对比 → 读取已完成的计算 → 转移积分 中读入迁移率表。"),
         ("cp", "相互作用能 (抵消校正)", "二聚体结合能的 counterpoise 计算 (含色散校正)，用于能量框架与晶格能。"),
         ("esp", "ESP 电荷与极化率", "中性 / 阳离子 / 阴离子在中性几何下的单点 (pop=mk)，中性加 polar。"
                                   "用于全晶体 MD 的静电与极化位点能。"),
@@ -453,7 +453,7 @@ class RunGaussianDialog(RunProgramDialog):
         out.var = self.v["outdir"]
         out.box.configure(textvariable=self.v["outdir"])
         out.grid(row=3, column=0, columnspan=2, sticky="we", pady=(10, 3))
-        ttk.Label(r, text="“运行”会把任务交给任务管理器 (任务 → 任务管理器) 在本机依次计算；也可只“写出输入文件”，"
+        ttk.Label(r, text="“运行”会把任务交给任务管理器 (计算作业 → 任务管理器) 在本机依次计算；也可只“写出输入文件”，"
                           "连同生成的 run_*.bat 拷到计算服务器上运行",
                   foreground=PALETTE["muted"], wraplength=640, justify="left").grid(row=4, column=0, columnspan=2,
                                                                                     sticky="w", pady=(8, 0))
@@ -498,7 +498,7 @@ class RunGaussianDialog(RunProgramDialog):
         elif src == "晶体全部近邻二聚体":
             n = len(st.dimer_res["groups"]) if st.dimer_res else 0
             note = (f"结构面板中已搜索到 {n} 个等价组" if n else
-                    "请先在 构建 → 搜索近邻二聚体 (或工具栏“近邻二聚体”)")
+                    "请先在 结构与建模 → 搜索近邻二聚体 (或工具栏“近邻二聚体”)")
         elif src == "二聚体文件":
             note = "二聚体 xyz / gjf：原子按 A 在前、B 在后排列 (自动识别)"
         elif src == "四点法重组能目录":
@@ -526,7 +526,7 @@ class RunADFDialog(RunProgramDialog):
     CFG = "run_adf"
     CALCS = [
         ("ti", "二聚体转移积分 (片段法)", "两个单体片段 + 二聚体，ADF 片段轨道法给出 V、J、S 与位点能。"
-                                    "算完后在 分析 → 转移积分 中读取，或由任务管理器自动读取。"),
+                                    "算完后在 汇总与对比 → 读取已完成的计算 → 转移积分 中读取，或由任务管理器自动读取。"),
         ("crystal", "晶体全部近邻二聚体 (批处理)", "为结构面板中搜索到的每个等价组生成二聚体，并写成一个批处理脚本 batch_adf.run："
                                           "单体片段只算一次，断点续算；可在 ADFjobs 中打开运行。"),
     ]
@@ -564,7 +564,7 @@ class RunADFDialog(RunProgramDialog):
         self.row(f, 1, "基组", "basis", values=ADF_BASIS)
         self.row(f, 2, "数值精度", "quality", values=["Normal", "Good", "VeryGood"])
         self.row(f, 3, "输入格式", "style", values=["自动 (按安装版本)", "AMS2020+", "ADF2019 及以前"])
-        ttk.Label(f, text="ADF2016 等旧版用 ADF2019 及以前的格式；“自动”按 任务 → 程序路径设置 中的 ADF 安装判断",
+        ttk.Label(f, text="ADF2016 等旧版用 ADF2019 及以前的格式；“自动”按 计算作业 → 程序路径设置 中的 ADF 安装判断",
                   foreground=PALETTE["muted"], wraplength=640, justify="left").grid(row=4, column=0, columnspan=2,
                                                                                     sticky="w", pady=(8, 0))
         r = self.page("资源")
@@ -572,7 +572,7 @@ class RunADFDialog(RunProgramDialog):
         out.var = self.v["outdir"]
         out.box.configure(textvariable=self.v["outdir"])
         out.grid(row=0, column=0, columnspan=2, sticky="we", pady=3)
-        ttk.Label(r, text="并行核数、临时目录与 ADF 安装位置在 任务 → 程序路径设置 中设定 (所有 ADF 任务共用)",
+        ttk.Label(r, text="并行核数、临时目录与 ADF 安装位置在 计算作业 → 程序路径设置 中设定 (所有 ADF 任务共用)",
                   foreground=PALETTE["muted"], wraplength=640, justify="left").grid(row=1, column=0, columnspan=2,
                                                                                     sticky="w", pady=(8, 0))
         r.columnconfigure(1, weight=1)
@@ -599,7 +599,7 @@ class RunADFDialog(RunProgramDialog):
             note = f"当前选中 {len(st.sel)} 个分子 (左键点第一个，Ctrl+左键点第二个)"
         elif src == "晶体全部近邻二聚体":
             n = len(st.dimer_res["groups"]) if st.dimer_res else 0
-            note = f"结构面板中已搜索到 {n} 个等价组" if n else "请先在 构建 → 搜索近邻二聚体"
+            note = f"结构面板中已搜索到 {n} 个等价组" if n else "请先在 结构与建模 → 搜索近邻二聚体"
         else:
             note = "二聚体 xyz / gjf：原子按 A 在前、B 在后排列 (自动识别)"
         try:

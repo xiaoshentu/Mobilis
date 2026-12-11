@@ -197,3 +197,59 @@ def kmc_parameters(species_res, outer, carrier):
             gas[res] = {"IP" if carrier == "hole" else "EA": r[key]}
     lo = outer.get(carrier, {}).get("median_eV") if outer else None
     return {"lam": lam, "lam_out": lo, "gas": gas}
+
+
+# ---------------------------------------------------------------------------------------------- two ensembles
+def _centroids(sites):
+    return {(s["frame"], s["mol"]): s["pos"] for s in sites}
+
+
+def lambda_out_two_ensembles(sites_n, sites_c, charged_mol, carrier, T=300.0, shell=8.0, min_frames=3):
+    """Outer λ of the pairs (i, j) around the charged molecule i from two ensembles (Marcus, linear response test):
+
+        λ_2ens(i, j) = ⟨ΔE_ij⟩_charged − ⟨ΔE_ij⟩_neutral,     ΔE_ij = E_j − E_i
+
+    with the frames of an MD in which molecule i carries the charge (sites_c) and the neutral MD (sites_n, same
+    molecule numbering). Linear response predicts λ_2ens = λ_LR = ⟨δΔE_ij²⟩_neutral / 2kT; a clear difference means a
+    nonlinear response of the environment, e.g. the first shell contracting around the ion (Landi et al., J. Mater.
+    Chem. C (2025)), which the neutral MD alone misses. Also returns the centroid distance i–j in both ensembles.
+    Neighbours j: centroid distance < shell Å in the charged frames (mean)."""
+    st = STATE[carrier]
+    En = {(s["frame"], s["mol"]): s[st] for s in sites_n if st in s}
+    Ec = {(s["frame"], s["mol"]): s[st] for s in sites_c if st in s}
+    Pn, Pc = _centroids(sites_n), _centroids(sites_c)
+    fn = sorted({s["frame"] for s in sites_n})
+    fc = sorted({s["frame"] for s in sites_c})
+    i = int(charged_mol)
+    if not any((f, i) in Ec for f in fc):
+        raise ValueError(f"molecule {i} has no {st} energy in the charged frames")
+    mols = sorted({s["mol"] for s in sites_c if s["mol"] != i})
+    kt = KB_EV * T
+    rows = []
+    for j in mols:
+        dc = [np.linalg.norm(Pc[(f, j)] - Pc[(f, i)]) for f in fc if (f, j) in Pc and (f, i) in Pc]
+        if not dc or np.mean(dc) >= shell:
+            continue
+        gc = np.array([Ec[(f, j)] - Ec[(f, i)] for f in fc if (f, i) in Ec and (f, j) in Ec])
+        gn = np.array([En[(f, j)] - En[(f, i)] for f in fn if (f, i) in En and (f, j) in En])
+        if len(gc) < min_frames or len(gn) < min_frames:
+            continue
+        dn = [np.linalg.norm(Pn[(f, j)] - Pn[(f, i)]) for f in fn if (f, j) in Pn and (f, i) in Pn]
+        rows.append({"j": j, "res_j": next(s["res"] for s in sites_c if s["mol"] == j),
+                     "d_charged_A": float(np.mean(dc)), "d_neutral_A": float(np.mean(dn)) if dn else float("nan"),
+                     "lambda_2ens_eV": float(gc.mean() - gn.mean()), "lambda_LR_eV": float(gn.var(ddof=1) / (2 * kt)),
+                     "lambda_LR_charged_eV": float(gc.var(ddof=1) / (2 * kt)),
+                     "frames_charged": int(len(gc)), "frames_neutral": int(len(gn))})
+    if not rows:
+        return {"carrier": carrier, "charged_mol": i, "n_pairs": 0}, rows
+    l2 = np.array([r["lambda_2ens_eV"] for r in rows])
+    lr = np.array([r["lambda_LR_eV"] for r in rows])
+    dd = np.array([r["d_charged_A"] - r["d_neutral_A"] for r in rows])
+    out = {"carrier": carrier, "charged_mol": i, "n_pairs": len(rows), "shell_A": shell,
+           "frames_charged": len(fc), "frames_neutral": len(fn),
+           "lambda_2ens_median_eV": float(np.median(l2)), "lambda_LR_median_eV": float(np.median(lr)),
+           "lambda_LR_charged_median_eV": float(np.median([r["lambda_LR_charged_eV"] for r in rows])),
+           "ratio_2ens_over_LR": float(np.median(l2) / np.median(lr)) if np.median(lr) > 0 else float("nan"),
+           "shell_distance_change_A": float(np.nanmean(dd)), "nonlinear": False}
+    out["nonlinear"] = bool(abs(out["ratio_2ens_over_LR"] - 1) > 0.2)
+    return out, rows

@@ -54,7 +54,7 @@ def _dimer(v, ctx):
 
 def _need_dimer_res(ctx):
     if not ctx.get("dimer_res"):
-        raise ValueError("请先在主窗口搜索近邻二聚体 (构建 → 搜索近邻二聚体)")
+        raise ValueError("请先在主窗口搜索近邻二聚体 (结构与建模 → 搜索近邻二聚体)")
     return ctx["dimer_res"]
 
 

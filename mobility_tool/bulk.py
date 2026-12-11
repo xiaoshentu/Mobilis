@@ -70,7 +70,7 @@ def setup(outdir, mols_in, counts, T=300.0, T_melt=600.0, rho0=0.3, melt_ps=1000
     mols = [molecule(itp, geo) for itp, geo in mols_in]
     names = [m["name"] for m in mols]
     if len(set(names)) != len(names):
-        raise ValueError(f"molecule names (first 5 characters of the moleculetype) must differ: {names}")
+        raise ValueError(f"molecule names (first 5 characters of the moleculetype without its job suffix) must differ: {names}")
     for m in mols:
         m["itp"]["text"] = _set_resname(m["itp"]["text"], m["name"])[0]
     rng = np.random.default_rng(seed)
@@ -274,6 +274,28 @@ def _element(name):
     raise ValueError(f"element of atom name {name}?")
 
 
+def merge_periodic_labels(lab, nl, axes=(0, 1)):
+    """Join the clusters of a label array (scipy.ndimage.label) that touch across the periodic boundaries of `axes`
+    (union–find, so that chains of contacts across several faces are joined; v1.71.2 — before, a cluster touching two
+    others across a face joined only one of them). Returns the relabelled array (0 = background)."""
+    parent = np.arange(nl + 1)
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for ax in axes:
+        a0, a1 = np.take(lab, 0, axis=ax), np.take(lab, -1, axis=ax)
+        m = (a0 > 0) & (a1 > 0)
+        for u, v in set(zip(a0[m].tolist(), a1[m].tolist())):
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                parent[max(ru, rv)] = min(ru, rv)
+    root = np.array([find(x) for x in range(nl + 1)])
+    return root[lab]
+
+
 def film_density(path, sub="SUB", dz=0.5, margin=1.5, grid=0.2, frame=-1):
     """Density profile (g cm⁻³ per dz nm above the substrate), interior density and void fractions of a film .gro
     (last frame of a trajectory by default)."""
@@ -315,8 +337,23 @@ def film_density(path, sub="SUB", dz=0.5, margin=1.5, grid=0.2, frame=-1):
     T = cKDTree(np.vstack([Y + [dx, dy, 0] for dx in (-box[0], 0, box[0]) for dy in (-box[1], 0, box[1])]))
     g = np.mgrid[0:box[0]:grid, 0:box[1]:grid, zs + lo:zs + hi:grid].reshape(3, -1).T
     dist = T.query(g)[0]
+    # largest connected void (grid points > 0.6 nm from every atom), periodic in x and y
+    from scipy import ndimage
+    shp = (len(np.arange(0, box[0], grid)), len(np.arange(0, box[1], grid)), -1)
+    V = (dist > 0.6).reshape(shp)
+    lab, nl = ndimage.label(V)
+    lab = merge_periodic_labels(lab, nl)
+    big, span = 0.0, 0.0
+    if nl:
+        ids, cnt = np.unique(lab[lab > 0], return_counts=True)
+        if len(ids):
+            k = ids[np.argmax(cnt)]
+            big = float(cnt.max() * grid ** 3)
+            span = float(np.ptp(np.nonzero(lab == k)[2]) * grid + grid) if cnt.max() else 0.0
+    cols = (dist > 0.6).reshape(shp).all(axis=2).mean()
     return {"file": path, "frames": len(frames), "frame": frame if frame >= 0 else len(frames) + frame,
             "box_nm": box.tolist(), "substrate_top_nm": float(zs), "film_top_nm": top, "interior_nm": [lo, hi],
             "n_molecules": int(len(set(zip(res[m], [r[0:5] for r in np.array(rows)[m]])))),
             "density_interior_g_cm3": rho, "void_fraction_0.4nm": float((dist > 0.4).mean()),
-            "void_fraction_0.6nm": float((dist > 0.6).mean()), "profile": prof}
+            "void_fraction_0.6nm": float((dist > 0.6).mean()), "largest_void_nm3": big,
+            "largest_void_height_nm": span, "empty_columns_fraction": float(cols), "profile": prof}

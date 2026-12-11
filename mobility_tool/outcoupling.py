@@ -194,7 +194,7 @@ def dipole_power(stack, eml, lam_nm, z_frac=0.5, theta=2 / 3, files=None, nu=400
            "air": float((Pair * w).sum()) / F, "substrate": float(((Psub - Pair) * w).sum()) / F,
            "waveguide_absorption": float((np.where(u < 1, K - Psub, 0) * w).sum()) / F,
            "evanescent_spp": float((np.where(u >= 1, K, 0) * w).sum()) / F,
-           "top": float((Ptop * w).sum()) / F, "u": u, "K": K, "P_sub": Psub, "P_top": Ptop, "n_e": ne.real, "u_glass": ug, "u_air": ua}
+           "top": float((Ptop * w).sum()) / F, "u": u, "K": K, "P_sub": Psub, "P_top": Ptop, "P_air": Pair, "n_e": ne.real, "u_glass": ug, "u_air": ua}
     res["eta_out"] = res["air"]
     return res
 
@@ -227,8 +227,9 @@ def device(stack_text, spectrum=None, lam_nm=None, theta=2 / 3, z_fracs=(0.5,), 
 
 
 def eta_exc(k_r, k_nrS, k_isc, k_risc, k_nrT, F=1.0, singlet_fraction=0.25):
-    """Photons per exciton (before outcoupling) of a TADF emitter under electrical excitation: 25 % S1, 75 % T1,
-    two-state kinetics with k_r → F k_r. Returns (η_exc, PLQY in the cavity, PLQY without the cavity)."""
+    """Photons per exciton (before outcoupling) of a TADF emitter under electrical excitation: a fraction
+    singlet_fraction of the excitons forms in S1 (spin statistics 0.25), the rest in T1; two-state kinetics with
+    k_r → F k_r. Returns (η_exc, PLQY in the cavity, PLQY without the cavity)."""
     def yields(fac):
         kr = fac * k_r
         kS = kr + k_nrS + k_isc
@@ -242,16 +243,18 @@ def eta_exc(k_r, k_nrS, k_isc, k_risc, k_nrT, F=1.0, singlet_fraction=0.25):
     return singlet_fraction * yS + (1 - singlet_fraction) * yT, yS, yS0
 
 
-def eqe(out, rates=None, plqy=None, chi=1.0, gamma=1.0):
-    """EQE = γ η_exc η_out. With rates {k_r, k_nrS, k_isc, k_risc, k_nrT} the kinetics include the Purcell effect;
-    with plqy only: EQE = γ χ q_eff η_out (χ = 1 for complete triplet harvesting)."""
+def eqe(out, rates=None, plqy=None, chi=1.0, gamma=1.0, singlet_fraction=0.25):
+    """EQE = γ η_exc η_out. With rates {k_r, k_nrS, k_isc, k_risc, k_nrT} the kinetics include the Purcell effect and
+    singlet_fraction of the excitons start in S1; with plqy only: EQE = γ χ q_eff η_out (χ = 1 for complete triplet
+    harvesting, χ = singlet fraction for a fluorescent emitter)."""
     F = out["F"]
     if rates:
         ex, plqy_cav, plqy0 = eta_exc(rates["k_r"], rates.get("k_nrS", 0.0), rates.get("k_isc", 0.0),
-                                      rates.get("k_risc", 0.0), rates.get("k_nrT", 0.0), F)
+                                      rates.get("k_risc", 0.0), rates.get("k_nrT", 0.0), F, singlet_fraction)
         # out["air"] is a fraction of the power emitted in the cavity (F), each radiative decay at rate F k_r
         return {"EQE": gamma * ex * out["eta_out"], "eta_exc": ex, "PLQY_cavity": plqy_cav, "PLQY_free": plqy0,
-                "F": F, "eta_out": out["eta_out"], "gamma": gamma}
+                "F": F, "eta_out": out["eta_out"], "gamma": gamma, "singlet_fraction": singlet_fraction,
+                "rates": {k: float(rates.get(k, 0.0)) for k in ("k_r", "k_nrS", "k_isc", "k_risc", "k_nrT")}}
     q = 1.0 if plqy is None else plqy
     qe = F * q / (1 - q + F * q)
     return {"EQE": gamma * chi * qe * out["eta_out"], "q_eff": qe, "PLQY_free": q, "F": F, "eta_out": out["eta_out"],

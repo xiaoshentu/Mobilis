@@ -195,10 +195,12 @@ def _bern(x):
     return out
 
 
-def jv_curve(model, L_nm, voltages, n_contact, eps_r=3.0, T=300.0, nodes=201, maxit=80):
+def jv_curve(model, L_nm, voltages, n_contact, eps_r=3.0, T=300.0, nodes=201, maxit=80, profiles=None):
     """Steady single-carrier device (charge +q; electrons are the mirror image): Poisson and continuity solved
     together by Newton's method in (ψ, ln n), Scharfetter–Gummel fluxes with μ(F, n) and D = μ k_BT g(n)/q,
-    ohmic contacts n = n_contact at both electrodes, voltage continuation from 0. Returns J (A/cm²) per voltage."""
+    ohmic contacts n = n_contact at both electrodes, voltage continuation from 0. Returns J (A/cm²) per voltage.
+    profiles: a dict that receives, per voltage, the profiles at the cell centres (x / nm, n / cm⁻³, F / V cm⁻¹,
+    μ(F, n) / cm² V⁻¹ s⁻¹)."""
     L = L_nm * 1e-7
     x = L * (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, nodes)))       # finer near the contacts
     h = np.diff(x)
@@ -328,6 +330,11 @@ def jv_curve(model, L_nm, voltages, n_contact, eps_r=3.0, T=300.0, nodes=201, ma
         psi = np.r_[V, u[:m], 0.0]
         n = np.r_[n_contact, np.exp(u[m:]), n_contact]
         out.append((V, float(np.median(fluxes(psi, n)))))
+        if profiles is not None:
+            Fc = -np.diff(psi) / h
+            nc = np.sqrt(n[:-1] * n[1:])
+            profiles[V] = {"x_nm": (0.5 * (x[:-1] + x[1:]) * 1e7).tolist(), "n_cm3": nc.tolist(),
+                           "F_V_cm": np.abs(Fc).tolist(), "mu": model.mu(nc, Fc).tolist()}
     d_ = dict(out)
     return np.array([d_[float(v)] for v in voltages])
 
@@ -350,9 +357,13 @@ def sclc(net, lam, lam_out, T, L_nm, voltages, eps_r=3.0, barrier=0.2, fracs=Non
     mm = MobilityModel(fracs, fields, tab, net["eps"], T, N, tr)
     eta_c = float(np.mean(net["eps"])) - barrier
     n_c = N * float(fermi(net["eps"], eta_c, T).mean())
-    J = jv_curve(mm, L_nm, voltages, n_c, eps_r, T)
+    prof = {}
+    J = jv_curve(mm, L_nm, voltages, n_c, eps_r, T, profiles=prof)
     ex = extract(voltages, J, L_nm, eps_r)
+    vmax = max(float(v) for v in voltages)
     out = {"site_density_cm3": N, "fracs": fracs.tolist(), "fields_V_cm": fields.tolist(), "mu_table": tab.tolist(),
+           "einstein_g": [float(einstein_g(net["eps"], f, T)) for f in fracs],
+           "profile": {"V": vmax, **prof[vmax]},
            "n_contact_cm3": n_c, "barrier_eV": barrier, "eps_r": eps_r, "thickness_nm": L_nm,
            "voltages": list(map(float, voltages)), "J_A_cm2": J.tolist(), **ex}
     if tr:
@@ -366,6 +377,48 @@ def sclc(net, lam, lam_out, T, L_nm, voltages, eps_r=3.0, barrier=0.2, fracs=Non
         out["voltages_applied"] = Vext.tolist()
         out["with_rc"] = extract(Vext, J, L_nm, eps_r)
     return out
+
+
+def mu_density_rows(sc, carrier=""):
+    """Rows of the μ(n) table of one sclc() result: n/N, n / cm⁻³, F, μ(F, n), Einstein enhancement g(n)
+    (mean field with site exclusion, z direction of the network)."""
+    N = sc["site_density_cm3"]
+    g = sc.get("einstein_g") or [float("nan")] * len(sc["fracs"])
+    rows = []
+    for fr, row, gg in zip(sc["fracs"], sc["mu_table"], g):
+        for F, mu in zip(sc["fields_V_cm"], row):
+            rows.append({"carrier": carrier, "n_over_N": fr, "n_cm3": fr * N, "F_V_cm": F, "mu_cm2_Vs": mu,
+                         "einstein_g": gg})
+    return rows
+
+
+def write_mu_density(results, path):
+    """CSV of μ(n, F) for every (carrier, sclc result) and the device profiles at the highest voltage."""
+    import csv
+    rows, prof = [], []
+    seen = set()
+    for car, sc in results:
+        key = (car, tuple(sc["fracs"]), tuple(sc["fields_V_cm"]))
+        if key not in seen:                                    # the table does not depend on the thickness
+            seen.add(key)
+            rows += mu_density_rows(sc, car)
+        p = sc.get("profile")
+        if p:
+            for x, n, F, mu in zip(p["x_nm"], p["n_cm3"], p["F_V_cm"], p["mu"]):
+                prof.append({"carrier": car, "thickness_nm": sc["thickness_nm"], "V": p["V"], "x_nm": x, "n_cm3": n,
+                             "F_V_cm": F, "mu_cm2_Vs": mu})
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    ppath = None
+    if prof:
+        ppath = path[:-4] + "_profile.csv" if path.endswith(".csv") else path + "_profile.csv"
+        with open(ppath, "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(prof[0].keys()))
+            w.writeheader()
+            w.writerows(prof)
+    return path, ppath
 
 
 def extract(voltages, J, L_nm, eps_r=3.0):

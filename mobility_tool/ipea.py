@@ -106,3 +106,100 @@ def format_ip_ea(res, orbitals=None):
         lines.append(f"Koopmans 近似: IP ≈ -E(HOMO) = {orbitals['Koopmans_IP_eV']:.4f} eV, "
                      f"EA ≈ -E(LUMO) = {orbitals['Koopmans_EA_eV']:.4f} eV")
     return "\n".join(lines)
+
+
+# ----------------------------------------------------------------------------------------------
+# Correlated reference values: IP / EA from EOM-CCSD outputs (ORCA), comparison table of several levels
+# ----------------------------------------------------------------------------------------------
+import re as _re
+
+_IROOT = _re.compile(r"IROOT\s*=\s*(\d+)\s*:\s*(-?\d+\.\d+)\s*au\s+(-?\d+\.\d+)\s*eV", _re.I)
+
+
+def read_eom(path):
+    """Roots of an ORCA IP- or EA-EOM-CCSD output (also the PNO / DLPNO variants): the lines
+    "IROOT=  n:  ω au   ω eV ..." of the last "EOM-CCSD RESULTS" block. kind = "IP" / "EA" from the method keyword
+    in the input echo (None if not found). Returns {"kind", "roots_eV", "method"}."""
+    txt = Path(path).read_text(encoding="utf-8", errors="replace")
+    kind, method = None, None
+    m = _re.search(r"\b((?:[\w-]*-)?(IP|EA)-EOM-[\w()-]*CCSD[\w()-]*)", txt, _re.I)
+    if m:
+        method, kind = m.group(1), m.group(2).upper()
+    blocks = [b.start() for b in _re.finditer(r"EOM-CCSD RESULTS", txt, _re.I)]
+    part = txt[blocks[-1]:] if blocks else txt
+    roots = {}
+    for mm in _IROOT.finditer(part):
+        roots[int(mm.group(1))] = float(mm.group(3))
+    if not roots:
+        raise ValueError(f"{Path(path).name}: no EOM-CCSD roots (IROOT lines) found")
+    return {"kind": kind, "method": method, "roots_eV": [roots[k] for k in sorted(roots)]}
+
+
+def eom_ip_ea(ip_path=None, ea_path=None, ea_sign="attach"):
+    """Vertical IP and EA from EOM-CCSD. IP = lowest IP-EOM root. EA from the lowest EA-EOM root ω:
+    ea_sign = "attach": ω is the attachment energy E(N+1) − E(N), so EA = −ω;
+    ea_sign = "affinity": the root is printed as the affinity itself, EA = ω.
+    Check the sign once against an adiabatic ΔSCF EA of the same molecule."""
+    out = {}
+    if ip_path:
+        r = read_eom(ip_path)
+        if r["kind"] == "EA":
+            raise ValueError(f"{Path(ip_path).name} is an EA-EOM output, not IP")
+        out["IP_v"] = min(r["roots_eV"])
+        out["IP_roots_eV"] = r["roots_eV"]
+        out["IP_method"] = r["method"] or "IP-EOM-CCSD"
+    if ea_path:
+        r = read_eom(ea_path)
+        if r["kind"] == "IP":
+            raise ValueError(f"{Path(ea_path).name} is an IP-EOM output, not EA")
+        w = min(r["roots_eV"]) if ea_sign == "attach" else max(r["roots_eV"])
+        out["EA_v"] = -w if ea_sign == "attach" else w
+        out["EA_root_eV"] = w
+        out["EA_roots_eV"] = r["roots_eV"]
+        out["EA_method"] = r["method"] or "EA-EOM-CCSD"
+    return out
+
+
+COMPARE_KEYS = ("IP_v", "IP_a", "EA_v", "EA_a", "lambda_h", "lambda_e")
+
+
+def compare_levels(levels, ref=None):
+    """levels: [(label, {key: eV})]; ref: {"IP": eV, "EA": eV} (experiment or a correlated reference, applied to the
+    vertical and adiabatic values). Returns rows with the deviations."""
+    rows = []
+    for lab, vals in levels:
+        row = {"level": lab}
+        for k in COMPARE_KEYS:
+            if vals.get(k) is not None:
+                row[k] = float(vals[k])
+                rk = "IP" if k.startswith("IP") else "EA" if k.startswith("EA") else None
+                if ref and rk and ref.get(rk) is not None:
+                    row["d_" + k] = row[k] - float(ref[rk])
+        rows.append(row)
+    return rows
+
+
+def compare_text(rows, ref=None):
+    head = f"{'level':<22}" + "".join(f"{k:>10}" for k in COMPARE_KEYS)
+    lines = ["IP / EA / λ of several levels (eV):", head]
+    for r in rows:
+        lines.append(f"{r['level']:<22}" + "".join(f"{r[k]:10.3f}" if k in r else f"{'—':>10}" for k in COMPARE_KEYS))
+    if ref:
+        lines.append("deviation from the reference" + "".join(f"  {k} = {v:.3f}" for k, v in ref.items() if v is not None)
+                     + ":")
+        for r in rows:
+            d = [f"{k} {r['d_' + k]:+.3f}" for k in COMPARE_KEYS if "d_" + k in r]
+            if d:
+                lines.append(f"  {r['level']:<20}" + "  ".join(d))
+    return "\n".join(lines)
+
+
+def write_compare_csv(rows, path):
+    import csv
+    keys = ["level"] + [k for k in COMPARE_KEYS] + ["d_" + k for k in COMPARE_KEYS]
+    keys = [k for k in keys if any(k in r for r in rows)]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=keys)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: (f"{r[k]:.5f}" if isinstance(r.get(k), float) else r.get(k, "")) for k in keys})

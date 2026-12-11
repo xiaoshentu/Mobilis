@@ -155,10 +155,10 @@ def write_orca_input(fchk_or_xyz, path, method="steom", nroots=5, nproc=16, maxc
             from .gaussian_io import read_geometry
             sym, X = read_geometry(fchk_or_xyz)
     else:
-        lines = open(fchk_or_xyz).read().split("\n")
-        nat = int(lines[0])
-        sym = [l.split()[0] for l in lines[2:2 + nat]]
-        X = [[float(v) for v in l.split()[1:4]] for l in lines[2:2 + nat]]
+        from .gaussian_io import read_geometry
+        atoms = read_geometry(fchk_or_xyz)
+        sym = [a[0] for a in atoms]
+        X = [list(a[1:4]) for a in atoms]
     if method not in STEOM_ROUTES:
         raise ValueError(f"method: {', '.join(STEOM_ROUTES)}")
     route = STEOM_ROUTES[method] + (f" CPCM({solvent})" if solvent else "")

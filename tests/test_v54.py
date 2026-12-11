@@ -108,6 +108,7 @@ def check_wheel():
         missing = [m for m in mods if f"mobility_tool/{m}" not in names]
         assert not missing, missing
         assert "mobility_tool/assets/atomdens.npz" in names and "mobility_tool/assets/mobilis.ico" in names
+        assert "mobility_tool/cases/mcp/case.json" in names and "mobility_tool/cases/mcp/md/mCP_bulk_frames.gro" in names
         ep = next(n for n in names if n.endswith("entry_points.txt"))
         txt = zipfile.ZipFile(whl).read(ep).decode()
         assert "mobilis = mobility_tool.cli:main" in txt and "mobilis-gui = mobility_tool.gui:main" in txt

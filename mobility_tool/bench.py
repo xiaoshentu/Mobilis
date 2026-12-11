@@ -65,10 +65,12 @@ TRANSPORT_JOBS = (
 
 
 def write_transport(outdir, name, sym, X, nproc=32, mem="40GB", method=None, nosymm=False, newline="\r\n",
-                    source="input geometry"):
+                    source="input geometry", xqc=False):
     """The quantum-chemistry inputs of the charge-transport pipeline (site-disorder, film-lambda, film-kmc): S0 and
     ion optimizations, the four-point single points, the polarizability and CHELPG charges. Jobs after 01 read their
-    structure from the chk named in %oldchk (submit them after that job has finished, in the same folder)."""
+    structure from the chk named in %oldchk (submit them after that job has finished, in the same folder).
+    xqc (v1.98.3): scf=xqc in the ion jobs (04, 05, 08, 09, 20, 21), for molecules with near-degenerate frontier
+    orbitals whose ion SCF oscillates (mCP, MTDATA); it changes nothing when the ordinary SCF converges."""
     m = method_route(method)
     um = "u" + m if not m.lower().startswith(("u", "r")) else m
     d = os.path.join(outdir, name)
@@ -76,7 +78,7 @@ def write_transport(outdir, name, sym, X, nproc=32, mem="40GB", method=None, nos
     geo = "\n".join(f" {s:<2s} {x:14.8f} {y:14.8f} {z:14.8f}" for s, (x, y, z) in zip(sym, np.asarray(X, float)))
     files = []
     for tag, old, body, q, mult, title in TRANSPORT_JOBS:
-        route = "#p " + body.format(m=m, um=um) + (" nosymm" if nosymm else "")
+        route = "#p " + body.format(m=m, um=um) + (" nosymm" if nosymm else "") + (" scf=xqc" if xqc and mult == 2 else "")
         L = ([f"%oldchk={name}_{old}.chk"] if old else []) + [f"%chk={name}_{tag}.chk", f"%nprocshared={nproc}",
                                                               f"%mem={mem}", route, "",
                                                               f"{name} {tag}: {title}" + ("" if old else f" ({source})"),

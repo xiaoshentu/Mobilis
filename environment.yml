@@ -8,6 +8,7 @@ dependencies:
   - scipy>=1.7
   - matplotlib>=3.5
   - scikit-image>=0.19
+  - networkx>=2.6
   - tk
   - numba>=0.57          # optional: faster EHT baseline
   - pip

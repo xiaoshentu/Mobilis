@@ -91,10 +91,58 @@ def read_log_geometry(path):
     return atoms
 
 
+# two-letter elements recognised from the atom name when columns 77–78 are empty (HG, CD, CO, NA left out: in such
+# files they are usually hydrogen, carbon or nitrogen atom names)
+_PDB_TWO_LETTER = {"CL", "BR", "IR", "PT", "PD", "CU", "ZN", "SI", "SE", "SN", "AU", "AG", "FE", "NI", "MN", "OS",
+                   "RU", "RH", "EU", "TB", "GA", "GE", "AS", "AL", "MG", "LI", "BE", "PB", "TE"}
+
+
+def _pdb_element(line):
+    """Element of a PDB ATOM/HETATM record: columns 77–78, else guessed from the atom name (columns 13–16)."""
+    el = line[76:78].strip() if len(line) >= 77 else ""
+    if el and el[0].isalpha():
+        el = re.match(r"[A-Za-z]+", el).group(0)
+        return el[0].upper() + el[1:].lower()
+    name = line[12:16]
+    letters = re.sub(r"[^A-Za-z]", "", name)
+    if not letters:
+        raise ValueError(f"PDB: no element in record: {line.rstrip()}")
+    # PDB convention: a two-letter element starts in column 13, a one-letter element in column 14
+    if name[0].isalpha() and len(letters) >= 2 and letters[:2].upper() in _PDB_TWO_LETTER:
+        return letters[0].upper() + letters[1].lower()
+    return letters[0].upper()
+
+
+def read_pdb(path):
+    """Atoms (symbol, x, y, z) of a single-molecule PDB (e.g. saved by GaussView, Avogadro, Chem3D): ATOM and HETATM
+    records of the first MODEL; all residues together form the molecule (GaussView splits one molecule into
+    several residues). For film / MD structures with many molecules use the .gro / .pdb inputs of the film commands."""
+    atoms = []
+    for line in Path(path).read_text(errors="ignore").splitlines():
+        rec = line[:6].strip().upper()
+        if rec == "ENDMDL" and atoms:
+            break
+        if rec not in ("ATOM", "HETATM"):
+            continue
+        try:
+            xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        except ValueError:
+            p = line.split()                       # free-format PDB written by some scripts
+            xyz = tuple(float(v) for v in p[-6:-3]) if len(p) >= 9 else None
+            if xyz is None:
+                raise ValueError(f"{path}: cannot read the coordinates of record: {line.rstrip()}")
+        atoms.append((_pdb_element(line), *xyz))
+    if not atoms:
+        raise ValueError(f"{path}: no ATOM / HETATM records")
+    return atoms
+
+
 def read_geometry(path):
     suffix = Path(path).suffix.lower()
     if suffix == ".xyz":
         return read_xyz(path)
+    if suffix in (".pdb", ".ent"):
+        return read_pdb(path)
     if suffix in (".gjf", ".com", ".gjc"):
         return read_gjf(path)
     if suffix in (".log", ".out"):
@@ -103,7 +151,7 @@ def read_geometry(path):
         d = read_fchk(path)
         xyz = [v * BOHR2ANG for v in d["Current cartesian coordinates"]]
         return [(ELEMENTS[z], *xyz[3 * i:3 * i + 3]) for i, z in enumerate(d["Atomic numbers"])]
-    raise ValueError(f"不支持的结构文件格式: {suffix}（支持 xyz / gjf / com / log / out / fchk）")
+    raise ValueError(f"不支持的结构文件格式: {suffix}（支持 xyz / gjf / com / log / out / fchk / pdb）")
 
 
 def write_xyz(path, atoms, comment=""):

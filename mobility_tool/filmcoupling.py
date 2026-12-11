@@ -42,6 +42,35 @@ def superpose(mols, species):
     return mols
 
 
+RMSD_QM_MAX = 0.5     # Å: beyond this the rigid reference no longer represents the MD molecule (flexible molecules)
+QM_BAD_FRAC = 0.10    # auto: a species keeps the reference geometry if at most this fraction of molecules exceed it
+
+
+def choose_geometry(rmsd_by_res, geometry, thr=RMSD_QM_MAX, frac=QM_BAD_FRAC):
+    """Residues that use the superposed reference geometry. geometry "qm": all, "md": none, "auto": a residue keeps
+    the reference only if at most `frac` of its molecules (all frames) deviate from it by more than `thr` Å RMSD.
+    For flexible molecules (e.g. TAPC: aryl torsions) the rigid reference clashes with the neighbours and gives
+    site energies and couplings that are wrong by eV. Returns (set of residues, {res: report})."""
+    if geometry not in ("qm", "md", "auto"):
+        raise ValueError("geometry: qm, md or auto")
+    use, rep = set(), {}
+    for res, v in rmsd_by_res.items():
+        v = np.asarray(v, float)
+        f = float(np.mean(v > thr)) if len(v) else 0.0
+        q = geometry == "qm" or (geometry == "auto" and f <= frac)
+        rep[res] = {"rmsd_median_A": float(np.median(v)) if len(v) else 0.0,
+                    "rmsd_max_A": float(v.max()) if len(v) else 0.0, "frac_above": f, "geometry": "qm" if q else "md"}
+        if q:
+            use.add(res)
+    return use, rep
+
+
+def superposed_coords(m, species):
+    """Reference geometry of m's species placed on molecule m (after superpose)."""
+    Y = np.asarray(species[m["res"]]["Y"], float)
+    return (Y - Y.mean(0)) @ m["R"].T + m["t"]
+
+
 def wrap_offsets(mols, box):
     """Integer x, y (and z for a z-periodic 4-row box) offsets that bring each centroid into the cell (pairs keep
     their identity across frames when a molecule crosses the boundary)."""
@@ -94,11 +123,14 @@ def neighbour_pairs(mols, species, box, cutoff=4.0):
 class EHTCoupler:
     """EHT J_eff (eV) for a pair; reference monomers cached per species, MD monomers per molecule and frame."""
 
-    def __init__(self, species, geometry="qm", pi=False):
+    def __init__(self, species, geometry="qm", pi=False, n_orb=1):
         from .eht import monomer
-        if geometry not in ("qm", "md"):
-            raise ValueError("geometry: qm or md")
-        self.sp, self.geometry, self.pi = species, geometry, pi
+        if geometry not in ("qm", "md", "auto"):
+            raise ValueError("geometry: qm, md or auto")
+        if n_orb < 1 or (n_orb > 1 and pi):
+            raise ValueError("--orbitals: 1 or more, and not together with --pi")
+        self.sp, self.geometry, self.pi, self.n_orb = species, geometry, pi, n_orb
+        self.qm_res = set(species) if geometry == "qm" else set()     # auto: set by film_couplings
         self.ref = {}
         for r, s in species.items():
             Y = np.asarray(s["Y"], float)
@@ -109,7 +141,7 @@ class EHTCoupler:
         for r, (_, A) in self.ref.items():          # degenerate frontier orbitals: J depends on the arbitrary mix
             e, h = A["e"], A["nocc"] - 1
             for lab, a_, b_ in (("HOMO", e[h], e[h - 1]), ("LUMO", e[h + 1], e[h + 2])):
-                if abs(a_ - b_) < 0.01:
+                if abs(a_ - b_) < 0.01 and n_orb == 1:
                     self.warnings.add(f"{r}：{lab} (近) 简并 (EHT，Δ = {1000 * abs(a_ - b_):.0f} meV)，单个轨道的 J 没有确定"
                                       "意义；这种分子应对简并轨道组求 Σ|J|² (DFT 并处理简并)")
 
@@ -117,48 +149,59 @@ class EHTCoupler:
         from .eht import build_basis, eht_transfer_integrals, monomer, rotate_coefficients
         mi, mj = mols[i], mols[j]
         si, sj = list(self.sp[mi["res"]]["symbols"]), list(self.sp[mj["res"]]["symbols"])
-        if self.geometry == "qm":
+        if mi["res"] in self.qm_res and mj["res"] in self.qm_res:
             Yi, Ai = self.ref[mi["res"]]
             Yj, Aj = self.ref[mj["res"]]
             Rrel = mi["R"].T @ mj["R"]
             Yb = Yj @ Rrel.T + (mj["t"] + shift - mi["t"]) @ mi["R"]
             mb = dict(Aj, shells=build_basis(sj, Yb)[0], C=rotate_coefficients(Aj["shells"], Aj["C"], Rrel))
             r = eht_transfer_integrals([(s, *p) for s, p in zip(si, Yi)], [(s, *p) for s, p in zip(sj, Yb)],
-                                       esd=False, _mono_a=Ai, _mono_b=mb, pi=self.pi)
+                                       esd=False, _mono_a=Ai, _mono_b=mb, pi=self.pi, n_orb=self.n_orb)
         else:
-            Xa, Xb = mi["X"], mj["X"] + shift
+            Xa = superposed_coords(mi, self.sp) if mi["res"] in self.qm_res else mi["X"]
+            Xb = (superposed_coords(mj, self.sp) if mj["res"] in self.qm_res else mj["X"]) + shift
             ma = monomer(si, Xa)
             mb = monomer(sj, Xb)
             r = eht_transfer_integrals([(s, *p) for s, p in zip(si, Xa)], [(s, *p) for s, p in zip(sj, Xb)],
-                                       esd=False, _mono_a=ma, _mono_b=mb, pi=self.pi)
+                                       esd=False, _mono_a=ma, _mono_b=mb, pi=self.pi, n_orb=self.n_orb)
         for w in r.get("warnings", []):          # same message with other numbers (each MD molecule): count once
             k = re.sub(r"[-+]?\d+(\.\d+)?", "#", w)
             first, n = self.counts.get(k, (w, 0))
             self.counts[k] = (first, n + 1)
-        return r["results"]["HOMO"]["J_eff_meV"] / 1000, r["results"]["LUMO"]["J_eff_meV"] / 1000
+        key = "J_multi_meV" if self.n_orb > 1 else "J_eff_meV"
+        return r["results"]["HOMO"][key] / 1000, r["results"]["LUMO"][key] / 1000
 
 
 def film_couplings(frames, species, residues=None, cutoff=4.0, geometry="qm", pi=False, max_pairs=0, seed=5,
-                   on_progress=None, z_period=None, trim=0.0):
+                   on_progress=None, z_period=None, trim=0.0, n_orb=1):
     """All neighbour pairs of every frame with EHT J. Returns (records, info).
     record: frame, i, j, res_i, res_j, image (na, nb, nc), key (pair identity across frames), r (centroid distance),
     dx, dy, dz (centroid vector i → j), d_min, J_hole, J_electron (eV). z_period / trim as in site-disorder
     (filmexc.z_setup); i, j are indices of the full film."""
     rng = np.random.default_rng(seed)
-    eht = EHTCoupler(species, geometry, pi)
+    eht = EHTCoupler(species, geometry, pi, n_orb)
     recs, info = [], {"frames": len(frames), "rmsd_max_A": 0.0, "molecules": [], "boxes": [],
-                      "z_interface_dmin_A": None}
+                      "z_interface_dmin_A": None, "orbitals": n_orb}
+    prep, rms = [], {}
     for f, fr in enumerate(frames):
         mols = FE.map_film(fr, species)
-        keep, box = FE.z_setup(mols, fr["box"], z_period, trim)
+        zrep = {}
+        keep, box = FE.z_setup(mols, fr["box"], z_period, trim, zrep)
+        if zrep:
+            info.setdefault("z_auto", []).append(zrep)
         orig = [int(k) for k in keep]
         mols = [mols[k] for k in keep]
         info["boxes"].append(box.tolist())
         superpose(mols, species)
         wrap_offsets(mols, box)
+        for m in mols:
+            rms.setdefault(m["res"], []).append(m["rmsd"])
         info["rmsd_max_A"] = max(info["rmsd_max_A"], max(m["rmsd"] for m in mols))
         info["molecules"].append(len(mols))
         info.setdefault("kept", []).append(orig)
+        prep.append((mols, box, orig))
+    eht.qm_res, info["geometry_report"] = choose_geometry(rms, geometry)
+    for f, (mols, box, orig) in enumerate(prep):
         sel = list(range(len(mols))) if residues is None else [k for k, m in enumerate(mols) if m["res"] in residues]
         sub = set(sel)
         allp = neighbour_pairs(mols, species, box, cutoff)
@@ -177,7 +220,7 @@ def film_couplings(frames, species, residues=None, cutoff=4.0, geometry="qm", pi
             recs.append({"frame": f, "i": orig[i], "j": orig[j], "res_i": mols[i]["res"], "res_j": mols[j]["res"],
                          "image": tuple(int(x) for x in img), "key": (orig[i], orig[j]) + w, "r": float(np.linalg.norm(v)),
                          "dx": float(v[0]), "dy": float(v[1]), "dz": float(v[2]), "d_min": dmin,
-                         "J_hole": float(jh), "J_electron": float(je)})
+                         "J_hole": float(jh), "J_electron": float(je), "n_orb": n_orb})
     info["warnings"] = sorted(eht.warnings) + [w if n == 1 else f"{w} (共 {n} 对)" for w, n in eht.counts.values()]
     info["geometry"] = geometry
     info["cutoff_A"] = cutoff
@@ -290,13 +333,61 @@ def pick_calibration(recs, n=20, jmin=1e-3):
     return sorted(int(k) for k in cand[np.unique(np.round(np.linspace(0, len(cand) - 1, n)).astype(int))])
 
 
+def frame_setup(frames, species, z_period=None, trim=0.0, geometry="auto"):
+    """Cells (with the z vector of z_setup) and the geometry report of film_couplings, without the couplings: what
+    --export-dimers needs when the pairs are read from an earlier CSV."""
+    boxes, rms = [], {}
+    for fr in frames:
+        mols = FE.map_film(fr, species)
+        keep, box = FE.z_setup(mols, fr["box"], z_period, trim)
+        boxes.append(box.tolist())
+        sub = [mols[k] for k in keep]
+        superpose(sub, species)
+        for m in sub:
+            rms.setdefault(m["res"], []).append(m["rmsd"])
+    _, rep = choose_geometry(rms, geometry)
+    return boxes, rep
+
+
+def write_dimer_runner(outdir):
+    """run_all_dimers.bat (GBK, CRLF): every pair_xxxxx folder, dimer_A / _B / _AB with g16 and formchk; folders whose
+    .fchk exist are skipped, so the batch can be restarted."""
+    lines = ["@echo off", "setlocal",
+             "rem G16DIR: folder of g16.exe (change if needed)",
+             r"if not defined G16DIR set G16DIR=C:\G16W",
+             "cd /d %~dp0",
+             "set GAUSS_EXEDIR=%G16DIR%",
+             "set GAUSS_SCRDIR=%~dp0scratch",
+             "if not exist \"%GAUSS_SCRDIR%\" mkdir \"%GAUSS_SCRDIR%\"",
+             "set PATH=%G16DIR%;%PATH%",
+             "where g16 >nul 2>nul || (echo g16.exe not found: set G16DIR & exit /b 1)",
+             "for /d %%D in (pair_*) do (",
+             "  pushd %%D",
+             "  for %%S in (dimer_A dimer_B dimer_AB) do (",
+             "    if not exist %%S.fchk (",
+             "      echo ---- %%D %%S ----",
+             "      g16 %%S.gjf %%S.out",
+             "      if exist %%S.chk formchk %%S.chk %%S.fchk",
+             "    )",
+             "  )",
+             "  popd",
+             ")",
+             "echo all dimer jobs done"]
+    p = os.path.join(outdir, "run_all_dimers.bat")
+    with open(p, "wb") as fh:
+        fh.write(("\r\n".join(lines) + "\r\n").encode("gbk"))
+    return p
+
+
 def export_dimers(outdir, frames, species, recs, idx, method="B3LYP", basis="6-31G(d)", nproc=8, mem="8GB",
-                  boxes=None):
-    """Gaussian projection-method inputs (pair_00012/dimer_A, _B, _AB) for the chosen pair records, with the
-    geometry used by the EHT (qm: superposed reference)."""
+                  boxes=None, qm_res=None, engine="gaussian", adf_style="ams"):
+    """Reference inputs for the chosen pair records, with the geometry used by the EHT (residues in qm_res, default
+    all: superposed reference; others: MD coordinates). engine "gaussian": projection method (pair_00012/dimer_A,
+    _B, _AB + run_all_dimers.bat); "adf": fragment method, one batch_adf.sh / .run for all pairs (results
+    pair_00012_full.*); method / basis are then the ADF functional / basis (e.g. PW91 / TZP)."""
     from .gaussian_io import write_xyz
     from .transfer_integral import generate_ti_inputs
-    made, cache = [], {}
+    made, cache, entries = [], {}, []
     for k in idx:
         r = recs[k]
         f = r["frame"]
@@ -313,34 +404,75 @@ def export_dimers(outdir, frames, species, recs, idx, method="B3LYP", basis="6-3
             sh = sh + r["image"][2] * np.asarray(boxes[f], float)[3]
         geo = []
         for m, s in ((mols[r["i"]], 0 * sh), (mols[r["j"]], sh)):
-            Y = np.asarray(species[m["res"]]["Y"], float)
-            geo.append((Y - Y.mean(0)) @ m["R"].T + m["t"] + s)
+            if qm_res is None or m["res"] in qm_res:
+                geo.append(superposed_coords(m, species) + s)
+            else:
+                geo.append(np.asarray(m["X"], float) + s)
         d = os.path.join(outdir, f"pair_{k:05d}")
         os.makedirs(d, exist_ok=True)
         si, sj = species[r["res_i"]]["symbols"], species[r["res_j"]]["symbols"]
         atoms = [(s, *p) for s, p in zip(si, geo[0])] + [(s, *p) for s, p in zip(sj, geo[1])]
         write_xyz(os.path.join(d, "dimer.xyz"), atoms, f"pair {k}: frame {f}, molecules {r['i']} {r['j']}")
-        generate_ti_inputs(d, dimer=os.path.join(d, "dimer.xyz"), n_a=len(si), name="dimer", method=method,
-                           basis=basis, nproc=nproc, mem=mem)
+        if engine == "adf":
+            entries.append((f"pair_{k:05d}", atoms[:len(si)], atoms[len(si):]))
+        else:
+            generate_ti_inputs(d, dimer=os.path.join(d, "dimer.xyz"), n_a=len(si), name="dimer", method=method,
+                               basis=basis, nproc=nproc, mem=mem)
         made.append(d)
+    if engine == "adf":
+        from .adf import generate_adf_batch
+        generate_adf_batch(outdir, entries, functional=method, basis=basis, style=adf_style, prefix="batch_adf")
+    else:
+        write_dimer_runner(outdir)
+
     return made
 
 
-def read_dimers(outdir, n):
-    """{record index: (J_h, J_e) eV} from finished pair_xxxxx folders (dimer_A/B/AB.fchk)."""
+ADF_MULTI = ("ADF TRANSFERINTEGRALS gives only the HOMO and LUMO couplings: for --orbitals > 1 use the Gaussian "
+             "reference (--engine gaussian)")
+_ADF_DONE = re.compile(r"^pair_(\d{5})(?:_full\.(?:txt|t21|results)|\.out)$")
+
+
+def read_dimers(outdir, n, n_orb=1):
+    """{record index: (J_h, J_e) eV} from finished reference jobs: Gaussian pair_xxxxx/dimer_A/B/AB.fchk
+    (projection J_eff; n_orb > 1: √(ΣJ²/n²) over the n frontier orbitals of each molecule, as the EHT of
+    film-couplings --orbitals n) or ADF pair_xxxxx_full.* of batch_adf (fragment-method effective V, n_orb = 1 only)."""
     from .transfer_integral import calc_transfer_integrals
     out = {}
     if not os.path.isdir(outdir):
         raise FileNotFoundError(outdir)
-    for name in sorted(os.listdir(outdir)):
-        if not name.startswith("pair_"):
+    names = sorted(os.listdir(outdir))
+    for name in names:
+        if not re.fullmatch(r"pair_\d{5}", name):
             continue
         k = int(name[5:])
         f = [os.path.join(outdir, name, f"dimer_{x}.fchk") for x in ("A", "B", "AB")]
         if k < n and all(os.path.exists(p) for p in f):
+            if n_orb > 1:
+                from .ti_analysis import block_coupling, from_fchk
+                data = from_fchk(*f)
+                out[k] = (block_coupling(data, "hole", n_orb) / 1000, block_coupling(data, "electron", n_orb) / 1000)
+                continue
             r = calc_transfer_integrals(*f)
             res = r.get("results", r)
             out[k] = (res["HOMO"]["J_eff_meV"] / 1000, res["LUMO"]["J_eff_meV"] / 1000)
+    adf = sorted({int(m.group(1)) for m in map(_ADF_DONE.match, names) if m} - set(out))
+    if adf and n_orb > 1:
+        raise ValueError(ADF_MULTI)
+    if adf:
+        from .adf import read_adf_transfer_integrals
+        for k in adf:
+            if k >= n:
+                continue
+            stem = os.path.join(outdir, f"pair_{k:05d}_full")
+            path = os.path.join(stem + ".results", "adf.rkf") if os.path.isdir(stem + ".results") else stem + ".t21"
+            try:
+                res = read_adf_transfer_integrals(path)
+            except (ImportError, ValueError):
+                continue                                   # unfinished pair
+            h, e = res.get("hole", {}), res.get("electron", {})
+            if "V_meV" in h and "V_meV" in e:
+                out[k] = (h["V_meV"] / 1000, e["V_meV"] / 1000)
     return out
 
 
@@ -382,13 +514,13 @@ def write_pairs_csv(path, recs):
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["frame", "i", "j", "res_i", "res_j", "na", "nb", "nc", "ka", "kb", "kc", "dx_A", "dy_A", "dz_A",
-                    "r_A", "dmin_A", "J_hole_meV", "J_electron_meV"])
+                    "r_A", "dmin_A", "J_hole_meV", "J_electron_meV", "n_orb"])
         for r in recs:
             img = tuple(r["image"]) + (0,) * (3 - len(r["image"]))
             key = tuple(r["key"][2:]) + (0,) * (3 - len(r["key"][2:]))
             w.writerow([r["frame"], r["i"], r["j"], r["res_i"], r["res_j"], *img, *key, f"{r['dx']:.3f}",
                         f"{r['dy']:.3f}", f"{r['dz']:.3f}", f"{r['r']:.3f}", f"{r['d_min']:.3f}",
-                        f"{1000 * r['J_hole']:.4f}", f"{1000 * r['J_electron']:.4f}"])
+                        f"{1000 * r['J_hole']:.4f}", f"{1000 * r['J_electron']:.4f}", r.get("n_orb", 1)])
     return path
 
 
@@ -401,7 +533,8 @@ def read_pairs_csv(path):
                              int(row.get("kb") or row["nb"]), int(row.get("kc") or row.get("nc") or 0)),
                      "dx": float(row["dx_A"]), "dy": float(row["dy_A"]), "dz": float(row["dz_A"]),
                      "r": float(row["r_A"]), "d_min": float(row["dmin_A"]),
-                     "J_hole": float(row["J_hole_meV"]) / 1000, "J_electron": float(row["J_electron_meV"]) / 1000})
+                     "J_hole": float(row["J_hole_meV"]) / 1000, "J_electron": float(row["J_electron_meV"]) / 1000,
+                     "n_orb": int(row.get("n_orb") or 1)})
     return recs
 
 

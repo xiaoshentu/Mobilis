@@ -1,0 +1,303 @@
+{
+ "key": "mcp",
+ "order": 1,
+ "molecule": "mCP",
+ "formula": "C30H20N2",
+ "short": "mCP 非晶主体",
+ "title": "mCP 非晶主体：从分子到薄膜空穴迁移率，并与实验对比",
+ "title_en": "mCP amorphous host: from the molecule to the film hole mobility, compared with experiment",
+ "summary": "mCP (1,3-双(9-咔唑基)苯) 是常用的宽带隙主体。案例从一个未优化的手绘结构出发：结构检查 → 量子化学输入 → 力场 → 250 分子体相 MD → 近邻耦合与位点能 → 迁移率与尺寸外推 → 与实测 μ、σ、IP 对比。需要 GROMACS / Gaussian 的步骤附带了结果，其余步骤在本机几分钟内完成。",
+ "tutorial": "docs/tutorials/12_mCP示例案例：非晶主体的迁移率与实验对比.md",
+ "folder": "mcp_case",
+ "steps": [
+  {
+   "key": "shape",
+   "tier": "builtin",
+   "title": "结构检查：手绘结构与优化结构的形状",
+   "cmd": "shape",
+   "args": [
+    "mol/mCP_handdrawn.pdb",
+    "mol/mCP_S0.xyz",
+    "--out",
+    "shape.csv"
+   ],
+   "inputs": [
+    "mol/mCP_handdrawn.pdb",
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Structure check: shape of the hand-drawn and the optimized structure"
+  },
+  {
+   "key": "geom",
+   "tier": "builtin",
+   "title": "结构检查：手绘结构与优化结构的键长和位移",
+   "cmd": "geom-diff",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "mol/mCP_handdrawn.pdb",
+    "--top",
+    "4"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Structure check: bond lengths and displacements, hand-drawn vs optimized"
+  },
+  {
+   "key": "qcin",
+   "tier": "builtin",
+   "title": "写出输运用的 Gaussian 作业 (优化、四点法、电荷、极化率)",
+   "cmd": "batch1-gen",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "--name",
+    "mCP",
+    "--transport",
+    "--outdir",
+    "gaussian_jobs",
+    "--newline",
+    "lf"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Gaussian jobs for transport (optimizations, four-point, charges, polarizability)"
+  },
+  {
+   "key": "qc",
+   "tier": "qc",
+   "title": "运行 Gaussian 作业 (λ、离子电荷)",
+   "cmd": "status",
+   "args": [
+    "gaussian_jobs"
+   ],
+   "bundled": "mCP/ (电荷表) 与 reference/lambda.json",
+   "title_en": "Run the Gaussian jobs (λ, ion charges)",
+   "bundled_en": "mCP/ (charge tables) and reference/lambda.json"
+  },
+  {
+   "key": "ff",
+   "tier": "builtin",
+   "title": "力场：由优化结构直接生成 itp",
+   "cmd": "ff-build",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "--name",
+    "mCP",
+    "--out",
+    "ff"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Force field: itp directly from the optimized structure"
+  },
+  {
+   "key": "bulk",
+   "tier": "builtin",
+   "title": "体相 MD 输入：250 个分子，700 K 熔融后降温到 300 K",
+   "cmd": "bulk-setup",
+   "args": [
+    "--itp",
+    "ff/mCP.itp",
+    "--geom",
+    "ff/mCP.gro",
+    "--n",
+    "250",
+    "--T-melt",
+    "700",
+    "--melt-ps",
+    "150",
+    "--cool-ps",
+    "400",
+    "--prod-ps",
+    "200",
+    "--outdir",
+    "bulk"
+   ],
+   "inputs": [
+    "ff/mCP.itp"
+   ],
+   "minutes": 0.1,
+   "title_en": "Bulk MD input: 250 molecules, melt at 700 K, cool to 300 K"
+  },
+  {
+   "key": "md",
+   "tier": "md",
+   "title": "运行体相 MD",
+   "cmd": "bulk-run",
+   "args": [
+    "bulk",
+    "--nt",
+    "4"
+   ],
+   "bundled": "md/mCP_bulk_frames.gro (生产段最后 4 帧) 与 md/bulk.json",
+   "title_en": "Run the bulk MD",
+   "bundled_en": "md/mCP_bulk_frames.gro (last 4 production frames) and md/bulk.json"
+  },
+  {
+   "key": "cpl",
+   "tier": "builtin",
+   "title": "全部近邻对的转移积分 (软件内 EHT)",
+   "cmd": "film-couplings",
+   "args": [
+    "--gro",
+    "md/mCP_bulk_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "4",
+    "--orbitals",
+    "2",
+    "--out",
+    "mcp_cpl"
+   ],
+   "inputs": [
+    "md/mCP_bulk_frames.gro",
+    "mCP/mCP_01_S0_optfreq.xyz"
+   ],
+   "minutes": 2,
+   "title_en": "Transfer integrals of all neighbour pairs (built-in EHT)"
+  },
+  {
+   "key": "sd",
+   "tier": "builtin",
+   "title": "位点能与能量无序 σ (DFT 电荷 + 极化)",
+   "cmd": "site-disorder",
+   "args": [
+    "--gro",
+    "md/mCP_bulk_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "4",
+    "--jobs",
+    "4",
+    "--gas",
+    "mCP:IP=6.60,EA=-0.44",
+    "--out",
+    "mcp_sd"
+   ],
+   "inputs": [
+    "md/mCP_bulk_frames.gro",
+    "mCP/mCP_17_S0_chelpg.chg"
+   ],
+   "minutes": 4,
+   "title_en": "Site energies and energetic disorder σ (DFT charges + polarization)"
+  },
+  {
+   "key": "kmc",
+   "tier": "builtin",
+   "title": "迁移率：零场精确解与 μ(T)",
+   "cmd": "film-kmc",
+   "args": [
+    "--sites",
+    "mcp_sd_sites.csv",
+    "--pairs",
+    "mcp_cpl_pairs.csv",
+    "--lam",
+    "0.09",
+    "--rate",
+    "marcus",
+    "--carriers",
+    "hole",
+    "--temperatures",
+    "250",
+    "275",
+    "300",
+    "325",
+    "350",
+    "--out",
+    "mcp_kmc"
+   ],
+   "inputs": [
+    "mcp_sd_sites.csv",
+    "mcp_cpl_pairs.csv"
+   ],
+   "minutes": 0.5,
+   "title_en": "Mobility: zero-field exact solution and μ(T)"
+  },
+  {
+   "key": "net",
+   "tier": "builtin",
+   "title": "尺寸外推：大网络的 μ∞",
+   "cmd": "film-network",
+   "args": [
+    "--sites",
+    "mcp_sd_sites.csv",
+    "--pairs",
+    "mcp_cpl_pairs.csv",
+    "--lam",
+    "0.09",
+    "--lam-out",
+    "0.0",
+    "--rate",
+    "marcus",
+    "--carriers",
+    "hole",
+    "--out",
+    "mcp_net"
+   ],
+   "inputs": [
+    "mcp_sd_sites.csv",
+    "mcp_cpl_pairs.csv"
+   ],
+   "minutes": 3,
+   "title_en": "Size extrapolation: μ∞ of large networks"
+  }
+ ],
+ "compare": {
+  "name": "mCP",
+  "units": {
+   "log10_mu_h": "cm2/Vs",
+   "sigma_h": "eV",
+   "IE_solid": "eV"
+  },
+  "labels": {
+   "log10_mu_h": "空穴迁移率 μh",
+   "sigma_h": "空穴能量无序 σh",
+   "IE_solid": "薄膜电离能 IE"
+  },
+  "quantities": {
+   "log10_mu_h": [
+    {
+     "file": "mcp_net.json",
+     "path": "carriers.hole.mu_inf",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_kmc.json",
+     "path": "carriers.hole.0.mu_isotropic",
+     "transform": "log10"
+    }
+   ],
+   "sigma_h": [
+    {
+     "file": "mcp_sd.json",
+     "path": "stats.0.sigma_total_eV"
+    }
+   ],
+   "IE_solid": [
+    {
+     "file": "mcp_sd.json",
+     "path": "levels.0.onset_eV"
+    }
+   ]
+  },
+  "reference": {
+   "log10_mu_h": -4.05704181,
+   "sigma_h": 0.11686232,
+   "IE_solid": 5.7187146
+  },
+  "note": "μh 取尺寸外推的 μ∞ (没有时取 250 分子盒子的结果)；σh 为空穴位点能的总宽度，对应 TSL；IE 为起始值 (均值 − 2σ)，对应 UPS / PESA。λ 与耦合尚未用完整 DFT 校准，见教程 12 第 9 节。",
+  "note_en": "μh: size-extrapolated μ∞ (else the 250-molecule box); σh: total width of the hole site energies (TSL); IE: onset (mean − 2σ, UPS / PESA). λ and couplings are not yet calibrated with full DFT (tutorial 12, section 9)."
+ }
+}

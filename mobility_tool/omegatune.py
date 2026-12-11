@@ -6,7 +6,9 @@ For each ω, three single points at a fixed geometry (neutral N, cation N−1, a
     J(ω)    = sqrt(J_IP² + J_EA²)          → ω* = argmin J
 Gaussian sets ω of a range-separated functional with IOp(3/107=MMMMM00000, 3/108=MMMMM00000), ω = MMMMM × 10⁻⁴ bohr⁻¹.
 A solvent (PCM) can be added, but tuning is normally done in the gas phase (screened tuning in a dielectric lowers ω
-strongly and is a different scheme).
+strongly and is a different scheme). For solid-state levels Lin et al. (Front. Chem. 9, 800027 (2021)) tune in a
+generic PCM with ε = 3 (omega-gen --eps 3) with J = |J_IP| + |J_EA| (omega-read --j-form l1); ω* is then
+0.01–0.04 bohr⁻¹, so start the grid low (e.g. --omegas 0.005:0.06:0.005).
 """
 import glob
 import os
@@ -27,11 +29,16 @@ def omega_iop(omega):
 
 
 def write_omega(outdir, name, sym, X, omegas, functional="wb97xd", basis="6-31g(d)", nproc=32, mem="40GB",
-                solvent=None, charge=0, mult=1):
-    """One input per ω with three Link1 jobs (N, N−1, N+1). Returns the written file names."""
+                solvent=None, charge=0, mult=1, eps=None, eps_inf=None):
+    """One input per ω with three Link1 jobs (N, N−1, N+1). eps: PCM with a generic dielectric (solvent=generic,read;
+    Eps / EpsInf after the geometry) instead of a named solvent. Returns the written file names."""
     d = os.path.join(outdir, name)
     os.makedirs(d, exist_ok=True)
     scrf = f" scrf=(pcm,solvent={solvent})" if solvent else ""
+    tail = ""
+    if eps:
+        scrf = " scrf=(pcm,solvent=generic,read)"
+        tail = f"eps={eps:g}\nepsinf={(eps_inf or eps):g}\n\n"
     geo = "\n".join(f" {s:<2s} {x:14.8f} {y:14.8f} {z:14.8f}" for s, (x, y, z) in zip(sym, X))
     written = []
     for w in omegas:
@@ -42,7 +49,7 @@ def write_omega(outdir, name, sym, X, omegas, functional="wb97xd", basis="6-31g(
             u = "u" if m != 1 else ""
             route = f"#p {u}{functional}/{basis} {omega_iop(w)}{scrf} nosymm scf=(xqc,maxcycle=300) pop=regular"
             blocks.append("\n".join([f"%chk={tag}_{lab}.chk", f"%nprocshared={nproc}", f"%mem={mem}", route, "",
-                                     f"{name} omega={w:.4f} {lab}", "", f"{q} {m}", geo, "", ""]))
+                                     f"{name} omega={w:.4f} {lab}", "", f"{q} {m}", geo, ""] + ([tail.rstrip("\n"), "", ""] if tail else [""])))
         fn = os.path.join(d, tag + ".gjf")
         with open(fn, "w", newline="\r\n") as fh:
             fh.write("--Link1--\n".join(blocks))
@@ -89,8 +96,9 @@ def read_omega_file(path):
     return secs
 
 
-def read_omega(folder, name=None, neutral_charge=0):
-    """Table of ω, energies, J_IP, J_EA, J (eV) from all outputs in the folder."""
+def read_omega(folder, name=None, neutral_charge=0, j_form="l2"):
+    """Table of ω, energies, J_IP, J_EA, J (eV) from all outputs in the folder. j_form: l2 = sqrt(J_IP² + J_EA²),
+    l1 = |J_IP| + |J_EA| (the target function of Sun et al. used by Lin et al., Front. Chem. 9, 800027 (2021))."""
     rows = []
     for out in sorted(glob.glob(os.path.join(folder, "*_w[0-9][0-9][0-9][0-9].out")) +
                       glob.glob(os.path.join(folder, "*_w[0-9][0-9][0-9][0-9].log"))):
@@ -109,7 +117,8 @@ def read_omega(folder, name=None, neutral_charge=0):
         jea = A["homo"] * HARTREE_EV + ea
         rows.append({"omega": w, "file": os.path.basename(out), "complete": True, "IP_eV": ip, "EA_eV": ea,
                      "eHOMO_N_eV": N["homo"] * HARTREE_EV, "eHOMO_anion_eV": A["homo"] * HARTREE_EV,
-                     "J_IP": jip, "J_EA": jea, "J": float(np.hypot(jip, jea))})
+                     "J_IP": jip, "J_EA": jea,
+                     "J": float(abs(jip) + abs(jea)) if j_form == "l1" else float(np.hypot(jip, jea)), "j_form": j_form})
     rows.sort(key=lambda r: r["omega"])
     return rows
 

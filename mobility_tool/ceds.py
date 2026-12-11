@@ -383,6 +383,7 @@ class EHTSurface:
         self.mono_b = monomer(self.sym, self.Y * MIRROR) if self.mirror else self.mono
         self.A = [(s, *p) for s, p in zip(self.sym, self.Y)]
         self._cache = {}
+        self.k = {"hole": 1.0, "electron": 1.0}     # --eht-scale (ehtscale.py); the AL baseline keeps 1
 
     def eval_one(self, q):
         from .eht import build_basis, eht_transfer_integrals, rotate_coefficients
@@ -400,7 +401,7 @@ class EHTSurface:
         return out
 
     def __call__(self, Q, carrier):
-        return np.array([self.eval_one(q)[carrier] for q in np.atleast_2d(Q)])
+        return self.k[carrier] * np.array([self.eval_one(q)[carrier] for q in np.atleast_2d(Q)])
 
     def coverage(self, Q):
         return 1.0

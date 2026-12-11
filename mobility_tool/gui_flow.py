@@ -410,9 +410,9 @@ class FlowWindow(tk.Toplevel):
         gi = find_gaussian(self.app.config_data.get("gaussian_exe") or None) if need_g else None
         ai = find_ams(self.app.config_data.get("ams_home") or None) if need_a else None
         if need_g and not gi:
-            raise FileNotFoundError("没有找到 Gaussian：请在 任务 → 程序路径设置 中指定 g16 / g09")
+            raise FileNotFoundError("没有找到 Gaussian：请在 计算作业 → 程序路径设置 中指定 g16 / g09")
         if need_a and not ai:
-            raise FileNotFoundError("没有找到 ADF / AMS：请在 任务 → 程序路径设置 中指定安装目录")
+            raise FileNotFoundError("没有找到 ADF / AMS：请在 计算作业 → 程序路径设置 中指定安装目录")
         self._reset_status()
         self.draw()
         self.log(f"运行流程 {d.name}：{len(self.stages)} 个阶段，输出在 {d}")
