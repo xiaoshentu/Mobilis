@@ -618,6 +618,8 @@ def _view_refractive(dlg, files):
     if q is None:
         return
     r = json.loads(q.read_text(encoding="utf-8"))
+    if r.get("method") == "thole":                     # v2.10: per-molecule Thole, tensor Clausius–Mossotti
+        _view_refractive_thole(dlg, r)
     disp, prof = r.get("dispersion") or [], r.get("depth_profile") or []
     if not disp and not prof:
         return
@@ -867,7 +869,8 @@ def fill_cg_inputs(dlg):
                 var.set(cg[key])
 
 
-def _json_with(files, key):
+def _json_pair(files, key):
+    """(path, dict) of the first JSON among files that has key (the later _json_with returns the dict only)."""
     import json
     for q in files:
         if q.suffix == ".json":
@@ -881,7 +884,7 @@ def _json_with(files, key):
 
 
 def _view_cg_speedup(dlg, files):
-    q, r = _json_with(files, "speedup")
+    q, r = _json_pair(files, "speedup")
     if r is None:
         return
     cg = dlg.app.config_data.setdefault("cg_last", {})
@@ -927,15 +930,20 @@ def _view_cg_backmap(dlg, files):
 
 
 def _view_gsp(dlg, files):
-    q, r = _json_with(files, "slope_mV_nm")
+    q, r = _json_pair(files, "slope_mV_nm")
     if r is None:
+        return
+    if r.get("n_seeds", 1) > 1:
+        dlg.gsp_seeds = r["n_seeds"]
+        _banner(dlg, f"{r['n_seeds']} 张薄膜：表面电势斜率 {r['slope_mV_nm']:+.1f} ± {r.get('slope_mV_nm_sd') or 0:.1f} mV/nm，"
+                     f"偶极取向序 {r.get('dipole_order', 0):+.3f}", False)
         return
     _banner(dlg, f"表面电势斜率 {r['slope_mV_nm']:+.1f} mV/nm，P_z = {r.get('P_z_mC_m2', 0):+.2f} mC/m²，"
                  f"偶极取向序 {r.get('dipole_order', 0):+.3f} (正值：偶极背离衬底；开尔文探针的符号约定可能相反)", False)
 
 
 def _view_tsl(dlg, files):
-    q, r = _json_with(files, "T_peak_K")
+    q, r = _json_pair(files, "T_peak_K")
     if r is None:
         return
     rows = [(T("计算"), f"{r['T_peak_K']:.0f}", f"{r.get('fwhm_K', 0):.0f}", f"{r.get('E_initial_rise_eV', 0):.3f}")]
@@ -976,7 +984,7 @@ def fill_film_setup(dlg):
     fill()
 
 
-FILM_WRITERS = {"film-workflow", "site-disorder", "site-conf", "film-couplings"}
+FILM_WRITERS = {"film-workflow", "site-disorder", "site-conf", "film-couplings", "film-units"}
 RESULT_VIEWS = {"cg-lj": _view_cg_lj, "cg-speedup": _view_cg_speedup, "cg-backmap": _view_cg_backmap, "gsp": _view_gsp,
                 "tsl": _view_tsl, "cg-map": _view_cg_map, "cg-bonded": _view_cg_bonded, "cg-ibi": _view_cg_ibi,
                 "torsion-fit": _view_torsion_fit, "refractive": _view_refractive, "film-kmc-mc": _view_film_kmc_mc, "film-lambda": _film_lambda_written,
@@ -1099,6 +1107,8 @@ def after_run(dlg, files):
             film["sites"] = str(q)
         elif q.name.endswith("_pairs.csv") and "pairs" not in film:
             film["pairs"] = str(q)
+        elif q.name.endswith("_lambda.json") and dlg.cmd.get() == "film-units":   # v2.3: unit λ for film-kmc
+            film["lambda_json"] = str(q)
     if film:
         dlg.app.config_data.setdefault("film_last", {}).update(film)
     view = RESULT_VIEWS.get(dlg.cmd.get())
@@ -1756,6 +1766,35 @@ def _view_site_conf(dlg, files):
         _banner(dlg, "环境中的构象项 (静态 σ，气相 → 薄膜中)：" + "；".join(scr), False)
     if none:
         _banner(dlg, "、".join(none) + "：构象项未加入 (映射 R² 太低，且没有同一分子多帧的 DFT 静态 σ)", True)
+    few, ok = [], []                                           # v2.2: is the conformer sample large enough?
+    for res, d in (q.get("sampling") or {}).items():
+        for k, x in d.items():
+            txt = (f"{res} {k} {1000 * x['sigma_eV']:.0f} ± {1000 * (x.get('se_eV') or 0):.0f} meV "
+                   f"({x['molecules']} {T('个分子')})")
+            if x.get("molecules_needed"):
+                few.append(txt + f" → {T('约需')} {x['molecules_needed']} {T('个分子')}")
+            else:
+                ok.append(txt)
+    dlg.conf_sampling_few, dlg.conf_sampling_ok = few, ok
+    if few:
+        _banner(dlg, "构象样本不足 (自举标准误差)：" + "；".join(few) + "。可用 --extend-molecules 补新分子", True)
+    elif ok:
+        _banner(dlg, "构象样本足够：" + "；".join(ok), False)
+    pol = []
+    for res, d in (q.get("polarize") or {}).items():
+        for k, x in d.items():
+            pol.append(f"{res} {k} σ {x['sigma_meV']:.0f} meV")
+    dlg.conf_polarize = pol
+    if pol:
+        _banner(dlg, "构象专属电荷的极化修正 (构象间)：" + "；".join(pol), False)
+    rl = []
+    for res, d in (q.get("relax") or {}).items():
+        for k, x in d.items():
+            rl.append(f"{res} {k} {1000 * x['md']['sigma_static_corr_eV']:.0f} → "
+                      f"{1000 * x['relax']['sigma_static_corr_eV']:.0f} meV")
+    dlg.conf_relax = rl
+    if rl:
+        _banner(dlg, "局部弛豫后的静态构象 σ (MD 几何 → 弛豫)：" + "；".join(rl), False)
 
 
 RESULT_VIEWS["site-conf"] = _view_site_conf
@@ -1805,3 +1844,671 @@ def _view_film_kmc(dlg, files):
 
 
 RESULT_VIEWS["film-kmc"] = _view_film_kmc
+
+
+# ---------------------------------------------------------------------------------------------- v2.1 views
+def _json_with(files, key):
+    import json
+    for x in sorted(files, key=lambda p: p.name):
+        if x.suffix != ".json":
+            continue
+        try:
+            r = json.loads(x.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(r, dict) and key in r:
+            return r
+    return None
+
+
+def _view_film_units(dlg, files):
+    """Units per species: localization of the unit orbitals, J_intra, unit energy gap, localized fraction."""
+    r = _json_with(files, "report")
+    if r is None or "units" not in r:
+        return
+    rows, split, keep = [], [], []
+    for key, d in r["report"].items():
+        res, car = key.split(":")
+        name = f"{res} {T({'hole': '空穴', 'electron': '电子'}.get(car, car))}"
+        fr = d.get("frac_localized")
+        rows.append((name, str(d["units"]), f"{100 * d['population_mean']:.0f}%",
+                     "—" if "rms_J_intra_meV" not in d else f"{d['rms_J_intra_meV']:.1f}",
+                     "—" if "median_gap_meV" not in d else f"{d['median_gap_meV']:.0f}",
+                     "—" if fr is None else f"{100 * fr:.0f}%"))
+        if fr is not None:
+            (split if fr >= 0.5 else keep).append(name)
+    _table(dlg, [("分子 / 载流子", 120), ("单元数", 60), ("轨道在本单元", 100), ("分子内耦合 / meV", 120),
+                 ("单元能差中位数 / meV", 140), ("定域在一个单元", 110)], rows, "分子内跳跃单元")
+    dlg.units_split, dlg.units_keep = split, keep
+    if split:
+        _banner(dlg, f"{'、'.join(split)}：载流子多数定域在一个单元上，用单元网络计算迁移率 (位点与近邻对文件已填入下一步)", False)
+    if keep:
+        _banner(dlg, f"{'、'.join(keep)}：载流子多数在各单元间共享，整个分子作为一个位点更合适", True)
+    ind = []                                                   # v2.3: induction of the localized charge
+    for key, d in r["report"].items():
+        if "mean_E_ind_meV" in d:
+            ind.append(f"{key.split(':')[0]} {d['mean_E_ind_meV']:.0f} meV (σ {d['sigma_E_ind_meV']:.0f})")
+    dlg.units_induction = ind
+    if ind:
+        _banner(dlg, "电荷定域在单元上的诱导能 (平均，σ)：" + "；".join(ind), False)
+    lam = []
+    for res, d in ((r.get("unit_lambda") or {}).get("lambda_eV") or {}).items():
+        for car, vv in d.items():
+            lam.append(f"{res} " + "/".join(f"{v:.3f}" for v in vv) + " eV")
+    dlg.units_lambda = lam
+    if lam:
+        _banner(dlg, "单元重组能 λ：" + "；".join(lam) + "；单元 λ 文件已填入下一步的 film-kmc", False)
+
+
+RESULT_VIEWS["film-units"] = _view_film_units
+
+
+# ---------------------------------------------------------------------------------------------- v2.4 exp-compare
+EXP_KIND_GUI = {"absorption": "吸收谱", "ple": "激发谱 (PLE)", "emission": "PL 发射", "phosphorescence": "磷光谱"}
+
+
+def _view_exp_compare(dlg, files):
+    """Measured against calculated: band table (peak, FWHM, overlap), Stokes shift, decay lifetimes and rates, n."""
+    r = _json_with(files, "metrics")
+    if r is None or "bands" not in r:
+        return
+    rows, far, good = [], [], []
+    for kind, d in (r.get("bands") or {}).items():
+        name = T(EXP_KIND_GUI.get(kind, kind))
+        if "calc" in d and "exp" in d and "d_peak_meV" in d:
+            rows.append((name, f"{d['calc']['peak_nm']:.1f}", f"{d['exp']['peak_nm']:.1f}", f"{d['d_peak_meV']:+.0f}",
+                         f"{d['calc']['fwhm_meV']:.0f} / {d['exp']['fwhm_meV']:.0f}", f"{d['overlap_shifted']:.2f}"))
+            (far if abs(d["d_peak_meV"]) >= 100 else good).append(f"{name} {d['d_peak_meV']:+.0f} meV")
+        else:
+            lab = "calc" if "calc" in d else "exp"
+            m = d[lab]
+            rows.append((name, f"{m['peak_nm']:.1f}" if lab == "calc" else "—",
+                         f"{m['peak_nm']:.1f}" if lab == "exp" else "—", "—", f"{m['fwhm_meV']:.0f}", "—"))
+    dec = r.get("decay")
+    if dec:
+        f = next((x for x in dec["fits"] if x["n"] == dec["preferred"]), dec["fits"][0])
+        rows.append((T("寿命 τ / ns"), "—", " / ".join(f"{v:.3g}" for v in f["tau_ns"]), "—", "—", "—"))
+    for k, v in (r.get("rates") or {}).items():
+        rows.append((k, f"{v['calc']:.3g}", f"{v['exp']:.3g}", f"log {v['log10_ratio']:+.2f}", "—", "—"))
+    nk = r.get("nk") or {}
+    if "o" in nk:
+        for L, v in nk["o"].get("probe", {}).items():
+            rows.append((f"n_o ({L} nm)", f"{v['calc']:.3f}", f"{v['exp']:.3f}", f"{v['calc'] - v['exp']:+.3f}", "—", "—"))
+    if not rows:
+        return
+    _table(dlg, [("项目", 110), ("计算", 90), ("实测", 90), ("峰位差 / meV", 100), ("半峰宽 计算/实测 / meV", 160),
+                 ("对齐后线形重叠", 110)], rows, "计算与实测对比")
+    dlg.exp_far, dlg.exp_good = far, good
+    if far:
+        _banner(dlg, "峰位偏差较大：" + "；".join(far) + "。线形另看“对齐后线形重叠”；按输出中的建议平移激发能后再比较", True)
+    elif good:
+        _banner(dlg, "峰位与实测相差在 100 meV 以内：" + "；".join(good), False)
+    st = [v for k, v in r.items() if k.startswith("stokes_")]
+    if st and "exp" in st[0]["stokes_meV"]:
+        s_ = st[0]["stokes_meV"]
+        _banner(dlg, f"Stokes 位移：实测 {s_['exp']:.0f} meV" + (f"，计算 {s_['calc']:.0f} meV" if "calc" in s_ else ""), False)
+    kin = (dec or {}).get("kinetics")
+    if kin and kin.get("model") == "prompt+delayed":
+        _banner(dlg, f"由寿命与 PLQY：k_r = {kin['k_r_S1']:.2e}，k_ISC ≤ {kin['k_ISC']:.2e}，k_RISC = {kin['k_RISC']:.2e} s⁻¹", False)
+
+
+RESULT_VIEWS["exp-compare"] = _view_exp_compare
+
+# ---------------------------------------------------------------------------------------------- v2.5 solvato / pl-aniso
+def _view_solvato(dlg, files):
+    """Peaks and Stokes shift per solvent / host, ΔE_ST against polarity, Δμ fitted from a measured series."""
+    r = _json_with(files, "lm_slope_cm")
+    if r is None:
+        return
+    rows = []
+    for x in r.get("rows", []):
+        fa = f"{x['E_abs_nm']:.1f}" if x.get("E_abs_nm") else f"{x['shift_abs_meV']:+.0f} meV"
+        fp = f"{x['E_em_nm']:.1f}" if x.get("E_em_nm") else f"{x['shift_em_meV']:+.0f} meV"
+        rows.append((x["medium"], f"{x['eps']:.2f}", f"{x['delta_f']:.3f}", fa, fp,
+                     f"{x['stokes_cm']:.0f}" if "stokes_cm" in x else "—",
+                     f"{x['dEST_meV']:+.0f}" if "dEST_meV" in x else "—"))
+    if not rows:
+        return
+    _table(dlg, [("溶剂 / 主体", 120), ("ε", 60), ("Δf", 70), ("吸收 / nm", 90), ("发射 / nm", 90),
+                 ("Stokes / cm⁻¹", 100), ("ΔE_ST / meV", 100)], rows, "溶剂与主体中的峰位")
+    dest = [x for x in r.get("rows", []) if "dEST_meV" in x]
+    dlg.solv_dest = None
+    if dest:
+        lo, hi = min(dest, key=lambda x: x["eps"]), max(dest, key=lambda x: x["eps"])
+        dlg.solv_dest = (lo["dEST_meV"], hi["dEST_meV"])
+        _banner(dlg, f"ΔE_ST 随极性：{lo['medium']} {lo['dEST_meV']:+.0f} meV → {hi['medium']} {hi['dEST_meV']:+.0f} meV",
+                hi["dEST_meV"] < 0 < lo["dEST_meV"])
+    ex = r.get("exp") or {}
+    fit = ex.get("fit") or {}
+    dlg.solv_ratio = ex.get("dmu_ratio")
+    if "dmu_D" in fit and ex.get("dmu_ratio") is not None:
+        q = ex["dmu_ratio"]
+        _banner(dlg, f"Δμ：计算 {r['dmu_D']:.2f} D，实测溶剂系列拟合 {fit['dmu_D']:.2f} D (比值 {q:.2f})" +
+                ("；两者一致" if 0.8 <= q <= 1.2 else "；偏差超过 20%，见输出中的建议"), not 0.8 <= q <= 1.2)
+    else:
+        _banner(dlg, f"Δμ = {r['dmu_D']:.2f} D，Lippert–Mataga 斜率 {r['lm_slope_cm']:.0f} cm⁻¹", False)
+
+
+RESULT_VIEWS["solvato"] = _view_solvato
+
+
+def _view_pl_aniso(dlg, files):
+    """r₀ and β, Perrin values per solvent, film series against concentration, fitted Förster radius."""
+    r = _json_with(files, "r0")
+    if r is None or "beta_deg" not in r:
+        return
+    rows = [("r₀", f"{r['r0']:.3f}", f"β = {r['beta_deg']:.1f}°")]
+    for x in r.get("solution", []):
+        rows.append((x["medium"], f"{x['r']:.3f}", f"θ_rot = {x['theta_ns']:.3g} ns"))
+    for x in r.get("film", []):
+        rows.append((f"{x['wt_percent']:g} wt%", f"{x['r']:.3f}", f"P(self) = {x['P_self']:.2f}"))
+    _table(dlg, [("样品", 120), ("r (计算)", 90), ("说明", 200)], rows, "荧光偏振各向异性")
+    dlg.aniso_r0 = r["r0"]
+    if r["r0"] < 0:
+        _banner(dlg, "r₀ < 0：吸收与发射不是同一个激发态 (激发到 S2 或更高的谱带)", True)
+    else:
+        _banner(dlg, f"基本各向异性 r₀ = {r['r0']:.3f} (β = {r['beta_deg']:.1f}°)", False)
+    ex = r.get("exp") or {}
+    if ex.get("r0_homo_fit_nm"):
+        _banner(dlg, f"由实测浓度系列拟合的同分子 Förster 半径 R₀ = {ex['r0_homo_fit_nm']:.2f} nm", False)
+
+
+RESULT_VIEWS["pl-aniso"] = _view_pl_aniso
+
+
+CAL_QUALITY_GUI = {"good": "可靠", "fair": "一般", "poor": "差"}
+
+
+def _view_film_couplings(dlg, files):
+    """Calibration of the EHT couplings against DFT dimers: k, R², quality, robust k, outliers (v2.1)."""
+    r = _json_with(files, "calibration")
+    cal = (r or {}).get("calibration") or {}
+    adv = cal.get("advice") or {}
+    if not adv:
+        return
+    rows, poor = [], []
+    for car, d in adv.items():
+        name = T({"hole": "空穴", "electron": "电子"}.get(car, car))
+        rows.append((name, f"{d['k']:.2f}", f"{d['k_median']:.2f}", "—" if d["R2"] is None else f"{d['R2']:.2f}",
+                     str(d["n"]), T(CAL_QUALITY_GUI[d["quality"]]), str(len(d["outliers"]))))
+        if d["quality"] == "poor" or "outliers" in d["advice"]:
+            poor.append(name)
+    _table(dlg, [("载流子", 70), ("k (最小二乘)", 100), ("k (中位数)", 90), ("R²", 60), ("参照对", 70), ("质量", 70),
+                 ("偏差 > 3 倍", 90)], rows, "转移积分校准")
+    dlg.calib_poor = poor
+    if poor:
+        _banner(dlg, f"{'、'.join(poor)}：校准不可靠，输出中列出了偏差大的二聚体和下一步建议", True)
+    else:
+        _banner(dlg, "校准可靠", False)
+
+
+RESULT_VIEWS["film-couplings"] = _view_film_couplings
+
+
+# ---------------------------------------------------------------------------------------------- v2.6 cif-substitute
+def _view_cif_substitute(dlg, files):
+    """New structures of a series: cell change, density, lattice energy, contacts and confidence per group."""
+    r = _json_with(files, "parent_cell")
+    if r is None:
+        import json
+        import time
+        base = Path(getattr(dlg, "rundir", None) or Path.cwd())
+        found = sorted(base.rglob("*_cifsubst.json"), key=lambda q: -q.stat().st_mtime)
+        if found and time.time() - found[0].stat().st_mtime < 3600:
+            r = json.loads(found[0].read_text(encoding="utf-8"))
+    if not r or not r.get("results"):
+        return
+    from . import i18n
+    from ._cli_i18n_v2 import CONF_ZH
+    conf = CONF_ZH if i18n.LANG == "zh" else {}
+    rows = []
+    for x in r["results"]:
+        rows.append((x["group"], x["formula"], f"{x['dV_pct']:+.1f}", f"{x['density']:.3f}", f"{x['E_latt']:.1f}",
+                     x["contact"], conf.get(x["confidence"], x["confidence"])))
+    _table(dlg, [("基团", 90), ("分子式", 100), ("ΔV / %", 70), ("密度 / g cm⁻³", 100), ("E_latt / kcal mol⁻¹", 120),
+                 ("最短接触", 120), ("可信度", 60)], rows, "同构替换得到的晶体结构")
+    dlg.subst_conf = [x["confidence"] for x in r["results"]]
+    low = [x["group"] for x in r["results"] if x["confidence"] == "low"]
+    if low:
+        _banner(dlg, "可信度低 (堆积可能改变，结果只作定性参考)：" + ("、" if i18n.LANG == "zh" else ", ").join(low), True)
+    else:
+        _banner(dlg, "全部结构通过同构检查，可直接用于转移积分与迁移率计算", False)
+    if "parent_model_dV_pct" in r:
+        _banner(dlg, f"母体晶体的力场晶胞误差 {r['parent_model_dV_pct']:+.1f} % 已从新结构中扣除", False)
+
+
+RESULT_VIEWS["cif-substitute"] = _view_cif_substitute
+
+
+# ---------------------------------------------------------------------------------------------- v2.7 ml-calib
+def _view_ml_calib(dlg, files):
+    """Leave-one-out errors of every model, the selected model, error factor before / after, interval coverage."""
+    r = _json_with(files, "selected")
+    if r is None or "models" not in r:
+        return
+    rows = []
+    for k, m in r["models"].items():
+        x = m["loo"]
+        rows.append((k + (" ✓" if k == r["selected"] else ""), f"{x['mae']:.3f}", f"{x['rmse']:.3f}",
+                     f"{x['spearman']:.2f}", f"{x['within3']:.0%}", f"{m['loo_coverage']:.0%}"))
+    if r.get("cv") == "group":
+        rows = [x + (f"{r['models'][x[0].replace(' ✓', '')]['group_cv']['rmse']:.3f}",) for x in rows]
+        _table(dlg, [("模型", 80), ("MAE (log)", 80), ("RMSE (log)", 80), ("Spearman", 80), ("×3 以内", 70),
+                     ("区间覆盖", 70), ("按家族留出 RMSE", 110)], rows, "留一交叉验证与按家族留出交叉验证")
+    else:
+        _table(dlg, [("模型", 80), ("MAE (log)", 80), ("RMSE (log)", 80), ("Spearman", 80), ("×3 以内", 70),
+                     ("区间覆盖", 70)], rows, "留一交叉验证")
+    m0, m1 = r["models"]["raw"]["loo"], r["models"][r["selected"]]["loo"]
+    dlg.ml_selected = r["selected"]
+    dlg.ml_gain = (10 ** m0["mae"], 10 ** m1["mae"])
+    if r["n_train"] < 10:
+        _banner(dlg, f"只有 {r['n_train']} 个实测值：结论以留一交叉验证为准，模型只用常数偏移或线性", True)
+    if r["selected"] == "raw":
+        _banner(dlg, "不校正的物理模型已经最好：数据中没有可以去掉的系统误差，请检查误差最大的材料", False)
+    else:
+        _banner(dlg, f"选用 {r['selected']}：误差倍数 {10 ** m0['mae']:.2f} → {10 ** m1['mae']:.2f}，"
+                     f"×3 以内 {m0['within3']:.0%} → {m1['within3']:.0%}", False)
+
+
+RESULT_VIEWS["ml-calib"] = _view_ml_calib
+
+
+# ---------------------------------------------------------------------------------------------- v2.8 crystal-bench
+_CB_ROLE = {"core": "校准", "crosscheck": "交叉验证", "excluded": "仅计算"}
+
+
+def _view_crystal_bench(dlg, files):
+    """Per-crystal TLT / hopping / measured table, agreement of each model, then the ml-calib view."""
+    r = _json_with(files, "crystals")
+    if r is None:
+        return
+    rows = []
+    for c in r["crystals"]:
+        ref, x = c["reference"], c["calc"]
+        f = lambda v: "—" if v is None else f"{v:.3g}"
+        d = "avg" if ref.get("direction") == "avg" else "max"
+        rows.append((ref["name"] + (" *" if x.get("disorder") == "ensemble" else ""), ref["carrier"], x.get("plane", ""),
+                     f(x.get("sigma_over_J")),
+                     f(x.get(f"mu_tlt_{d}")), f(x.get(f"mu_hop_{d}")), f(x.get("j_over_lambda")), f(ref.get("mu_exp")),
+                     ref.get("level") or "", T(_CB_ROLE.get(ref.get("role", "core"), ""))))
+    _table(dlg, [("晶体", 120), ("载流子", 70), ("平面", 50), ("σ/J", 60), ("TLT", 70), ("跳跃", 70), ("2J/λ", 60),
+                 ("实测", 70), ("等级", 50), ("用途", 70)], rows, "计算与实测迁移率 (cm²/Vs)")
+    if any(c["calc"].get("disorder") == "ensemble" for c in r["crystals"]):
+        _banner(dlg, "* 含无序的晶体：耦合按无序变体系综平均 (跳跃用 √⟨J²⟩，瞬态局域化叠加静态涨落)", False)
+    summ = r.get("summary", {})
+    dlg.cb_summary = summ.get("core", {}) if "core" in summ or "crosscheck" in summ else summ
+    cross = summ.get("crosscheck") if isinstance(summ.get("crosscheck"), dict) else None
+    if cross:
+        b = min(cross.items(), key=lambda kv: kv[1]["factor"])
+        _banner(dlg, f"交叉验证晶体 (已发表论文中的晶体)：{b[0]} 误差倍数 {b[1]['factor']:.2f}", False)
+    best = min(dlg.cb_summary.items(), key=lambda kv: kv[1]["factor"]) if dlg.cb_summary else None
+    if best:
+        _banner(dlg, f"与实测最接近：{best[0]}，误差倍数 {best[1]['factor']:.2f} (共 {best[1]['n']} 个实测值)", False)
+    if r.get("n_calibration", 0) < 2:
+        _banner(dlg, "可用于校准的实测值不足 2 个：补充晶体结构，或勾选 --include-b / --include-max", True)
+    ml = r.get("mlcalib")
+    if ml:
+        from pathlib import Path
+        cand = [q for q in files if q.name == Path(ml).name] or [Path(ml)]
+        m = _json_with(cand, "selected")
+        if m and "models" in m:
+            m0, m1 = m["models"]["raw"]["loo"], m["models"][m["selected"]]["loo"]
+            dlg.ml_selected = m["selected"]
+            dlg.ml_gain = (10 ** m0["mae"], 10 ** m1["mae"])
+            _banner(dlg, f"机器学习校准选用 {m['selected']}：留一误差倍数 {10 ** m0['mae']:.2f} → "
+                         f"{10 ** m1['mae']:.2f} (共 {m['n_train']} 个校准值)", m["n_train"] < 10)
+
+
+RESULT_VIEWS["crystal-bench"] = _view_crystal_bench
+
+
+# ---------------------------------------------------------------------------------------------- v2.10 deposition scan
+def _view_refractive_thole(dlg, r):
+    """refractive --thole: n_o, n_e, Δn per film and their mean ± standard deviation."""
+    rows = [(f.get("label", ""), f"{f['molecules_per_frame']:.0f}", f"{f['S_long_alpha']:+.3f}", f"{f['n_o']:.4f}",
+             f"{f['n_e']:.4f}", f"{f['birefringence']:+.4f}") for f in r.get("films", [])]
+    _table(dlg, [("薄膜", 140), ("内部分子数", 90), ("S (长轴)", 80), ("n_o", 70), ("n_e", 70), ("Δn", 80)], rows,
+           "逐分子 Thole 极化率 + 张量 Clausius–Mossotti")
+    sd = r.get("birefringence_sd")
+    lam = r.get("wavelength_nm")
+    dlg.thole_dn = r.get("birefringence")
+    _banner(dlg, (f"λ = {lam:.0f} nm：" if lam else "长波极限：") + f"Δn = {r['birefringence']:+.4f}"
+            + (f" ± {sd:.4f}" if sd and r.get("n_seeds", 1) > 1 else "")
+            + f"，n_o = {r['n_o']:.4f}，n_e = {r['n_e']:.4f}" + (" (负值：分子平躺)" if r["birefringence"] < 0 else ""),
+            False)
+    if not lam:
+        _banner(dlg, "没有给 --td 或 --e0：结果是长波极限，与可见光椭偏数据比较时请给出 TD 输出", True)
+
+
+def _view_order(dlg, files):
+    r = _json_with(files, "S_normal")
+    if r is None:
+        return
+    if r.get("n_seeds", 1) > 1:
+        rows = [(x.get("label", ""), f"{x['S_normal']:+.3f}", f"{x['S_long']:+.3f}", str(x.get("n_molecules", "")))
+                for x in r.get("seeds", [])]
+        _table(dlg, [("薄膜", 140), ("S_z (平面法线)", 110), ("S (长轴)", 90), ("分子数", 70)], rows, "各种子的取向序参量")
+        dlg.order_seeds = r["n_seeds"]
+        _banner(dlg, f"{r['n_seeds']} 张薄膜：S_z = {r['S_normal']:+.3f} ± {r.get('S_normal_sd') or 0:.3f} "
+                     "(正值：分子平躺；负值：直立)", False)
+    else:
+        _banner(dlg, f"S_z = {r['S_normal']:+.3f}，S (长轴) = {r['S_long']:+.3f} (正值：分子平躺；负值：直立)", False)
+
+
+def _view_dep_scan(dlg, files):
+    """dep-scan report: one row per substrate temperature, the rate model, the comparison with measured values."""
+    r = _json_with(files, "rows")
+    if r is None:
+        import json
+        import time
+        base = Path(getattr(dlg, "rundir", None) or Path.cwd())
+        found = sorted(base.rglob("depscan_report.json"), key=lambda q: -q.stat().st_mtime)
+        if found and time.time() - found[0].stat().st_mtime < 3600:
+            r = json.loads(found[0].read_text(encoding="utf-8"))
+    if not r or "rows" not in r:
+        return
+
+    def f(x, k, d):
+        v, e = x.get(k), x.get(k + "_sd")
+        return "—" if v is None else (f"{v:+.{d}f}" + (f" ± {e:.{d}f}" if e else ""))
+    rows = [(f"{x['T_sub_K']:.0f}", f"{x['T_over_Tg']:.2f}", f"{x['T_cg_K']:.0f}", f(x, "S_z", 3), f(x, "dn", 4),
+             f(x, "theta", 3), f(x, "gsp_mV_nm", 1)) for x in r["rows"]]
+    _table(dlg, [("T_sub / K", 70), ("T/Tg", 50), ("T_CG / K", 70), ("S_z", 110), ("Δn", 120), ("Θ", 110),
+                 ("表面电势 / mV nm⁻¹", 130)], rows, "基底温度扫描 (均值 ± 标准差)")
+    dlg.depscan_rows = len(rows)
+    m = r.get("rate_model")
+    if m:
+        _banner(dlg, f"取向速率模型：S_f {m['S_f']:+.3f}，S_u {m['S_u']:+.3f}，ΔU {m['dU_eV']:.3f} eV", False)
+    elif len([x for x in r["rows"] if x.get("S_z") is not None]) < 3:
+        _banner(dlg, "取向速率模型需要至少三个基底温度的 S_z", True)
+    for c in r.get("comparison", [])[:6]:
+        _banner(dlg, f"实测对比 {c['quantity']} @ {c['T_sub_K']:.0f} K：计算 {c['calc']:+.3f}，实测 {c['exp']:+.3f}",
+                abs(c["diff"]) > 0.1 * max(abs(c["exp"]), 0.05))
+    try:
+        fig = _figure(dlg)
+        keys = [(k, lab) for k, lab in (("S_z", "S_z"), ("dn", "Δn"), ("gsp_mV_nm", "GSP / mV nm⁻¹"))
+                if any(x.get(k) is not None for x in r["rows"])]
+        for i, (k, lab) in enumerate(keys):
+            ax = fig.add_subplot(1, len(keys), i + 1)
+            pts = [(x["T_over_Tg"], x[k], x.get(k + "_sd") or 0) for x in r["rows"] if x.get(k) is not None]
+            ax.errorbar([p[0] for p in pts], [p[1] for p in pts], yerr=[p[2] for p in pts], fmt="o-", ms=3,
+                        capsize=2, color="#2E6DB5")
+            ex = [(e["T_sub_K"] / r["Tg_exp_K"], e[k]) for e in r.get("exp", []) if k in e]
+            if ex:
+                ax.plot([p[0] for p in ex], [p[1] for p in ex], "ks", mfc="none", ms=4)
+            ax.set_xlabel("T_sub / Tg")
+            ax.set_ylabel(lab)
+        fig.tight_layout()
+        dlg.plot.canvas.draw_idle()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+RESULT_VIEWS["dep-scan"] = _view_dep_scan
+RESULT_VIEWS["order"] = _view_order
+
+
+# ---------------------------------------------------------------------------------------------- v2.11 ORCA / INVEST / state match
+def _view_dh_energies(dlg, files):
+    """Adiabatic energies with the values at the three geometries; inverted gap banner."""
+    r = _json_with(files, "details")
+    if r is None or "E_S1" not in r:
+        return
+    det = r["details"]
+    geoms = list(det.get("geometries", {}))
+    rows = []
+    for X in ("S1", "T1", "T2", "T3"):
+        if f"E_{X}" not in det:
+            continue
+        cmp_ = det.get(f"compare_{X}", {})
+        rows.append((X, f"{det[f'E_{X}']:.3f}", det["E_from"].get(X, ""),
+                     " / ".join(f"{cmp_[g]:.3f}" if cmp_.get(g) is not None else "—" for g in geoms),
+                     f"{det[f'E00_{X}']:.3f}" if f"E00_{X}" in det else "—"))
+    _table(dlg, [("态", 60), ("绝热能量 / eV", 110), ("取自结构", 80), ("三结构对照 / eV", 200), ("E00 / eV", 90)], rows,
+           "绝热能级 (定义 " + str(det.get("definition", "B")) + ")")
+    dlg.dh_dest = r["dEST"]
+    if r["dEST"] < 0:
+        _banner(dlg, f"倒置能隙：ΔE_ST = {1000 * r['dEST']:.0f} meV (S1 < T1)，tadf 将按细致平衡计算并输出诊断", True)
+    else:
+        _banner(dlg, f"ΔE_ST = {1000 * r['dEST']:.0f} meV ({r.get('source', '')})", False)
+
+
+def _view_state_match(dlg, files):
+    """Pairs of states with signed overlaps; mixed / weak pairs flagged."""
+    r = _json_with(files, "map_B_to_A")
+    if r is None:
+        return
+    rows, flagged = [], 0
+    for m in ("S", "T"):
+        for p in r.get("pairs", {}).get(m, []):
+            fl = "，".join({"weak": "弱", "mixed": "混合"}[f] for f in p["flags"])
+            flagged += bool(p["flags"])
+            comp = " + ".join(f"{v:+.2f}·{lab}" for lab, v in p["composition"])
+            rows.append((p["A"], p["B"], f"{p['overlap']:+.3f}", f"{p['E_A_eV']:.3f} / {p['E_B_eV']:.3f}", comp, fl))
+    if not rows:
+        return
+    _table(dlg, [("A 的态", 70), ("B 的态", 70), ("重叠", 80), ("能量 A / B (eV)", 130), ("组成", 220), ("标记", 80)], rows,
+           "跨构型态匹配")
+    dlg.sm_pairs = len(rows)
+    swapped = [p for m in ("S", "T") for p in r.get("pairs", {}).get(m, []) if p["A"] != p["B"]]
+    if flagged:
+        _banner(dlg, f"{flagged} 个态为混合或弱重叠：按主导组态配对不可靠，见组成列", True)
+    elif swapped:
+        _banner(dlg, "态的顺序在两个结构之间改变：" + "，".join(f"{p['A']}↔{p['B']}" for p in swapped[:4]), True)
+    else:
+        _banner(dlg, "全部态一一对应 (顺序不变)", False)
+
+
+def _view_orca_soc(dlg, files):
+    """SOC table written by orca-soc."""
+    import csv
+    tab = [q for q in files if q.name.endswith("_soc.csv") or (q.suffix == ".csv" and "soc" in q.name.lower())]
+    if not tab:
+        return
+    rows = []
+    with open(tab[0], encoding="utf-8") as fh:
+        for rec in csv.reader(fh):
+            if rec and not rec[0].startswith(("#", "singlet")) and len(rec) >= 3:
+                rows.append((rec[0], rec[1], f"{float(rec[2]):.4g}"))
+    if not rows:
+        return
+    _table(dlg, [("单重态", 80), ("三重态", 80), ("SOC / cm⁻¹", 110)], rows, "自旋–轨道耦合 (平方和开根号)")
+    dlg.soc_rows = len(rows)
+    s1t1 = [r_ for r_ in rows if r_[0] == "S1" and r_[1] == "T1"]
+    if s1t1:
+        _banner(dlg, f"⟨S1|H_SO|T1⟩ = {s1t1[0][2]} cm⁻¹；表格可直接用于 tadf --soc-file", False)
+
+
+def _view_tadf(dlg, files):
+    """Rates per temperature; banner for inverted gaps and fixed spin-vibronic signs."""
+    r = _json_with(files, "results")
+    if r is None or "dE_ST_eV" not in r:
+        return
+    rows = []
+    for x in r["results"]:
+        ms = x.get("multistate") or {}
+        rows.append((f"{x['T']:.0f}", f"{x['k_r_S1']:.2e}", f"{x['k_ISC']:.2e}", f"{x['k_RISC']:.2e}",
+                     f"{ms.get('tau_delayed_s', x.get('tau_delayed_s', 0)) * 1e6:.3g}",
+                     f"{ms.get('PLQY_total', x.get('PLQY_total', 0)):.3f}"))
+    _table(dlg, [("T / K", 60), ("k_r", 90), ("k_ISC", 90), ("k_RISC", 90), ("τ_延迟 / μs", 90), ("PLQY", 70)], rows,
+           "TADF 速率")
+    last = r["results"][-1]
+    dg = last.get("invest")
+    dlg.tadf_regime = dg["regime"] if dg else "normal"
+    if dg and dg["regime"] == "inverted":
+        _banner(dlg, f"倒置能隙 ΔE_ST = {1000 * r['dE_ST_eV']:.0f} meV：电激发内量子产率 {dg['Phi_EL_internal']:.2f}，"
+                     f"光激发延迟发光份额 {100 * dg['delayed_share_optical']:.1f}%", True)
+    elif dg:
+        _banner(dlg, f"S1、T1 近简并 (ΔE_ST = {1000 * r['dE_ST_eV']:.0f} meV)：结果对 ΔE_ST 很敏感", True)
+    else:
+        _banner(dlg, f"ΔE_ST = {1000 * r['dE_ST_eV']:.0f} meV，k_RISC = {last['k_RISC']:.2e} s⁻¹", False)
+
+
+RESULT_VIEWS.update({"dh-energies": _view_dh_energies, "state-match": _view_state_match, "orca-soc": _view_orca_soc,
+                     "tadf": _view_tadf})
+
+
+# ---------------------------------------------------------------------------------------------- v2.12 calib
+_CAL_MARK = {"calibrated": "✓", "above_target": "△", "compared": "○", "ready": "·", "needs_data": "✗"}
+
+
+def _view_calib(dlg, files):
+    """Calibration status of every property: status mark, error against target, materials used / built in."""
+    from . import calibhub as C, i18n
+    r = _json_with(files, "properties")
+    if r is None:
+        return
+    zh = (lambda s: i18n.tr_cli_zh(s)) if i18n.LANG == "zh" else (lambda s: s)
+    rows = [(_CAL_MARK.get(p["status"], ""), zh(C.AREAS.get(p["area"], p["area"])), zh(p["property"]),
+             zh(C.STATUS.get(p["status"], p["status"])), C.fmt_value(p), C.fmt_target(p), p["n_used"],
+             p["n_builtin"]) for p in r["properties"]]
+    _table(dlg, [("", 30), ("领域", 80), ("性质", 220), ("状态", 200), ("误差", 80), ("目标", 90), ("材料数", 60),
+                 ("内置实测", 70)], rows, "各性质的校准状态")
+    s = r["summary"]
+    dlg.calib_summary = s
+    _banner(dlg, f"{s['total']} 个性质：已校准达标 {s['calibrated']}，未达标 {s['above_target']}，只对比 "
+                 f"{s['compared']}，可直接运行 {s['ready']}，缺实测数据 {s['needs_data']}",
+            s["calibrated"] == 0)
+
+
+RESULT_VIEWS["calib"] = _view_calib
+
+
+# ---------------------------------------------------------------------------------------------- v2.13 film TADF ensemble
+def _view_tadf_snap(dlg, files):
+    """Snapshot table of tadf-snap --read: ΔE_ST and SOC statistics."""
+    import csv
+    import math
+    tab = [q for q in files if q.name.endswith("_states.csv") or q.name == "snapshots_states.csv"]
+    if not tab:
+        return
+    g, v = [], []
+    with open(tab[0], encoding="utf-8") as fh:
+        for rec in csv.DictReader(fh):
+            try:
+                g.append(float(rec["dEST"]))
+                x = float(rec.get("soc_s1t1", "nan"))
+                if math.isfinite(x):
+                    v.append(x)
+            except (KeyError, ValueError):
+                continue
+    if not g:
+        return
+    import numpy as np
+    rows = [("ΔE_ST / meV", f"{1000 * np.mean(g):.0f}", f"{1000 * np.std(g):.0f}", f"{len(g)}")]
+    if v:
+        rows.append(("SOC(S1,T1) / cm⁻¹", f"{np.mean(v):.3g}", f"{np.std(v):.3g}", f"{len(v)}"))
+    _table(dlg, [("量", 140), ("平均", 90), ("标准差", 90), ("构型数", 70)], rows, "快照上的激发态 (嵌入)")
+    dlg.snap_n = len(g)
+    _banner(dlg, f"ΔE_ST = {1000 * np.mean(g):.0f} ± {1000 * np.std(g):.0f} meV；下一步：tadf-ens {tab[0].name}", False)
+
+
+def _view_tadf_ens(dlg, files):
+    """Mean of the rates vs rate at the mean gap, delayed lifetimes, stretched exponent, TRPL comparison."""
+    r = _json_with(files, "jensen_ratio")
+    if r is None:
+        return
+    f = lambda v, s=".3g": "—" if v is None else format(v, s)
+    k = r.get("kww") or {}
+    rows = [("k_RISC：按平均 ΔE_ST 代入", f(r["k_RISC_at_mean"]), "s⁻¹"),
+            ("k_RISC：各分子平均", f(r["k_RISC_mean"]), "s⁻¹"),
+            ("k_RISC：按实验方法从瞬态提取", f(r.get("k_RISC_app")), "s⁻¹"),
+            ("τ_延迟 (系综)", f(r["tau_delayed_s"] * 1e6 if r.get("tau_delayed_s") else None), "μs"),
+            ("τ_延迟 (平均参数的单一分子)", f(r["tau_delayed_single_s"] * 1e6 if r.get("tau_delayed_single_s") else None), "μs"),
+            ("拉伸指数 β", f(k.get("beta"), ".2f"), ""), ("⟨τ⟩ (拉伸指数)", f(k["tau_mean_s"] * 1e6 if k else None), "μs")]
+    tc = r.get("trpl_compare") or {}
+    if tc.get("kww_exp"):
+        rows.append(("实测 TRPL β", f(tc["kww_exp"]["beta"], ".2f"), ""))
+        rows.append(("实测 TRPL ⟨τ⟩", f(tc["kww_exp"]["tau_mean_s"] * 1e6), "μs"))
+    if "rms_log10" in tc:
+        rows.append(("rms log10(实测/计算)", f(tc["rms_log10"], ".2f"), ""))
+    _table(dlg, [("量", 220), ("值", 100), ("单位", 60)], rows,
+           f"ΔE_ST 分布 ({1000 * r['gap_mean_eV']:.0f} ± {1000 * r['gap_sigma_eV']:.0f} meV) 上平均的速率")
+    dlg.ens_ratio = r["jensen_ratio"]
+    dlg.ens_beta = k.get("beta")
+    _banner(dlg, f"平均速率是按平均 ΔE_ST 代入值的 {r['jensen_ratio']:.2f} 倍" +
+            (f"；延迟荧光非单指数 (β = {k['beta']:.2f})" if k and k["beta"] < 0.9 else ""),
+            bool(k and k["beta"] < 0.9))
+
+
+def _view_photo_bench(dlg, files):
+    """k_RISC calibration: LOO errors of every model and the predictions with intervals."""
+    r = _json_with(files, "models")
+    if r is None or r.get("quantity") != "k_RISC":
+        return
+    rows = [(k, f"{10 ** m['loo']['mae']:.2f}", f"{m['loo']['within3']:.0%}", f"{m['loo_coverage']:.0%}")
+            for k, m in r["models"].items()]
+    rows += [(p["name"], f"{p['mu_pred']:.3g}", f"{p['lo']:.2g}–{p['hi']:.2g}" if p.get("lo") and p.get("hi") else "—",
+              "预测") for p in r.get("predictions", [])]
+    _table(dlg, [("模型 / 新分子", 160), ("误差倍数 / k_RISC", 120), ("3 倍以内 / 区间", 120), ("覆盖率", 70)], rows,
+           f"k_RISC 校准 ({r['n_train']} 条实测值，留一法)")
+    m0, m1 = r["models"]["raw"]["loo"], r["models"][r["selected"]]["loo"]
+    dlg.pb_selected = r["selected"]
+    _banner(dlg, f"选用 {r['selected']}：误差倍数 {10 ** m0['mae']:.2f} → {10 ** m1['mae']:.2f}" +
+            ("；物理基线为由实测 ΔE_ST 的半经验 Marcus 速率" if r.get("baseline_kind") == "marcus" else ""),
+            r.get("baseline_kind") == "marcus")
+
+
+RESULT_VIEWS.update({"tadf-snap": _view_tadf_snap, "tadf-ens": _view_tadf_ens, "photo-bench": _view_photo_bench})
+
+
+# ---------------------------------------------------------------------------------------------- v2.14 cif-audit / eht-scale-fit
+def _view_cif_audit(dlg, files):
+    """Per CIF and carrier: disorder variants, frontier orbital check, D_eff; advice as banners."""
+    import json
+    reps = None
+    for x in sorted(files, key=lambda p: p.name):
+        if x.suffix != ".json":
+            continue
+        try:
+            r = json.loads(x.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(r, list) and r and isinstance(r[0], dict) and "frontier" in r[0]:
+            reps = r
+            break
+    if not reps:
+        return
+    from pathlib import Path
+    rows, n_adv = [], 0
+    for r in reps:
+        var = r.get("variants") or []
+        for c, lab in (("hole", "HOMO"), ("electron", "LUMO")):
+            ch = r["frontier"][c]
+            hop = (r.get("disorder_summary") or {}).get(c, {}).get("hop_ratio")
+            orb = lab + (f"{ch['shift']:+d}" if ch["shift"] else "") + (" (孤对)" if ch["lone_pair"] else "")
+            rows.append((Path(r["cif"]).name, T("空穴" if c == "hole" else "电子"), str(len(var) or 1),
+                         "—" if hop is None else f"{hop:.2f}", orb, str(len(ch["set"])),
+                         "—" if r["D_eff"][c] is None else f"{r['D_eff'][c]:.1f}"))
+        n_adv += len(r.get("advice", []))
+    _table(dlg, [("晶体", 150), ("载流子", 60), ("无序变体", 70), ("跳跃耦合变化", 90), ("所用轨道", 110),
+                 ("轨道数", 60), ("D_eff", 60)], rows, "晶体结构体检")
+    dlg.audit_rows = rows
+    if n_adv:
+        _banner(dlg, f"共有 {n_adv} 条建议 (见输出中的 advice 行)：含无序、孤对轨道或准一维输运的晶体请用 crystal-bench 的默认设置", True)
+    else:
+        _banner(dlg, "未发现需要特别处理的无序、孤对轨道或近简并轨道", False)
+
+
+def _view_eht_scale_fit(dlg, files):
+    """Fitted coefficients per carrier and the cross-validated error factor against one constant."""
+    r = _json_with(files, "carriers")
+    if r is None or r.get("kind") != "mobilis-eht-scale":
+        return
+    import math
+    rows = []
+    for c in ("hole", "electron"):
+        p, cv = r["carriers"][c], r.get("cv", {}).get(c, {})
+        f = lambda v: "—" if v is None else f"{v:.2f}"  # noqa: E731
+        rows.append((T("空穴" if c == "hole" else "电子"), str(cv.get("n", "")), f"{math.exp(p['a0']):.2f}",
+                     ", ".join(f"{k} {v:+.2f}" for k, v in p.get("a", {}).items()) or "—", f"{p.get('b', 0):+.2f}",
+                     f(cv.get("factor_cv_group")), f(cv.get("factor_cv_constant"))))
+    _table(dlg, [("载流子", 60), ("二聚体数", 70), ("k (碳氢)", 70), ("元素系数", 160), ("距离系数", 70),
+                 ("自适应误差倍数", 100), ("常数误差倍数", 100)], rows, "自适应 EHT 耦合缩放 (按晶体留出交叉验证)")
+    worse = any((r.get("cv", {}).get(c, {}).get("factor_cv_group") or 0) >
+                (r.get("cv", {}).get(c, {}).get("factor_cv_constant") or 1e9) for c in ("hole", "electron"))
+    _banner(dlg, "自适应缩放的交叉验证误差不小于单一常数：数据还不够，继续使用 bench" if worse else
+            "可用 --eht-scale <模型 JSON> 用于 crystal-bench、cif-audit、tlt、kmc", worse)
+
+
+RESULT_VIEWS.update({"cif-audit": _view_cif_audit, "eht-scale-fit": _view_eht_scale_fit})

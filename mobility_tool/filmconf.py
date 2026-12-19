@@ -13,7 +13,14 @@ of the aryl groups). Here:
 
 Averaging over the frames (film-kmc) keeps the static (slow, torsional) part; the fast bond vibrations of the
 force-field geometries average out and are reported as the dynamic part. Use the original sites CSV for film-lambda
-(λ_out), so that intramolecular vibrations are not counted in the outer reorganization energy."""
+(λ_out), so that intramolecular vibrations are not counted in the outer reorganization energy.
+
+v2.2: --relax exports a partial relaxation (bond lengths and angles optimized, torsions of the rotatable bonds frozen
+at the MD values; ions at the relaxed neutral geometry), which removes the force-field bond-length noise from the
+conformational IP / EA; polarize() adds the conformer-specific charge redistribution of the ion in the polarizable
+film (Thole induction of site-disorder, Δq of each conformer instead of one Δq per species); sampling_report() gives
+the bootstrap uncertainty of the static σ and how many molecules a target uncertainty needs; extend_molecules() adds
+new molecules that fill the gaps of the EHT distribution."""
 import csv
 import json
 import os
@@ -30,6 +37,10 @@ EMB_NO_Q = ("{res}: no neutral ESP charges (batch file 17) for the embedding: --
 CONF_FEW = "fewer than 3 finished conformers for {res} (need neutral and cation, or neutral and anion)"  # i18n: fragments
 CONF_R2_MIN = 0.5
 CONF_NO_STATIC = "{res} {key}: the Gaussian model needs molecules in several frames (export with --repeat-frames ≥ 2)"
+CONF_POL_NO_LOG = "conf_{c:03d}: no charges in {f} (Gaussian output without population analysis?)"
+CONF_POL_ATOMS = "conf_{c:03d}: {n} charges in {f}, the molecule has {m} atoms"
+CONF_POL_NONE = "no conformer has the charges of the neutral molecule and an ion (needed for --conf-polarize)"
+SOURCES = {"gas": "", "env": "_env", "relax": "_rlx"}
 CONF_MISSING = "{n} sites of the sites CSV have no conformational energy (same --gro, --frames and --species as site-disorder?)"
 
 
@@ -104,6 +115,74 @@ def extend_picks(levels, outdir, n_add):
     return picks, max(int(r["conf"]) for r in rows) + 1
 
 
+def extend_molecules(levels, outdir, n_add, repeat=1):
+    """New molecules for an existing export: per species, n_add molecules that are not yet in conformers.csv, chosen
+    one by one where the frame-averaged −ε_HOMO is farthest from every molecule already taken (the gaps and tails of
+    the EHT distribution first), each in `repeat` frames spread over the trajectory. Returns (picks, first new
+    conformer number)."""
+    rows = list(csv.DictReader(open(os.path.join(outdir, "conformers.csv"), encoding="utf-8")))
+    if not rows:
+        raise ValueError(f"{outdir}/conformers.csv is empty")
+    used = {(r["res"], int(r["mol"])) for r in rows}
+    picks = []
+    for res in sorted({r["res"] for r in levels}):
+        by = {}
+        for r in levels:
+            if r["res"] == res:
+                by.setdefault(r["mol"], []).append(r)
+        mean = {m: float(np.mean([-x["eH"] for x in v])) for m, v in by.items()}
+        taken = [mean[m] for (rs, m) in used if rs == res and m in mean]
+        free = [m for m in by if (res, m) not in used]
+        for _ in range(min(n_add, len(free))):
+            if taken:
+                m = max(free, key=lambda k: (min(abs(mean[k] - t) for t in taken), -k))
+            else:
+                m = max(free, key=lambda k: (abs(mean[k] - np.mean(list(mean.values()))), -k))
+            free.remove(m)
+            taken.append(mean[m])
+            fr = sorted(by[m], key=lambda x: x["frame"])
+            j = np.unique(np.round(np.linspace(0, len(fr) - 1, min(max(repeat, 1), len(fr)))).astype(int))
+            picks += [fr[t] for t in j]
+    return picks, max(int(r["conf"]) for r in rows) + 1
+
+
+def rotatable_dihedrals(symbols, Y):
+    """[(a, b, c, d)] (0-based): one dihedral per rotatable bond b–c (single bond between two heavy atoms that both
+    have another heavy neighbour, not in a ring; aryl–aryl, N–aryl, aryl–C(sp³) …), a and d the heavy neighbours with
+    the lowest index. These torsions are frozen in the partial relaxation (--relax)."""
+    from .filmunits import bonds
+    B = bonds(list(symbols), np.asarray(Y, float))
+    heavy = np.array([s != "H" for s in symbols])
+    nb = [[int(j) for j in np.where(B[i])[0] if heavy[j]] for i in range(len(symbols))]
+
+    def in_ring(i, j):
+        seen, st = {i}, [i]
+        while st:
+            a = st.pop()
+            for b in nb[a]:
+                if (a, b) in ((i, j), (j, i)) or b in seen:
+                    continue
+                if b == j:
+                    return True
+                seen.add(b)
+                st.append(b)
+        return False
+
+    out = []
+    for i in range(len(symbols)):
+        if not heavy[i]:
+            continue
+        for j in nb[i]:
+            if j <= i or len(nb[i]) < 2 or len(nb[j]) < 2:
+                continue
+            if in_ring(i, j):
+                continue
+            a = min(k for k in nb[i] if k != j)
+            d = min(k for k in nb[j] if k != i)
+            out.append((a, i, j, d))
+    return out
+
+
 def dft_static(confs, key, res=None):
     """σ of the DFT IP or EA over the conformers, split into static (per-molecule mean, corrected for the finite
     number of frames) and dynamic (within a molecule) when molecules appear in several frames; else None."""
@@ -150,12 +229,14 @@ def environment_charges(mols, k, box, species, radius=15.0):
 
 
 def export_conformers(outdir, frames, species, picks, method="B3LYP", basis="6-31G(d)", nproc=8, mem="8GB",
-                      embed=0.0, z_period=None, embed_states=("neutral", "cation", "anion"), start=0):
+                      embed=0.0, z_period=None, embed_states=("neutral", "cation", "anion"), start=0, relax=False):
     """conf_xxx/{neutral,cation,anion}.gjf (independent single points at the MD geometry), conformers.csv and
     run_all_conf.bat (g16 for every job, finished ones skipped). embed > 0 (Å): also <state>_emb.gjf with the neutral
     ESP charges of the surrounding molecules as point charges (Charge keyword; electrostatic embedding, no
     polarization): the IP / EA of each molecule in its own conformation and environment, as the OLED workflow of AMS
-    or QuantumPatch compute them."""
+    or QuantumPatch compute them. relax (v2.2): also <state>_rlx.gjf, the neutral optimized with the torsions of
+    the rotatable bonds frozen at the MD values (opt=modredundant) and the ions at that geometry (geom=check). All
+    new jobs print ESP charges (pop=chelpg) for --conf-polarize."""
     from .gaussian_io import level_and_tail, write_gjf
     os.makedirs(outdir, exist_ok=True)
     cache = {}
@@ -177,7 +258,7 @@ def export_conformers(outdir, frames, species, picks, method="B3LYP", basis="6-3
             lvl, tail = level_and_tail(method, basis, sym)
             for st, q, mult in STATES:
                 write_gjf(os.path.join(d, f"{st}.gjf"),
-                          [dict(chk=f"{st}.chk", nproc=nproc, mem=mem, route=f"# {lvl} nosymm scf=tight",
+                          [dict(chk=f"{st}.chk", nproc=nproc, mem=mem, route=f"# {lvl} nosymm scf=tight pop=chelpg",
                                 title=f"conf {c} {st}: frame {r['frame']} molecule {r['mol']} ({r['res']})",
                                 charge=q, mult=mult, atoms=atoms, tail=tail)])
             if embed:
@@ -187,17 +268,33 @@ def export_conformers(outdir, frames, species, picks, method="B3LYP", basis="6-3
                     if st in embed_states:
                         write_gjf(os.path.join(d, f"{st}_emb.gjf"),
                                   [dict(chk=f"{st}_emb.chk", nproc=nproc, mem=mem,
-                                        route=f"# {lvl} nosymm scf=tight charge",
+                                        route=f"# {lvl} nosymm scf=tight charge pop=chelpg",
                                         title=f"conf {c} {st} embedded ({len(pc) // max(len(sym), 1)} molecule copies "
                                               f"within {embed:g} A)", charge=q, mult=mult, atoms=atoms,
                                         tail=pct + ("\n\n" + tail if tail.strip() else ""))])
+            if relax:
+                dih = rotatable_dihedrals(sym, m["X"])
+                mod = "\n".join(f"D {a + 1} {b + 1} {c_ + 1} {d_ + 1} F" for a, b, c_, d_ in dih)
+                write_gjf(os.path.join(d, "neutral_rlx.gjf"),
+                          [dict(chk="neutral_rlx.chk", nproc=nproc, mem=mem,
+                                route=f"# {lvl} nosymm opt=(modredundant,maxcycles=300) scf=tight pop=chelpg",
+                                title=f"conf {c} neutral: partial relaxation, {len(dih)} torsions frozen at the MD "
+                                      "values", charge=0, mult=1, atoms=atoms,
+                                tail=(mod + "\n\n" if mod else "") + tail)])
+                for st, q, mult in STATES[1:]:
+                    write_gjf(os.path.join(d, f"{st}_rlx.gjf"),
+                              [dict(oldchk="neutral_rlx.chk", chk=f"{st}_rlx.chk", nproc=nproc, mem=mem,
+                                    route=f"# {lvl} nosymm geom=check scf=tight pop=chelpg",
+                                    title=f"conf {c} {st} at the partially relaxed neutral geometry", charge=q,
+                                    mult=mult, tail=tail)])
             w.writerow([c, r["frame"], r["res"], r["mol"], f"{r['eH']:.5f}", f"{r['eL']:.5f}"])
     lines = ["@echo off", "setlocal", "rem G16DIR: folder of g16.exe (change if needed)",
              r"if not defined G16DIR set G16DIR=C:\G16W", "cd /d %~dp0", "set GAUSS_EXEDIR=%G16DIR%",
              "set GAUSS_SCRDIR=%~dp0scratch", "if not exist \"%GAUSS_SCRDIR%\" mkdir \"%GAUSS_SCRDIR%\"",
              "set PATH=%G16DIR%;%PATH%", "where g16 >nul 2>nul || (echo g16.exe not found: set G16DIR & exit /b 1)",
              "for /d %%D in (conf_*) do (", "  pushd %%D",
-             "  for %%S in (neutral cation anion neutral_emb cation_emb anion_emb) do if exist %%S.gjf (",
+             "  for %%S in (neutral cation anion neutral_emb cation_emb anion_emb neutral_rlx cation_rlx anion_rlx) do "
+             "if exist %%S.gjf (",
              "    findstr /c:\"Normal termination\" %%S.log >nul 2>nul || (echo ---- %%D %%S ---- & g16 %%S.gjf %%S.log)",
              "  )", "  popd", ")", "echo all conformer jobs done"]
     with open(os.path.join(outdir, "run_all_conf.bat"), "wb") as fh:
@@ -224,10 +321,10 @@ def read_conformers(outdir):
     out = []
     for r in rows:
         d = os.path.join(outdir, f"conf_{int(r['conf']):03d}")
-        E = {st + sfx: _scf(os.path.join(d, st + sfx)) for st, _, _ in STATES for sfx in ("", "_emb")}
+        E = {st + sfx: _scf(os.path.join(d, st + sfx)) for st, _, _ in STATES for sfx in ("", "_emb", "_rlx")}
         rec = {"conf": int(r["conf"]), "frame": int(r["frame"]), "res": r["res"], "mol": int(r["mol"]),
                "eH": float(r["eHOMO_EHT_eV"]), "eL": float(r["eLUMO_EHT_eV"])}
-        for sfx in ("", "_emb"):
+        for sfx in ("", "_emb", "_rlx"):
             n_, c_, a_ = E["neutral" + sfx], E["cation" + sfx], E["anion" + sfx]
             rec["IP" + sfx] = None if None in (n_, c_) else (c_ - n_) * HARTREE2EV
             rec["EA" + sfx] = None if None in (n_, a_) else (n_ - a_) * HARTREE2EV
@@ -268,16 +365,165 @@ def attach_environment(confs, sites_csv):
     return n
 
 
-def calibrate(levels, confs, model="map", seed=0, r2_min=None, source="gas"):
+def _log_charges(d, name, n_atoms, c):
+    from .interaction import read_charges
+    for ext in (".log", ".out"):
+        f = os.path.join(d, name + ext)
+        if os.path.exists(f):
+            try:
+                q, kind = read_charges(f)
+            except ValueError:
+                raise ValueError(CONF_POL_NO_LOG.format(c=c, f=os.path.basename(f)))
+            if len(q) != n_atoms:
+                raise ValueError(CONF_POL_ATOMS.format(c=c, n=len(q), f=os.path.basename(f), m=n_atoms))
+            return np.asarray(q, float), kind
+    return None, None
+
+
+def polarize(confs, outdir, frames, species, source="gas", ref="mean", R=20.0, z_period=None, on_progress=None,
+             r_pol=None, only=None):
+    """Conformer-specific charge redistribution of the ion in the polarizable film (v2.2). For every conformer with
+    the neutral and ion outputs of the chosen source (gas: neutral/cation/anion, relax: *_rlx, env: *_emb), Δq_conf =
+    q(ion) − q(neutral) from those outputs (ESP charges, else Mulliken) replaces the one Δq per species of
+    site-disorder in the cluster of radius R around the same molecule in the same frame (Thole induction, as
+    site-disorder), and the difference to the reference Δq is added:
+        IP_x = IP + [E_cation(Δq_conf) − E_cation(Δq_ref)],   EA_x = EA − [E_anion(Δq_conf) − E_anion(Δq_ref)]
+    gas / relax: the whole energy difference (static + induction); env: the induction part only (the embedded single
+    point already contains the electrostatics of the conformer's own charge distribution). ref: mean (mean Δq_conf of
+    the species over the conformers, same charge model: only the conformational variation) or species (Δq of
+    site-disorder, consistent with the sites CSV when both come from the same kind of charges). Sets
+    c[key + sfx + "_pol"] and c["d" + key + "_pol"]; returns {res: {"IP"|"EA": {n, kind, sigma_meV, ref}}}."""
+    sfx_log = {"gas": "", "relax": "_rlx", "env": "_emb"}[source]
+    sfx = SOURCES[source]
+    cache, boxes = {}, {}
+    dq = {}
+    for c in confs:
+        sp = species.get(c["res"])
+        if sp is None:
+            continue
+        d = os.path.join(outdir, f"conf_{c['conf']:03d}")
+        q0, kind = _log_charges(d, "neutral" + sfx_log, len(sp["symbols"]), c["conf"])
+        if q0 is None:
+            continue
+        for key, st in (("IP", "cation"), ("EA", "anion")):
+            if c.get(key + sfx) is None:
+                continue
+            qi, k2 = _log_charges(d, st + sfx_log, len(sp["symbols"]), c["conf"])
+            if qi is not None:
+                dq[(c["conf"], st)] = (qi - q0, kind if kind == k2 else f"{kind}/{k2}")
+    if not dq:
+        raise ValueError(CONF_POL_NONE)
+    refq = {}
+    for (cn, st), (v, _) in dq.items():
+        res = next(c["res"] for c in confs if c["conf"] == cn)
+        refq.setdefault((res, st), []).append(v)
+    refq = {k: np.mean(v, axis=0) for k, v in refq.items()}
+    info = {}
+    todo = [c for c in confs if any((c["conf"], st) in dq for st in ("cation", "anion"))]
+    if only is not None:
+        todo = todo[:only]
+    for i, c in enumerate(todo):
+        f = c["frame"]
+        if f not in cache:
+            cache[f] = FE.map_film(frames[f], species)
+            _, boxes[f] = FE.z_setup(cache[f], frames[f]["box"], z_period, 0.0)
+        sp = species[c["res"]]
+        for key, st, sign in (("IP", "cation", 1.0), ("EA", "anion", -1.0)):
+            if (c["conf"], st) not in dq:
+                continue
+            v, kind = dq[(c["conf"], st)]
+            use_sp = ref == "species" and st in sp["dq"]
+            r0 = sp["dq"][st] if use_sp else refq[(c["res"], st)]
+            sp2 = {k: x for k, x in sp.items() if k != "mp_ion"}
+            sp2["dq"] = {st: v, st + "_ref": r0}
+            sp_all = dict(species)
+            sp_all[c["res"]] = sp2
+            e, _ = FE.site_energies(cache[f], sp_all, c["mol"], boxes[f], R, states=(st, st + "_ref"), r_pol=r_pol)
+            part = (lambda x: x["cross"] + x["pol"]) if source == "env" else (lambda x: x["total"])
+            delta = part(e[st]) - part(e[st + "_ref"])
+            c["d" + key + "_pol"] = sign * delta
+            c[key + sfx + "_pol"] = c[key + sfx] + sign * delta
+            info.setdefault(c["res"], {}).setdefault(key, {"n": 0, "kind": kind, "d": [],
+                                                           "ref": "species" if use_sp else "mean"})
+            info[c["res"]][key]["n"] += 1
+            info[c["res"]][key]["d"].append(sign * delta)
+        if on_progress:
+            on_progress(f"polarization {i + 1}/{len(todo)}")
+    for res in info:
+        for key, x in info[res].items():
+            d = np.asarray(x.pop("d"))
+            x["mean_meV"] = float(1000 * d.mean())
+            x["sigma_meV"] = float(1000 * d.std(ddof=1)) if len(d) > 1 else 0.0
+            ds = dft_static(confs, key + sfx + "_pol", res)
+            x["static"] = ds
+            x["corr_with_conf"] = None
+            pairs = [(c[key + sfx], c["d" + key + "_pol"]) for c in confs
+                     if c["res"] == res and c.get("d" + key + "_pol") is not None]
+            if len(pairs) > 2:
+                a = np.asarray(pairs)
+                if a[:, 0].std() > 0 and a[:, 1].std() > 0:
+                    x["corr_with_conf"] = float(np.corrcoef(a[:, 0], a[:, 1])[0, 1])
+    return info
+
+
+def sampling_report(confs, key, res, target_eV=0.010, n_boot=2000, seed=0):
+    """Bootstrap (over molecules) of the static conformational σ of the DFT conformers and of the R² of the EHT map:
+    68 % interval, standard error, and the number of molecules that a standard error of target_eV would need
+    (se ∝ 1/√n). None when fewer than 3 molecules have the energy."""
+    by = {}
+    for c in confs:
+        if c["res"] == res and c.get(key) is not None:
+            by.setdefault(c["mol"], []).append(c)
+    mols = sorted(by)
+    if len(mols) < 3:
+        return None
+    rng = np.random.default_rng(seed)
+    multi = sum(len(v) > 1 for v in by.values()) >= 3
+    sig, r2 = [], []
+    for _ in range(n_boot):
+        pick = rng.choice(len(mols), len(mols), replace=True)
+        sel = []
+        for t, i in enumerate(pick):
+            sel += [dict(x, mol=(x["mol"], t)) for x in by[mols[i]]]
+        if multi:
+            ds = dft_static(sel, key, res)
+            if ds:
+                sig.append(ds["sigma_static_corr_eV"])
+        else:
+            v = [x[key] for x in sel]
+            sig.append(float(np.std(v, ddof=1)))
+        lv = "eH" if key.startswith("IP") else "eL"
+        x_ = np.array([-x[lv] for x in sel])
+        y_ = np.array([x[key] for x in sel])
+        if x_.std() > 0 and y_.std() > 0:
+            r2.append(float(np.corrcoef(x_, y_)[0, 1] ** 2))
+    sig = np.asarray(sig)
+    allc = [x for v in by.values() for x in v]
+    base = dft_static(allc, key, res) if multi else None
+    s0 = base["sigma_static_corr_eV"] if base else float(np.std([x[key] for x in allc], ddof=1))
+    se = float(sig.std(ddof=1)) if len(sig) > 2 else None
+    need = None
+    if se is not None and se > target_eV:
+        need = int(np.ceil(len(mols) * (se / target_eV) ** 2))
+    return {"molecules": len(mols), "conformers": len(allc), "static": multi, "sigma_eV": s0,
+            "sigma_lo_eV": float(np.percentile(sig, 16)) if len(sig) else None,
+            "sigma_hi_eV": float(np.percentile(sig, 84)) if len(sig) else None, "se_eV": se,
+            "R2_lo": float(np.percentile(r2, 16)) if r2 else None, "R2_hi": float(np.percentile(r2, 84)) if r2 else None,
+            "target_eV": target_eV, "molecules_needed": need,
+            "molecules_to_add": None if need is None else max(need - len(mols), 1)}
+
+
+def calibrate(levels, confs, model="map", seed=0, r2_min=None, source="gas", pol=False):
     """Per species: fits IP vs −ε_HOMO and EA vs −ε_LUMO, each over the conformers that have that energy (hole-only
     sets have no anion jobs); adds dE_cation (= ΔIP) and dE_anion (= −ΔEA) to every record of `levels` (deviation
     from the species mean). model: map (linear EHT → DFT map), gauss (per-molecule static offsets drawn from a
     Gaussian of the DFT static σ, constant over the frames: when the EHT levels do not follow the DFT energies),
     auto (gauss where R² < r2_min and the DFT static σ is known). source: gas (gas-phase single points) or env
-    (embedded single points minus the site-disorder shift, see attach_environment). Returns {res: {"IP": fit, "EA":
-    fit, "model": …}}."""
+    (embedded single points minus the site-disorder shift, see attach_environment) or relax (partially relaxed
+    single points, v2.2); pol: the values with the polarization correction of polarize(). Returns {res: {"IP": fit,
+    "EA": fit, "model": …}}."""
     r2_min = CONF_R2_MIN if r2_min is None else r2_min
-    sfx = "_env" if source == "env" else ""
+    sfx = SOURCES[source] + ("_pol" if pol else "")
     rng = np.random.default_rng(seed)
     fits = {}
     for res in sorted({r["res"] for r in levels}):
@@ -289,7 +535,7 @@ def calibrate(levels, confs, model="map", seed=0, r2_min=None, source="gas"):
             if len(cc) < 3:
                 continue
             f = _fit([-c[lv] for c in cc], [c[ck] for c in cc])
-            f["source"] = source
+            f["source"] = source + ("+pol" if pol else "")
             fr[key] = f
             ds = dft_static(confs, ck, res)
             weak = f["R2"] is None or f["R2"] < r2_min

@@ -23,17 +23,22 @@ localization that of 2|J_max|/λ ≥ 1 with σ_J/|J| ≥ 0.1, the band-like limi
 is split into its coupling and λ parts, which tells which input limits the assignment.
 """
 import json
+import math
 
 import numpy as np
 
-# EHT → B3LYP dimer projection, through-origin factors of the four-crystal benchmark (Section 5.2)
-from .ehtscale import K_EHT_BENCH as K_EHT          # shared with tlt / kmc / ceds --eht-scale bench
+# EHT → B3LYP dimer projection, through-origin factors (one source for all commands: ehtscale.K_EHT_DEFAULT;
+# v2.14.1: 19 crystals, k_h 2.27, k_e 2.67; --eht-scale changes them)
+from . import ehtscale as ES
+K_EHT = ES.K_EHT_DEFAULT
 HOP_LIMIT = 1.0          # 2|J|/λ below which nonadiabatic (Marcus) hopping is used
 BAND = (0.6, 1.5)        # with EHT couplings (factor ~1.5 from DFT) the regime is not decided inside this range
 INTERLAYER_WEAK = 0.2    # J_inter / J_intra below which the hopping interlayer mobility is not reliable
 SIGMA_LOW = 0.1          # σ_J/|J| below which dynamic disorder is weak (band-like limit of TLT)
-# ln(J_max,EHT·k / J_max,DFT): mean and standard deviation over naphthalene, anthracene, α-perylene and phenanthrene
-EHT_ERR = {"hole": (-0.057, 0.088), "electron": (-0.059, 0.297)}
+# ln(J_max,EHT·k / J_max,DFT) at k = K_EHT_DEFAULT: mean and standard deviation over 19 crystals (15-crystal benchmark
+# calibration dimers + naphthalene, anthracene, α-perylene, phenanthrene). Before v2.14.1 (k 2.87 / 2.14, four
+# hydrocarbons): hole −0.057 ± 0.088, electron −0.059 ± 0.297. With another k the mean is shifted by ln(k / k_default).
+EHT_ERR = {"hole": (0.142, 0.323), "electron": (0.143, 0.288)}
 SIGMA_REL = 0.15         # log-normal width of the harmonic σ_J/|J| (phonons against MD: 7-22 %, Section 5.4)
 LAM_REL = 0.10           # default relative uncertainty of λ (functional dependence of four-point λ)
 P_DECIDED = 0.9          # probability above which one model is recommended
@@ -57,11 +62,29 @@ def _layer_normal(vectors, r):
     return None
 
 
+def eht_err(k):
+    """--uq error model of ln(J_max) for the factors k ({'hole', 'electron'}): EHT_ERR shifted by ln(k / k_default)."""
+    return {c: (EHT_ERR[c][0] + math.log(ES.scalar(k, c) / K_EHT[c]), EHT_ERR[c][1]) for c in ("hole", "electron")}
+
+
+def _scale_arg(value, k):
+    """--eht-scale text for the recommended commands."""
+    if isinstance(value, str) and value.strip() and not value.strip().lower().startswith(("bench", "default")):
+        return value.strip()
+    if value is None or (isinstance(value, str) and value.strip().lower() in ("", "bench", "benchmark", "default")):
+        return "bench"
+    return f"{ES.scalar(k, 'hole'):g},{ES.scalar(k, 'electron'):g}"
+
+
 def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, phonons=True, uq=False, n_samples=20000,
-             lam_rel=LAM_REL, seed=0):
+             lam_rel=LAM_REL, seed=0, eht_scale=None):
+    """eht_scale: --eht-scale value (None / 'bench' = ehtscale.K_EHT_DEFAULT) or a parsed {'hole', 'electron'} dict."""
     from .ceds import CEDS, EHTSurface
     from .crystal import find_molecules, read_cif
     from .eht import monomer, pi_frontier
+    k = eht_scale if isinstance(eht_scale, dict) else ES.parse(eht_scale if eht_scale is not None else "bench")
+    kf = {c: ES.scalar(k, c) for c in ("hole", "electron")}
+    err = eht_err(k)
     crys = read_cif(cif)
     mols = find_molecules(crys)
     big = max(len(m["symbols"]) for m in mols)
@@ -69,7 +92,11 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
     mols = [m for m in mols if len(m["symbols"]) == big]
     ce = CEDS(crys, mols, cutoff=cutoff, frame="all")
     out = {"cif": str(cif), "T": T, "Z": len(mols), "solvent_removed": n_solv, "lambda": {"hole": lam_h, "electron": lam_e},
-           "notes": list(ce.notes), "warnings": []}
+           "notes": list(ce.notes), "warnings": [],
+           "eht_scale": {"hole": kf["hole"], "electron": kf["electron"], "label": ES.label(k),
+                         "default": kf == K_EHT}}
+    if "model" in k:
+        out["notes"].append("eht-scale model: diagnose uses its hydrocarbon factor exp(a0) for every pair")
     mo = monomer(ce.sym, ce.Y)
     _, _, piinfo = pi_frontier(mo, ce.sym, ce.Y)
     out["pi_frontier"] = piinfo
@@ -102,11 +129,12 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
         row = {"gid": g, "r": float(p["r_centroid"]), "vector": np.asarray(p["vector"], float).tolist(),
                "mult": int(p.get("multiplicity", 1))}
         for c in ("hole", "electron"):
-            row[f"J_{c}"] = K_EHT[c] * abs(V0[g][c])
+            row[f"J_{c}"] = kf[c] * abs(V0[g][c])
             row[f"J_{c}_eht"] = abs(V0[g][c])
-            row[f"sigma_{c}"] = K_EHT[c] * sig[g][c] if g in sig else None
+            row[f"sigma_{c}"] = kf[c] * sig[g][c] if g in sig else None
         pairs.append(row)
     out["pairs"] = pairs
+    es = f" --eht-scale {_scale_arg(eht_scale, k)}"     # the recommended kmc / tlt use the same couplings
     vec = [r["vector"] for r in pairs]
     res = {}
     for car, lam in (("hole", lam_h), ("electron", lam_e)):
@@ -126,18 +154,18 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
             inter = (max(outp) / max(intra)) if outp and max(intra) > 0 else 0.0
         if ratio < BAND[0]:
             regime = "hopping"
-            cmd = (f"kmc {cif} --lam {lam} --carrier {car}  (exact crystal-graph tensor; or mobility with DFT couplings, "
+            cmd = (f"kmc {cif} --lam {lam} --carrier {car}{es}  (exact crystal-graph tensor; or mobility with DFT couplings, "
                    "random-walk estimator)")
         elif ratio < BAND[1]:
             regime = "intermediate (hopping limit 2|J|/λ = 1 within the EHT uncertainty)"
-            cmd = (f"kmc {cif} --lam {lam} --carrier {car}  and  tlt {cif} --carrier {car} --sigma "
-                   f"{s_rel if s_rel is not None else 0.3:.2f}; decide with DFT couplings of the leading pairs")
+            cmd = (f"kmc {cif} --lam {lam} --carrier {car}{es}  and  tlt {cif} --carrier {car} --sigma "
+                   f"{s_rel if s_rel is not None else 0.3:.2f}{es}; decide with DFT couplings of the leading pairs")
         elif s_rel is not None and s_rel < SIGMA_LOW:
             regime = "band-like (weak dynamic disorder)"
-            cmd = f"tlt {cif} --carrier {car} --sigma {s_rel:.2f}  (TLT tends to band transport as σ_J → 0)"
+            cmd = f"tlt {cif} --carrier {car} --sigma {s_rel:.2f}{es}  (TLT tends to band transport as σ_J → 0)"
         else:
             regime = "transient localization"
-            cmd = f"tlt {cif} --carrier {car} --sigma {s_rel if s_rel is not None else 0.3:.2f}"
+            cmd = f"tlt {cif} --carrier {car} --sigma {s_rel if s_rel is not None else 0.3:.2f}{es}"
         warn = []
         if not regime.startswith(("transient", "band")) and inter is not None and inter < INTERLAYER_WEAK:
             warn.append(f"interlayer/in-plane coupling ratio {inter:.2f}: the hopping mobility normal to the layers is "
@@ -160,21 +188,21 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
         res[car] = {"J_max_meV": jmax, "pair_of_J_max": pairs[k]["gid"], "two_J_over_lambda": ratio,
                     "sigma_rel": s_rel, "interlayer_ratio": inter, "regime": regime, "command": cmd, "warnings": warn}
         if uq:
-            res[car]["uq"] = regime_probabilities(J, lam, s_rel, car, n_samples, lam_rel, seed)
+            res[car]["uq"] = regime_probabilities(J, lam, s_rel, car, n_samples, lam_rel, seed, err=err)
     out["carriers"] = res
     if uq:
-        out["uq_model"] = {"eht_ln_error": EHT_ERR, "lam_rel": lam_rel, "sigma_rel_width": SIGMA_REL, "samples": n_samples,
+        out["uq_model"] = {"eht_ln_error": err, "lam_rel": lam_rel, "sigma_rel_width": SIGMA_REL, "samples": n_samples,
                            "seed": seed}
     return out
 
 
-def regime_probabilities(J_meV, lam, s_rel, carrier, n=20000, lam_rel=LAM_REL, seed=0):
+def regime_probabilities(J_meV, lam, s_rel, carrier, n=20000, lam_rel=LAM_REL, seed=0, err=None):
     """Monte Carlo probabilities of the transport regimes for one carrier.
 
     J_meV: scaled EHT couplings of all pairs (meV). The largest one is corrected by the benchmark error of J_max,
     J_max = J_max,EHT·k · exp(-m + s·z) with (m, s) = EHT_ERR[carrier]; λ and σ_J/|J| are log-normal around their values."""
     rng = np.random.default_rng(seed)
-    m, s = EHT_ERR[carrier]
+    m, s = (err or EHT_ERR)[carrier]
     jmax = float(np.max(np.asarray(J_meV, float))) * np.exp(-m + s * rng.standard_normal(n))
     lam_s = lam * np.exp(lam_rel * rng.standard_normal(n))
     r = 2 * jmax / 1000.0 / lam_s
@@ -194,9 +222,11 @@ def regime_probabilities(J_meV, lam, s_rel, carrier, n=20000, lam_rel=LAM_REL, s
 
 
 def format_report(d):
+    k_ = d.get("eht_scale") or {"hole": 2.87, "electron": 2.14, "default": False}     # JSON before v2.14.1: old k
     L = [f"Transport-regime diagnosis: {d['cif']}",
          f"  {d['Z']} molecules per cell" + (f", {d['solvent_removed']} solvent molecules removed" if d["solvent_removed"] else "")
-         + f"; T = {d['T']:g} K; couplings: built-in EHT × k (k_h = {K_EHT['hole']}, k_e = {K_EHT['electron']})"]
+         + f"; T = {d['T']:g} K; couplings: built-in EHT × k (k_h = {k_['hole']:g}, k_e = {k_['electron']:g}"
+         + (", default" if k_.get("default", True) else "") + ")"]
     if "lattice_energy_kcal_mol" in d:
         L.append(f"  lattice dynamics: supercell {'×'.join(map(str, d['supercell']))}, lattice energy "
                  f"{d['lattice_energy_kcal_mol']:.1f} kcal/mol per molecule")
@@ -210,8 +240,8 @@ def format_report(d):
         sh = f"{r['sigma_hole']:6.1f}" if r["sigma_hole"] is not None else "     -"
         se = f"{r['sigma_electron']:6.1f}" if r["sigma_electron"] is not None else "     -"
         L.append(f"  G{r['gid']:<3} {r['r']:6.2f} {r['J_hole']:7.1f} {sh} {r['J_electron']:7.1f} {se}")
-    L.append("  J and σ above are EHT × k; tlt, kmc and ceds use the unscaled EHT couplings unless --eht-scale bench "
-             "(same k) is given. The σ_J/|J| in the commands does not depend on k.")
+    L.append("  J and σ above are EHT × k; tlt, kmc and ceds use the unscaled EHT couplings unless --eht-scale is given "
+             "(bench = the default k here). The σ_J/|J| in the commands does not depend on k.")
     for car, c in d["carriers"].items():
         L.append("")
         s = f"{c['sigma_rel']:.2f}" if c["sigma_rel"] is not None else "-"

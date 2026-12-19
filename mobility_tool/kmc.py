@@ -90,23 +90,38 @@ def _lattice_basis(vectors, tol=1e-3):
 
 def graph_from_crystal(crys, mols, j_by_group, cutoff=4.0, criterion="atom", carrier="hole", signed=False):
     """晶胞内全部分子作为位点；对每个分子搜索近邻，按等价二聚体组 (与以分子 1 为参考导出的组号一致) 赋 J。"""
+    # v2.14.2: rows of j_by_group that carry a "fingerprint" (groups of other, symmetry-inequivalent molecules of the
+    # cell, workflow.eht_couplings_for_crystal(all_refs=True)) are matched too. Dimers that match no group at all were
+    # dropped without notice before v2.14.2 (pentacene CCDC 114447: 6 of 24); they are now counted in "unmatched" and
+    # reported with a warning, so that a graph with missing pathways is never used silently.
+    import warnings
     from .crystal import find_dimers
     base = find_dimers(crys, mols, ref=0, cutoff=cutoff, criterion=criterion)
     fps = [(g["id"], g["fingerprint"]) for g in base["groups"]]
-    edges, missing = [], set()
+    fps += [(k, np.asarray(row["fingerprint"], float)) for k, row in j_by_group.items()
+            if isinstance(row, dict) and row.get("fingerprint") is not None]
+    edges, missing, unmatched = [], set(), {}
     for ref in range(len(mols)):
         res = base if ref == 0 else find_dimers(crys, mols, ref=ref, cutoff=cutoff, criterion=criterion)
         for d in res["dimers"]:
             gid = next((g for g, fp in fps if len(fp) == len(d["fingerprint"])
                         and np.abs(fp - d["fingerprint"]).max() < 0.03), None)
-            j = (j_by_group.get(gid) or {}).get(carrier) if gid is not None else None
+            if gid is None:
+                unmatched[ref] = unmatched.get(ref, 0) + 1
+                continue
+            j = (j_by_group.get(gid) or {}).get(carrier)
             if j is None:
                 missing.add(gid)
                 continue
             edges.append((ref, d["mol"], np.asarray(d["vector"]), (float(j) if signed else abs(float(j))) / 1000.0, 1.0,
                           tuple(d["translation"])))
+    if unmatched:
+        n = sum(unmatched.values())
+        warnings.warn(f"crystal graph: {n} dimer(s) of symmetry-inequivalent molecules "
+                      f"{sorted(unmatched)} match no coupling group and are left out; compute their couplings with "
+                      f"workflow.eht_couplings_for_crystal(all_refs=True)", RuntimeWarning, stacklevel=2)
     return {"n_sites": len(mols), "edges": edges, "kind": "crystal", "missing_groups": sorted(missing, key=str),
-            "n_groups": len(fps), "periodic": True}
+            "n_groups": len(fps), "periodic": True, "unmatched_dimers": sum(unmatched.values())}
 
 
 # ----------------------------------------------------------------------------------------------

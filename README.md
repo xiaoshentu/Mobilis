@@ -37,7 +37,7 @@ and reads their outputs; EHT, KMC, TLT, CEDS sampling and the GP surfaces run in
 ## Install
 
 ```bash
-pip install mobilis-2.0.0-py3-none-any.whl     # or, from the source folder: pip install .   (pip install ".[fast]" adds numba)
+pip install mobilis-2.14.2-py3-none-any.whl     # or, from the source folder: pip install .   (pip install ".[fast]" adds numba)
 conda env create -f environment.yml             # conda alternative; packaging/conda/meta.yaml is a conda-build recipe
 mobilis --version                               # CLI (same as python -m mobility_tool)
 mobilis-gui                                     # GUI (same as python run_gui.py)
@@ -80,7 +80,7 @@ python -m mobility_tool mobility --dimers dimers --lam 0.137 --carrier hole --di
 
 The angle-resolved mobility uses the projection of the random-walk diffusion tensor, μ(φ) = e/(2k_BT) Σ W r² cos²γ cos²(θ − φ).
 The formula of Wen et al. (J. Phys. Chem. B 2009), which multiplies each pathway by its hopping probability, is kept as
-`mobility2d --model wen` for comparison with published values; on a one-dimensional chain it gives half of the correct value
+`mobility --table T.csv --model wen` for comparison with published values; on a one-dimensional chain it gives half of the correct value
 (`python -m mobility_tool mobility --lam 0.2 --path 5.0,30,2`). For cells whose molecules do not sit on inversion centres the
 exact random walk on the crystal graph is solved from the homogenized rate equations; `kmc` converges to the same limit.
 
@@ -120,7 +120,8 @@ in about 40 s and compares every number with `examples/test_run/expected_output/
 | Check | Result |
 |---|---|
 | KMC against 12 exact solutions (`kmc-validate`) | all within 3 standard errors (mean deviation about 2–3%) |
-| Built-in EHT couplings against B3LYP dimer projection (4 acene-type crystals, 26 dimer groups) | after scaling, r = 0.99 (holes) and 0.89 (electrons); scale factors 2.87 and 2.14 |
+| Built-in EHT couplings against B3LYP dimer projection (4 acene-type crystals, 26 dimer groups) | after scaling, r = 0.99 (holes) and 0.89 (electrons) |
+| EHT scale factors (v2.14.1, 19 crystals: 45 calibration dimers + the 26 groups above) | k_h = 2.27, k_e = 2.67; leave-one-crystal-out error factor 2.1 (holes) and 2.2 (electrons) for \|J_DFT\| ≥ 20 meV |
 | Δ-learning coupling surfaces of pentacene (test set: direct ADF calculations on 400 MD snapshots) | 16 DFT points per pair give a coupling RMSE < 1 meV and 12 points a TLT mobility error < 5%; σ_V error ≤ 1.3% at automatic convergence |
 | TVCF rates against exact vibronic sums over states | deviations 1e-13 to 3e-5 (frequency changes, Duschinsky rotation, Herzberg–Teller) |
 
@@ -137,7 +138,7 @@ python tests/run_all.py --quick  # skips the slow GUI smoke test and test_v18 (~
 
 If you use Mobilis, please cite:
 
-> Y.-R. Shi, *Mobilis: a charge-transport and photophysics toolkit for organic semiconductors*, version 2.0.0 (2026).
+> Y.-R. Shi, *Mobilis: a charge-transport and photophysics toolkit for organic semiconductors*, version 2.14.2 (2026).
 > Zenodo. https://doi.org/10.5281/zenodo.23593488
 
 and the program paper (Y.-R. Shi, J. Yang, submitted to Computer Physics Communications).

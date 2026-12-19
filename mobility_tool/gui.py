@@ -3718,6 +3718,9 @@ class MobilityTab(ttk.Frame):
                                        "atom" if st.crit.get().startswith("最短") else "centroid", car)
             if graph["missing_groups"]:
                 self.app.log(f"[警告] 有近邻没有对应的 J (组 {graph['missing_groups']})，已忽略")
+            if graph.get("unmatched_dimers"):
+                self.app.log(f"[警告] 晶胞中对称不等价分子的 {graph['unmatched_dimers']} 个二聚体没有对应的耦合组，已忽略；"
+                             "请用命令行 kmc / tlt (会计算全部分子的二聚体)")
         else:
             key = "Ve_eV" if car == "electron" else "Vh_eV"
             graph = graph_from_paths(self._paths(), key)
@@ -8529,7 +8532,7 @@ class ModuleOverview(tk.Toplevel):
 
     def __init__(self, app):
         super().__init__(app)
-        from .gui_domains import DOMAINS, LABELS, page_title
+        from .gui_domains import DOMAINS, LABELS, LEGACY_GROUP, page_title, tier_mark
         self.app = app
         S = safe(app)
         self.title(f"{T('模块总览')} — {APP_NAME}")
@@ -8577,12 +8580,14 @@ class ModuleOverview(tk.Toplevel):
                 ttk.Label(body, text=T(d[3]), style="CardDesc.TLabel", wraplength=360, justify="left").pack(
                     anchor="w", pady=(0, 2))
                 for grp, pgs, cmds in d.groups:
+                    if grp == LEGACY_GROUP and not app.config_data.get("show_legacy"):
+                        continue
                     ttk.Label(body, text=T(grp), style="CardGroup.TLabel").pack(anchor="w")
                     for pg in pgs:                          # 交互页面：▣ 标记
                         ttk.Button(body, text="▣ " + T(page_title(pg)), style=f"{key}.Link.TButton",
                                    command=S(lambda n=pg: app.show_page(n))).pack(anchor="w", fill="x")
                     for c in cmds:
-                        ttk.Button(body, text="· " + T(LABELS.get(c, c)), style=f"{key}.Link.TButton",
+                        ttk.Button(body, text=(tier_mark(c) or "· ") + T(LABELS.get(c, c)), style=f"{key}.Link.TButton",
                                    command=S(lambda c=c: app.open_command(c))).pack(anchor="w", fill="x")
         self.protocol("WM_DELETE_WINDOW", self.withdraw)
         self.bind("<Escape>", lambda e: self.withdraw())
@@ -8994,6 +8999,9 @@ class App(tk.Tk):
         for k in THEMES:
             th.add_radiobutton(label=T(k), value=k, variable=self._theme_var,
                                command=lambda k=k: self.set_theme(k))
+        vm.add_separator()
+        self._legacy_var = tk.BooleanVar(value=bool(self.config_data.get("show_legacy")))
+        vm.add_checkbutton(label=T("显示已被取代的旧命令"), variable=self._legacy_var, command=S(self.toggle_legacy))
         lg = cascade(vm, "语言 / Language")
         lg.add_command(label="中文", command=lambda: self.set_lang("zh"))
         lg.add_command(label="English", command=lambda: self.set_lang("en"))
@@ -9089,11 +9097,13 @@ class App(tk.Tk):
     def _fill_domain(self, mm, key, pages=True):
         """One domain as a menu with a cascade per group: interactive pages first, then the commands;
         every command opens its own dialog."""
-        from .gui_domains import LABELS, page_title
+        from .gui_domains import LABELS, LEGACY_GROUP, page_title, tier_mark
         S = safe(self)
         d = self._domain(key)
         from . import gui_bench as GB
         for grp, pgs, cmds in d.groups:
+            if grp == LEGACY_GROUP and not self.config_data.get("show_legacy"):
+                continue
             sub_ = tk.Menu(mm, tearoff=0)
             n = 0
             if key == "transport" and grp == "晶体迁移率" and pages:
@@ -9113,11 +9123,24 @@ class App(tk.Tk):
                 if pgs and cmds:
                     sub_.add_separator()
             for c in cmds:
-                lab_, state_ = GB.menu_label(self, c, T(LABELS.get(c, c)) + "…")
+                lab_, state_ = GB.menu_label(self, c, tier_mark(c) + T(LABELS.get(c, c)) + "…")
                 sub_.add_command(label=lab_, state=state_, command=S(lambda c=c: self.open_command(c)))
                 n += 1
             if n:
                 mm.add_cascade(label=T(grp), menu=sub_)
+
+    def toggle_legacy(self):
+        """View → 显示已被取代的旧命令: the superseded commands (gui_domains.LEGACY) in the menus and the overview."""
+        self.config_data["show_legacy"] = bool(self._legacy_var.get())
+        save_config(self.config_data)
+        self.build_menu()
+        ov = getattr(self, "_overview", None)
+        if ov is not None:
+            try:
+                ov.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+            self._overview = None
 
     def open_command(self, name):
         """A command in its own dialog; one window per command."""

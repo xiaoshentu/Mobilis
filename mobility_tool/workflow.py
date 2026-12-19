@@ -106,26 +106,100 @@ def collect_group_couplings(outdir, program="gaussian", xtb_exe=None, ams_info=N
 
 
 def eht_couplings_for_crystal(crys, mols, cutoff=4.0, criterion="atom", ref=0, on_progress=None, dimer_result=None,
-                              pi=False):
+                              pi=False, frontier=None, all_refs=False):
     """软件内 (EHT) 计算参考分子所有二聚体组的 J。返回 (二聚体结果, {组号: {hole, electron, ...}})。
-    给出 dimer_result (如按方向选择的结果) 时直接使用它，不重新搜索。"""
+    给出 dimer_result (如按方向选择的结果) 时直接使用它，不重新搜索。
+    frontier (v2.14): None = 与以前相同；"auto" = 前线轨道体检 (孤对 σ 轨道自动换成 π 轨道，近简并 π 轨道用有效耦合)；
+    "pi" = 只换 π 轨道；"plain" = 直接用 HOMO/LUMO。每组另给 d_min (最短重原子间距) 供自适应 EHT 缩放使用。
+    all_refs (v2.14.2)：晶胞中对称不等价的其他分子的二聚体组 (与参考分子的组都不匹配的) 也计算，键为 "m<分子>-<组>"，
+    带 fingerprint，供 kmc.graph_from_crystal 匹配 (否则这些二聚体会被晶格图漏掉)。"""
     from .crystal import find_dimers
-    from .eht import eht_transfer_integrals
     res = dimer_result or find_dimers(crys, mols, ref=ref, cutoff=cutoff, criterion=criterion)
     a_atoms = [(s, *x) for s, x in res["atoms_a"]]
+    if frontier:
+        out = _frontier_couplings(res, a_atoms, frontier, on_progress)
+    else:
+        out = _plain_couplings(res, a_atoms, pi, on_progress, first=True)
+    if all_refs and dimer_result is None:
+        _other_molecule_groups(crys, mols, cutoff, criterion, ref, res, out, pi, frontier)
+    return res, out
+
+
+def _other_molecule_groups(crys, mols, cutoff, criterion, ref, res, out, pi, frontier):
+    """v2.14.2: couplings of the dimer groups of the other molecules of the cell that match no group of the reference
+    molecule (symmetry-inequivalent molecules, e.g. the two molecules of pentacene CCDC 114447). Each new group is
+    computed from the geometry of its own molecule and stored under the key 'm<molecule>-<group>' with its fingerprint,
+    which kmc.graph_from_crystal matches. Couplings carry a sign: the monomer orbitals are cached per molecular geometry
+    (eht.monomer), so every periodic image of a molecule enters all its dimers with the same orbital phase."""
+    import numpy as np
+    from .crystal import find_dimers
+    known = [np.asarray(g["fingerprint"], float) for g in res["groups"]]
+    same = lambda fp: any(len(k) == len(fp) and np.abs(k - fp).max() < 0.03 for k in known)  # noqa: E731
+    added = []
+    for r in range(len(mols)):
+        if r == ref:
+            continue
+        rr = find_dimers(crys, mols, ref=r, cutoff=cutoff, criterion=criterion)
+        new = [g for g in rr["groups"] if not same(np.asarray(g["fingerprint"], float))]
+        if not new:
+            continue
+        sub = dict(rr, groups=new)
+        a_r = [(s, *x) for s, x in rr["atoms_a"]]
+        rows = _frontier_couplings(sub, a_r, frontier) if frontier else _plain_couplings(sub, a_r, pi)
+        for g in new:
+            key = f"m{r}-{g['id']}"
+            row = dict(rows[g["id"]], fingerprint=np.asarray(g["fingerprint"], float).tolist(), ref=r)
+            out[key] = row
+            known.append(np.asarray(g["fingerprint"], float))
+            added.append(key)
+    if added:
+        res["other_molecule_groups"] = added
+    return added
+
+
+def _plain_couplings(res, a_atoms, pi=False, on_progress=None, first=False):
+    from .eht import eht_transfer_integrals
     out = {}
     for n, g in enumerate(res["groups"]):
         d = g["members"][0]
         rr = eht_transfer_integrals(a_atoms, [(s, *x) for s, x in d["atoms_b"]], esd=False, pi=pi)
         r = rr["results"]
-        if n == 0:
+        if first and n == 0:
             res["pi_frontier"] = rr.get("pi_frontier")
             res["eht_warnings"] = [w for w in rr["warnings"] if "π" in w]
         out[g["id"]] = {"hole": r["HOMO"]["J_eff_meV"], "electron": r["LUMO"]["J_eff_meV"],
                         "r_centroid": d["r_centroid"], "multiplicity": len(g["members"])}
         if on_progress:
             on_progress(n + 1, len(res["groups"]))
-    return res, out
+    return out
+
+
+def _dmin(a_atoms, b_atoms):
+    import numpy as np
+    xa = np.array([a[1:] for a in a_atoms if a[0] != "H"], float)
+    xb = np.array([b[1:] for b in b_atoms if b[0] != "H"], float)
+    return float(np.sqrt(((xa[:, None, :] - xb[None, :, :]) ** 2).sum(-1)).min())
+
+
+def _frontier_couplings(res, a_atoms, mode, on_progress=None):
+    """v2.14 frontier-checked couplings of every dimer group (see eht.auto_couplings) and the frontier check of the
+    reference molecule in res['frontier_check'] / res['frontier_notes']."""
+    from .eht import auto_couplings, frontier_note
+    out = {}
+    for n, g in enumerate(res["groups"]):
+        d = g["members"][0]
+        b_atoms = [(s, *x) for s, x in d["atoms_b"]]
+        r = auto_couplings(a_atoms, b_atoms, mode=mode)
+        if n == 0:
+            res["frontier_check"] = r["check"]
+            res["frontier_notes"] = frontier_note(r["check"]) if mode == "auto" else []
+        out[g["id"]] = {"hole": r["hole"], "electron": r["electron"], "r_centroid": d["r_centroid"],
+                        "multiplicity": len(g["members"]), "d_min": _dmin(a_atoms, b_atoms),
+                        "n_orb_hole": r["hole_n_orb"], "n_orb_electron": r["electron_n_orb"],
+                        "weights": {c: r["check"][c]["weights"] for c in ("hole", "electron")}}
+        if on_progress:
+            on_progress(n + 1, len(res["groups"]))
+    return out
 
 
 def mobility_from_dimers(res, couplings, lam_e, lam_h, T=300.0):

@@ -685,6 +685,58 @@ def multistate_kinetics(names, rates, k_r, start="S1", k_p=None):
     return out
 
 
+def ln_zvib(w_ev, T):
+    """ln of the harmonic vibrational partition function measured from the potential minimum (zero-point included):
+    −Σ [βħω/2 + ln(1 − e^{−βħω})]."""
+    w = np.asarray(w_ev, float)
+    if T <= 0:
+        return float(-0.5 * w.sum() * 1e300) if w.size else 0.0
+    x = w / (KB_EV * T)
+    return float(-(0.5 * x + np.log1p(-np.exp(-x))).sum())
+
+
+def triplet_population_ratio(gap, T, lnz_s, lnz_t, g=3.0):
+    """Equilibrium P_T / P_S of a singlet and a triplet whose minima are gap = E_S − E_T apart (eV), with the
+    vibrational partition functions (ln Z) of both states and the spin degeneracy g of the triplet."""
+    gap = np.asarray(gap, float)
+    if T <= 0:
+        return np.where(gap > 0, np.inf, 0.0)
+    return g * np.exp(np.clip(lnz_t - lnz_s + gap / (KB_EV * T), -700, 700))
+
+
+def apply_balance(kf, kb, gap, T, lnz_s, lnz_t, mode="auto"):
+    """Detailed balance between S → T (kf, ISC) and T → S (kb, RISC, per triplet population, i.e. sublevel-averaged):
+    kf · P_S = kb · P_T. The exothermic direction is taken from the correlation function and the endothermic one from
+    detailed balance, which keeps the tiny uphill rate free of the numerical noise of the Fourier integral.
+    mode 'auto': only when the singlet lies below the triplet (inverted gap: ISC uphill); 'on': always (ISC or RISC,
+    whichever is uphill); 'off': both directions from the correlation functions. Works on arrays of gaps."""
+    kf = np.asarray(kf, float)
+    kb = np.asarray(kb, float)
+    if mode == "off" or T <= 0:
+        return kf, kb
+    gap = np.broadcast_to(np.asarray(gap, float), np.broadcast(kf, kb).shape)
+    K = triplet_population_ratio(gap, T, lnz_s, lnz_t)
+    inv = gap < 0
+    kf2 = np.where(inv, kb * K, kf)
+    if mode == "on":
+        kb2 = np.where(~inv, np.divide(kf, K, out=np.zeros_like(K), where=K > 0), kb)
+    else:
+        kb2 = kb
+    return kf2, kb2
+
+
+def triplet_chain(levels, k_tt, T):
+    """Internal conversion within the triplet manifold ordered by energy: levels [(name, E / eV)] in any order; the
+    downhill step between neighbours has rate k_tt (array or scalar), the uphill one follows from detailed balance.
+    Returns {(from, to): k} and the names from low to high energy."""
+    lv = sorted(levels, key=lambda x: x[1])
+    out = {}
+    for (lo, elo), (hi, ehi) in zip(lv[:-1], lv[1:]):
+        out[(hi, lo)] = k_tt
+        out[(lo, hi)] = k_tt * math.exp(-(ehi - elo) / (KB_EV * T)) if T > 0 else 0.0
+    return out, [n for n, _ in lv]
+
+
 class Emitter:
     """S0 / S1 / T1 (optionally T2, T3, …) of one molecule from freq fchk files, with the couplings needed for its
     decay channels. rates(T) returns k_r(S1), k_IC(S1), k_ISC, k_RISC, k_p(T1), k_nr(T1) and the kinetics.
@@ -697,7 +749,10 @@ class Emitter:
     def __init__(self, s0, s1, t1, soc, fosc=None, e_vert=None, mu_s1=None, mu_t1=None, soc_t1s0=0.0, nac=None,
                  e_s1=None, e_t1=None, n_refr=1.0, floor_cm=0.0, damping_fs=500.0, triplets=(), k_tt=1e11,
                  ht_mu=None, ht_soc=None, ht_sv=None, sv_samples=8, atoms=None, freeze_below=0.0,
-                 curvilinear=False, env=None, duschinsky="full"):
+                 curvilinear=False, env=None, duschinsky="full", balance="auto"):
+        if balance not in ("auto", "on", "off"):
+            raise ValueError("balance: auto, on or off")
+        self.balance = balance
         fk = dict(floor_cm=floor_cm, atoms=atoms, freeze_below=freeze_below, curvilinear=curvilinear, env=env,
                   duschinsky=duschinsky)
         self.s1s0 = Pair.from_fchk(s1, s0, label_i="S1", label_f="S0", **fk)
@@ -723,6 +778,15 @@ class Emitter:
         # second-order spin-vibronic coupling V(S1,T2) λ_k(T1,T2) / ΔE(T2−T1) along the S1 modes (signs unknown:
         # sampled over random sign vectors, the spread is reported)
         self.ht_sv = ht_from_au(self.s1t1, _mode_table(ht_sv, self.s1t1.n, 1)[:, 0]) if ht_sv is not None else None
+        self.sv_mode, self.ht_sv_perp = "random", None
+        if ht_sv is not None and (isinstance(ht_sv, (str, bytes)) or hasattr(ht_sv, "__fspath__")):
+            head = open(ht_sv, encoding="utf-8-sig").readline()
+            if "signs=fixed" in head:
+                # signs from wavefunction overlaps (state-match / ht-read --overlap): columns mode, dV_sv (part parallel
+                # to ⟨S1|H_SO|T1⟩), λ, dV_sv_perp (part perpendicular in the space of the triplet sublevels)
+                self.sv_mode = "fixed" if "coherence=unknown" not in head else "global"
+                if self.sv_mode == "fixed":
+                    self.ht_sv_perp = ht_from_au(self.s1t1, _mode_table(ht_sv, self.s1t1.n, 3)[:, 2])
         self.sv_samples = int(sv_samples)
         self.triplets = []
         for t in triplets:
@@ -735,6 +799,21 @@ class Emitter:
         self.triplets.sort(key=lambda t: t["e"])
         self.warnings = sorted(set(self.s1s0.warnings + self.s1t1.warnings + self.t1s0.warnings +
                                    sum((list(t["pair"].warnings) for t in self.triplets if t["pair"]), [])))
+
+    def lnz(self, T, name="T1"):
+        """ln Z_vib of S1 and of a triplet (own fchk, or the T1 surface)."""
+        if name == "S1":
+            return ln_zvib(self.s1t1.w_i, T)
+        for t in self.triplets:
+            if t["name"] == name and t.get("pair") is not None:
+                return ln_zvib(t["pair"].w_f, T)
+        return ln_zvib(self.s1t1.w_f, T)
+
+    def balanced(self, kf, kb, gap, T, name="T1"):
+        """apply_balance with this emitter's partition functions and mode; scalars in, scalars out."""
+        scalar = np.ndim(kf) == 0 and np.ndim(kb) == 0 and np.ndim(gap) == 0
+        a, b = apply_balance(kf, kb, gap, T, self.lnz(T, "S1"), self.lnz(T, name), self.balance)
+        return (float(a), float(b)) if scalar else (a, b)
 
     def summary(self):
         out = {"E_S1_eV": self.e_s1, "E_T1_eV": self.e_t1, "dE_ST_eV": self.e_s1 - self.e_t1,
@@ -764,20 +843,30 @@ class Emitter:
         n = self.s1t1.n
         base = self.ht_soc if self.ht_soc is not None else np.zeros(n)
         rng = np.random.default_rng(2026)
-        Gs = [base + self.ht_sv * rng.choice([-1.0, 1.0], n) for _ in range(max(self.sv_samples, 1))]
+        perp = np.zeros(n)
+        if self.sv_mode == "fixed":
+            Gs = [base + self.ht_sv]
+            perp = self.ht_sv_perp if self.ht_sv_perp is not None else perp
+        elif self.sv_mode == "global":
+            Gs = [base + self.ht_sv, base - self.ht_sv]
+        else:
+            Gs = [base + self.ht_sv * rng.choice([-1.0, 1.0], n) for _ in range(max(self.sv_samples, 1))]
         gap = self.e_s1 - self.e_t1
         emax = abs(gap) + 0.6
         sw = self.s1t1.swapped()
         cf = Correlator(self.s1t1, T, self.damping_fs, emax=emax)
-        Cf = cf.run({f"s{j}": ("coord", self.soc * CM_EV, G * CM_EV) for j, G in enumerate(Gs)})
-        cb = Correlator(sw, T, self.damping_fs, emax=emax)
-        Cb = cb.run({f"s{j}": ("coord", (self.soc + float(G @ sw.D)) * CM_EV, (sw.J.T @ G) * CM_EV)
+        # two channels: the part along ⟨S1|H_SO|T1⟩ interferes with the direct coupling, the perpendicular part adds
+        Cf = cf.run({f"s{j}": ("coord", np.array([self.soc, 0.0]) * CM_EV, np.stack([G, perp], 1) * CM_EV)
                      for j, G in enumerate(Gs)})
+        cb = Correlator(sw, T, self.damping_fs, emax=emax)
+        Cb = cb.run({f"s{j}": ("coord", np.array([self.soc + float(G @ sw.D), float(perp @ sw.D)]) * CM_EV,
+                               np.stack([sw.J.T @ G, sw.J.T @ perp], 1) * CM_EV) for j, G in enumerate(Gs)})
         kf = np.array([float(cf.rate(Cf[f"s{j}"], gap)[0]) for j in range(len(Gs))])
         kb = np.array([float(cb.rate(Cb[f"s{j}"], -gap)[0]) / 3 for j in range(len(Gs))])
+        kf, kb = self.balanced(kf, kb, gap, T)
         return {"k_ISC_FC": k_isc_fc, "k_RISC_FC": k_risc_fc, "k_ISC_mean": float(kf.mean()),
                 "k_RISC_mean": float(kb.mean()), "k_ISC_range": [float(kf.min()), float(kf.max())],
-                "k_RISC_range": [float(kb.min()), float(kb.max())], "sv_samples": len(Gs)}
+                "k_RISC_range": [float(kb.min()), float(kb.max())], "sv_samples": len(Gs), "sv_signs": self.sv_mode}
 
     def uncertainty(self, T, n=1000, sd_gap=0.05, sd_soc=0.3, ktt=None, sd_tn=0.05, seed=7, nominal=None):
         """Monte Carlo propagation: ΔE_ST ~ N(ΔE, sd_gap), each Tn − T1 ~ N(·, sd_tn), every SOC × lognormal(sd_soc),
@@ -805,6 +894,7 @@ class Emitter:
         v2 = (soc * CM_EV) ** 2
         k_isc = cf.rate(Cf, gaps) * v2 * f_isc
         k_risc = cb.rate(Cb, -gaps) * v2 / 3 * f_risc
+        k_isc, k_risc = self.balanced(k_isc, k_risc, gaps, T)
         out = {"k_ISC": k_isc, "k_RISC": k_risc}
         kS0 = nom["k_r_S1"] + nom["k_IC_S1"]
         kT0 = nom["k_p_T1"] + nom["k_nr_T1"]
@@ -821,21 +911,20 @@ class Emitter:
                     kf, kb = a.rate(Ca, g) * vs ** 2, b.rate(Cb2, -g) * vs ** 2 / 3
                 else:
                     kf, kb = cf.rate(Cf, g) * vs ** 2, cb.rate(Cb, -g) * vs ** 2 / 3
+                kf, kb = self.balanced(kf, kb, g, T, t["name"])
                 tn.append((t["name"], off, kf, kb))
             app, td, plqy = np.empty(n), np.empty(n), np.empty(n)
             aisc, tp = np.empty(n), np.empty(n)
-            kT = KB_EV * T
             for i in range(n):
                 names = ["S1", "T1"]
                 rates = {("S1", "S0"): kS0, ("S1", "T1"): k_isc[i], ("T1", "S1"): k_risc[i], ("T1", "S0"): kT0}
-                prev, eprev = "T1", 0.0
+                lv = [("T1", 0.0)]
                 for name, off, kf, kb in tn:
                     o = off[i] if np.ndim(off) else off
                     names.append(name)
                     rates[("S1", name)], rates[(name, "S1")] = kf[i], kb[i]
-                    rates[(name, prev)] = kt[i]
-                    rates[(prev, name)] = kt[i] * math.exp(-(o - eprev) / kT) if T > 0 else 0.0
-                    prev, eprev = name, o
+                    lv.append((name, o))
+                rates.update(triplet_chain(lv, kt[i], T)[0])
                 ms = multistate_kinetics(names, rates, nom["k_r_S1"], k_p={"T1": nom["k_p_T1"]})
                 ap = apparent_rates(ms["tau_prompt_s"], ms["tau_delayed_s"], ms["PLQY_prompt"], ms["PLQY_delayed"]) \
                     if ms["PLQY_delayed"] > 0 else {"k_RISC_app": float("nan"), "k_ISC_app": float("nan")}
@@ -876,8 +965,11 @@ class Emitter:
         f_isc = nom.get("k_ISC", 0) / max(nom.get("k_ISC_FC", nom["k_ISC"]), 1e-300)
         f_risc = nom.get("k_RISC", 0) / max(nom.get("k_RISC_FC", nom["k_RISC"]), 1e-300)
         v2 = (self.soc * CM_EV) ** 2
+        if sh.shape[1] > 3 and np.all(np.isfinite(sh[:, 3])) and np.mean(sh[:, 3] ** 2) > 0:
+            v2 = v2 * sh[:, 3] ** 2 / np.mean(sh[:, 3] ** 2)       # v2.12: SOC per site, mean ⟨V²⟩ kept
         k_isc = cf.rate(Cf, gaps) * v2 * f_isc
         k_risc = cb.rate(Cb, -gaps) * v2 / 3 * f_risc
+        k_isc, k_risc = self.balanced(k_isc, k_risc, gaps, T)
         tn = []
         for t in self.triplets:
             off = (t["e"] - self.e_t1) + dT2 - dT1                     # E_Tn − E_T1 per site
@@ -890,22 +982,21 @@ class Emitter:
                     b_.rate(b_.run({"fc": "fc"})["fc"], -g) * vs ** 2 / 3
             else:
                 kf, kb = cf.rate(Cf, g) * vs ** 2, cb.rate(Cb, -g) * vs ** 2 / 3
+            kf, kb = self.balanced(kf, kb, g, T, t["name"])
             tn.append((t["name"], off, kf, kb))
         kr = nom["k_r_S1"] * ((self.e_s1 + dS1) / self.e_s1) ** 3
         kT0 = nom["k_p_T1"] + nom["k_nr_T1"]
-        kT = KB_EV * T
         comps, plqy, krisc_site, share = [], np.empty(n), np.empty(n), []
         for i in range(n):
             names = ["S1", "T1"]
             rates = {("S1", "S0"): kr[i] + nom["k_IC_S1"], ("S1", "T1"): k_isc[i], ("T1", "S1"): k_risc[i],
                      ("T1", "S0"): kT0}
-            prev, eprev = "T1", 0.0
+            lv = [("T1", 0.0)]
             for name, off, kf, kb in tn:
                 names.append(name)
                 rates[("S1", name)], rates[(name, "S1")] = kf[i], kb[i]
-                rates[(name, prev)] = self.k_tt
-                rates[(prev, name)] = self.k_tt * math.exp(-(off[i] - eprev) / kT) if T > 0 else 0.0
-                prev, eprev = name, off[i]
+                lv.append((name, off[i]))
+            rates.update(triplet_chain(lv, self.k_tt, T)[0])
             ms = multistate_kinetics(names, rates, kr[i], k_p={"T1": nom["k_p_T1"]})
             comps.append([(r_, kr[i] * a_) for r_, a_ in ms["S1_components"]])
             plqy[i] = ms["PLQY_total"]
@@ -929,6 +1020,16 @@ class Emitter:
                "fit_rms_log_delayed": fit.get("rms_log_delayed"),
                "k_RISC_site_percentiles": [float(x) for x in np.nanpercentile(krisc_site, q)],
                "mean_of_site_k_RISC": float(np.nanmean(krisc_site)), "percentiles": q}
+        if fit["Phi_d"] > 0:                                       # v2.12: stretched exponential of the delay
+            from .tadfens import curve, kww_fit
+            td = fit["tau_d_s"] if np.isfinite(fit["tau_d_s"]) else 1e-3
+            ts = fit.get("t_split_s", 10 * fit["tau_p_s"])
+            tt = np.concatenate([np.linspace(0, ts, 150)[:-1], np.geomspace(max(ts, 1e-12), 40 * td, 300)])
+            yy = curve(comps, tt)
+            out["kww"] = kww_fit(tt, yy, t0=ts)
+            out["transient"] = {"t_s": tt.tolist(), "I": yy.tolist()}
+        if sh.shape[1] > 3:
+            out["soc_cv"] = float(np.std(sh[:, 3]) / np.mean(sh[:, 3])) if np.mean(sh[:, 3]) > 0 else None
         if share and share[0]:
             out["RISC_share"] = {k: float(np.mean([s_.get(k, 0.0) for s_ in share])) for k in share[0]}
         return out
@@ -955,31 +1056,47 @@ class Emitter:
             b = spin_orbit(sw, T, -gap, v0_t, ht=g_t, damping_fs=self.damping_fs, average=1 / 3)
             ht = {"k_ISC_FC": k_isc, "k_RISC_FC": k_risc}
             k_isc, k_risc = f["k"], b["k"]
+        gap1 = self.e_s1 - self.e_t1
+        bal = {"mode": self.balance, "gap_eV": gap1, "K_eq_T1_S1": float(triplet_population_ratio(
+            gap1, T, self.lnz(T, "S1"), self.lnz(T, "T1"))) if T > 0 else None}
+        if "k_ISC_FC" in ht:
+            ht["k_ISC_FC"], ht["k_RISC_FC"] = self.balanced(ht["k_ISC_FC"], ht["k_RISC_FC"], gap1, T)
+        kb_isc, kb_risc = self.balanced(k_isc, k_risc, gap1, T)
+        if kb_isc != k_isc or kb_risc != k_risc:
+            bal["uphill"] = "ISC" if gap1 < 0 else "RISC"
+            bal["uphill_from_correlation_function"] = k_isc if gap1 < 0 else k_risc
+            bal["uphill_from_detailed_balance"] = kb_isc if gap1 < 0 else kb_risc
+        k_isc, k_risc = kb_isc, kb_risc
         r4 = decay_rates(self.t1s0, T, self.e_t1, soc=self.soc_t1s0 or None, mu=self.mu_t1 or None,
                          soc_average=1 / 3, n_refr=self.n_refr, **kw) if (self.soc_t1s0 or self.mu_t1) else {}
         k = {"k_r_S1": r1.get("k_r", 0.0), "k_IC_S1": r1.get("k_IC", 0.0), "k_ISC": k_isc,
              "k_RISC": k_risc, "k_p_T1": r4.get("k_r", 0.0), "k_nr_T1": r4.get("k_ISC", 0.0)}
         kin = tadf_kinetics(k["k_r_S1"], k["k_IC_S1"], k["k_ISC"], k["k_RISC"], k["k_p_T1"], k["k_nr_T1"])
         res = {"T": float(T), **k, **kin, **ht, "peak_nm": r1.get("peak_nm"), "E_eV": r1.get("E_eV"),
-               "spectrum": r1.get("spectrum")}
+               "spectrum": r1.get("spectrum"), "balance": bal}
         if self.ht_mu is not None:
             res["k_r_S1_FC"] = r1.get("k_r_FC")
         if self.triplets:
             it = iter(st[1:])
             names, rates = ["S1", "T1"], {("S1", "S0"): k["k_r_S1"] + k["k_IC_S1"], ("S1", "T1"): k_isc,
                                           ("T1", "S1"): k_risc, ("T1", "S0"): k["k_p_T1"] + k["k_nr_T1"]}
-            prev, e_prev = "T1", self.e_t1
-            kT = KB_EV * T
+            lv = [("T1", self.e_t1)]
             for t in self.triplets:
                 kf, kb = self._st_rates(T, t["pair"], [(self.e_s1 - t["e"], t["soc"])])[0] if t["pair"] \
                     else next(it)
+                kf, kb = self.balanced(kf, kb, self.e_s1 - t["e"], T, t["name"])
                 n = t["name"]
                 names.append(n)
                 rates[("S1", n)], rates[(n, "S1")] = kf, kb
-                rates[(n, prev)] = self.k_tt
-                rates[(prev, n)] = self.k_tt * math.exp(-(t["e"] - e_prev) / kT) if T > 0 else 0.0
+                lv.append((n, t["e"]))
                 res[f"k_ISC_S1{n}"], res[f"k_RISC_{n}S1"] = kf, kb
-                prev, e_prev = n, t["e"]
+            chain, order = triplet_chain(lv, self.k_tt, T)
+            rates.update(chain)
+            if order[0] != "T1":
+                res.setdefault("warnings", []).append(f"{order[0]} lies below T1: the triplet manifold is ordered by "
+                                                      "energy (" + " < ".join(order) + ")")
+            levels = sorted([("S1", self.e_s1)] + [(n, e) for n, e in lv], key=lambda x: x[1])
+            res["levels_order"] = [n for n, _ in levels]
             ms = multistate_kinetics(names, rates, k["k_r_S1"], k_p={"T1": k["k_p_T1"]})
             # pre-equilibrium of the triplet manifold (fast T–T conversion): Boltzmann-weighted RISC
             es = [self.e_t1] + [t["e"] for t in self.triplets]

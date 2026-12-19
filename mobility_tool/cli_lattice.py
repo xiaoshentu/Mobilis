@@ -49,16 +49,19 @@ def _adp_tlt(a, r):
     from .workflow import eht_couplings_for_crystal
     crys = read_cif(a.cif)
     mols = find_molecules(crys)
-    _, coup = eht_couplings_for_crystal(crys, mols, a.cutoff, pi=a.pi)
+    _, coup = eht_couplings_for_crystal(crys, mols, a.cutoff, pi=a.pi, all_refs=True)
     from .cli import _eht_scale
     _eht_scale(a, coup)
     keep = tuple("abc".index(x) for x in a.plane)
     for car in ("hole", "electron"):
         g = graph_from_crystal(crys, mols, coup, a.cutoff, carrier=car, signed=True)
-        code = {gid: {car: float(gid)} for gid in coup}
+        keys = list(coup)                                # integer codes (group ids may be strings, v2.14.2)
+        code = {gid: dict({car: float(i + 1)}, **({"fingerprint": coup[gid]["fingerprint"]}
+                                                  if coup[gid].get("fingerprint") is not None else {}))
+                for i, gid in enumerate(keys)}
         gc = graph_from_crystal(crys, mols, code, a.cutoff, carrier=car, signed=True)
         idx = bond_index(gc, keep)
-        gid_of = [int(round(gc["edges"][n][3] * 1000)) for n in idx]
+        gid_of = [keys[int(round(gc["edges"][n][3] * 1000)) - 1] for n in idx]
         bonds = _bonds(g, keep)
         rel = {}
         for grp in r["groups"]:

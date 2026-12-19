@@ -372,6 +372,82 @@ def attach_multipoles(sp, path):
     return mp
 
 
+def attach_ion_multipoles(sp, state, path):
+    """Distributed multipoles of an ion (cation / anion punch) for species sp (v2.1). Needs the neutral multipoles
+    (attach_multipoles) so that both states use the same charge model: the state charge change becomes
+    Δq = q_ion − q_neutral of the two punch files, and the dipole and quadrupole changes Δμ, ΔΘ of the ion enter the
+    static energy in the permanent field of the environment (−Δμ·F − ⅓ ΔΘ:∇F). The induction terms keep Δq."""
+    from .polar import multipole_set
+    if sp.get("mp") is None:
+        raise ValueError(ION_MP_NEED_NEUTRAL.format(name=sp["name"]))
+    if state not in ("cation", "anion"):
+        raise ValueError(f"ion multipoles: state {state} (cation or anion)")
+    mi = multipole_set(sp["symbols"], sp["mp"]["Y"], path)
+    tot = round(mi["q_total"])
+    want = 1 if state == "cation" else -1
+    if tot != want:
+        raise ValueError(f"{os.path.basename(path)}: total charge {mi['q_total']:+.3f} e, expected {want:+d} for the "
+                         f"{state}")
+    mn = sp["mp"]
+    sp.setdefault("mp_ion", {})[state] = {"dmu": mi["mu"] - mn["mu"], "dth": mi["th"] - mn["th"],
+                                         "dq": np.asarray(mi["q"], float) - np.asarray(mn["q"], float)}
+    dq_old = sp["dq"].get(state)
+    sp["dq"][state] = sp["mp_ion"][state]["dq"]
+    sp["notes"].append(f"{state} multipoles {os.path.basename(path)} (atom match RMSD {mi['rmsd']:.2f} Å): Δq from the "
+                       "two punch files" + ("" if dq_old is None else
+                                           f" (max change against the batch charges {np.abs(sp['dq'][state] - dq_old).max():.3f} e)")
+                       + "; Δμ, ΔΘ in the permanent field")
+    return mi
+
+
+ION_MP_NEED_NEUTRAL = ("{name}: ion multipoles need the multipoles of the neutral molecule as well (--multipoles "
+                       "RES=neutral.punch), so that the neutral molecule and the ion use the same charge model")
+
+
+def env_field_and_gradient(Xt, src_X, src_q, mps=None, h=0.005):
+    """Permanent field (e/Å²) and its gradient G[a, b] = ∂F_b/∂x_a (e/Å³) at the targets Xt from point charges
+    (undamped) and, optionally, the multipole sources mps = (X, ids, dip, quad) of other molecules (target id 0).
+    Central differences of the field for the gradient."""
+    from .polar import multipole_field_potential
+
+    def field(P):
+        F = np.zeros((len(P), 3))
+        for a0 in range(0, len(P), 256):
+            dv = P[a0:a0 + 256, None, :] - src_X[None, :, :]
+            r3 = np.linalg.norm(dv, axis=-1) ** 3
+            F[a0:a0 + 256] = np.einsum("ab,abc->ac", src_q[None, :] / r3, dv)
+        if mps is not None:
+            Fm, _ = multipole_field_potential(P, np.zeros(len(P), int), *mps)
+            F += Fm
+        return F
+    F0 = field(Xt)
+    G = np.zeros((len(Xt), 3, 3))
+    for a in range(3):
+        e = np.zeros(3)
+        e[a] = h
+        G[:, a, :] = (field(Xt + e) - field(Xt - e)) / (2 * h)
+    return F0, G
+
+
+def ion_multipole_energy(molI, spI, src_X, src_q, mps):
+    """{state: eV} energy of the ion's dipole and quadrupole changes in the permanent field of the environment,
+    −Δμ·F − ⅓ ΔΘ:∇F, rotated with the local frames of molecule I (v2.1)."""
+    from .polar import local_rotations, local_sets
+    mp = spI["mp"]
+    if "sets" not in mp:
+        mp["sets"] = local_sets(spI["symbols"], mp["Y"])
+    RI = molI.get("_mpR")
+    if RI is None:
+        RI = molI["_mpR"] = local_rotations(mp["Y"], molI["X"], mp["sets"])
+    Fe, Ge = env_field_and_gradient(molI["X"], src_X, src_q, mps)
+    out = {}
+    for st, d in spI["mp_ion"].items():
+        dmu = np.einsum("na,nab->nb", d["dmu"], RI)
+        dth = np.einsum("nji,njk,nkl->nil", RI, d["dth"], RI)
+        out[st] = COUL * float(-(dmu * Fe).sum() - np.einsum("nab,nab->", dth, Ge) / 3.0)
+    return out
+
+
 def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd=None):
     """Energy changes (eV) of molecule I on going from S0 to each state, in its environment (cluster of radius R).
     r_pol (≤ R): only molecules with the centroid within r_pol carry induced dipoles; the others (r_pol < r ≤ R)
@@ -477,13 +553,21 @@ def site_energies(mols, species, I, box, R=20.0, states=STATES, r_pol=None, r_dd
                 dFo[sl] = np.einsum("ab,abc->ac", Q[:nI, 1 + k][None, :] / np.linalg.norm(dv, axis=-1) ** 3, dv)
             cross_o[k] = -COUL * float((muo[:, :, 0] * dFo).sum())
             pol_o[k] = -0.5 * COUL * float(((muo[:, :, 1 + k]) * dFo).sum())
+    ion_mp = {}
+    if spI.get("mp_ion"):                       # v2.1: dipole / quadrupole change of the ion in the permanent field
+        sX, sq = Xa[nI:], q0[nI:]
+        if outer:
+            sX, sq = np.concatenate([sX, Xo]), np.concatenate([sq, qo])
+        ion_mp = ion_multipole_energy(mols[I], spI, sX, sq, mps)
     out = {}
     for k, st in enumerate(states):
         dF, dmu = F[:, :, 1 + k], mu[:, :, 1 + k]
-        stat = COUL * float(spI["dq"][st] @ phi)
+        stat = COUL * float(spI["dq"][st] @ phi) + ion_mp.get(st, 0.0)
         cross = -COUL * float((mu[:, :, 0] * dF).sum()) + cross_o[k]
         pol = -0.5 * COUL * float((dmu * dF).sum()) + pol_o[k]
         out[st] = {"static": stat, "cross": cross, "pol": pol, "total": stat + cross + pol}
+        if st in ion_mp:
+            out[st]["ion_multipoles"] = ion_mp[st]
     return out, {"molecules": len(X), "atoms": len(Xa), "outer_molecules": len(outer)}
 
 

@@ -109,7 +109,7 @@ Generated from the command-line parser by `tools/gen_cli_docs.py` — do not edi
 | [`color`](#cmd-color) | CIE 1931 / 1976 colour coordinates, dominant wavelength, purity and luminous efficacy of an emission spectrum; with --stack the angle-resolved colour shift of the OLED |
 | [`bde-gen`](#cmd-bde-gen) | Bond dissociation energies: Gaussian inputs of the radical (and ion) fragments of every acyclic single bond, equivalent bonds grouped |
 | [`bde-read`](#cmd-bde-read) | Bond dissociation energies in S0, S1, T1, cation and anion from the fragment jobs and the parent outputs; margins against TTA and triplet–polaron annihilation |
-| [`refractive`](#cmd-refractive) | Refractive indices n_o (in-plane) and n_e (film normal) of an amorphous film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks) |
+| [`refractive`](#cmd-refractive) | Refractive indices n_o (in-plane) and n_e (film normal) of an amorphous film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks, or per-molecule Thole with the tensor Clausius–Mossotti relation) |
 | [`evap`](#cmd-evap) | Vacuum evaporation: cohesive energy and sublimation enthalpy from MD, sublimation temperature vs vapour pressure, homolysis temperature of the weakest bond |
 | [`device-diagram`](#cmd-device-diagram) | OLED energy-level diagram; injection steps, traps on the emitter and triplet confinement |
 | [`phosphor`](#cmd-phosphor) | Phosphorescence from the three T1 sublevels: zero-field splitting, radiative rates, τ(T) and PLQY(T); fit to measured lifetimes |
@@ -139,12 +139,30 @@ Generated from the command-line parser by `tools/gen_cli_docs.py` — do not edi
 | [`state-track`](#cmd-state-track) | Follow excited states along an optimization, scan or frames by the overlap of their excitation vectors: root flips, continuous state labels, selection of the state of interest and a restart input on the right state |
 | [`diabat`](#cmd-diabat) | Diabatic states and couplings between local and charge-transfer excitations (generalized Mulliken–Hush and fragment charge difference) from one TD output and its fchk |
 | [`film-network`](#cmd-film-network) | Mobility of large networks with the disorder statistics of a computed film: the film network is tiled, site energies are redrawn as a correlated random field and couplings by hop length; μ versus box size and its limit μ∞ |
+| [`film-units`](#cmd-film-units) | Hopping units inside molecules: split molecules of weakly coupled units (e.g. two triarylamine halves) into units with unit energies, intramolecular and intermolecular unit couplings; sites and pairs CSV for film-kmc |
 | [`film-kmc-mc`](#cmd-film-kmc-mc) | Many carriers at once on the computed film: explicit carriers with site exclusion and Coulomb repulsion, μ versus carrier density compared with the mean-field result and the single carrier |
 | [`adp-disorder`](#cmd-adp-disorder) | Dynamic disorder of the transfer integrals from the measured atomic displacement parameters of the CIF: rigid-body TLS fit, sampling at the target temperature, EHT couplings; bounds of σ_J and its shares by motion |
 | [`tlt-map`](#cmd-tlt-map) | Band anisotropy map of the transport layer: J̄, Θ, φ, loop sign (frustrated or not), transient-localization gain of the isotropic ideal and literature values |
 | [`fet-check`](#cmd-fet-check) | Reliability of a measured transistor mobility before comparing it with calculations: μ(V_G), reliability factor r and μ_eff, threshold, kink warning; contact resistance and intrinsic mobility from several channel lengths |
 | [`mu-t`](#cmd-mu-t) | Temperature dependence of calculated and measured mobilities: power-law exponent n (μ ∝ T^−n), activation energy, band-like or activated, comparison |
 | [`case`](#cmd-case) | Built-in example cases with real molecules: copy the input files, run the built-in steps, compare the results with measured values |
+| [`exp-compare`](#cmd-exp-compare) | Measured optical data against the predictions: PL / absorption / PLE / phosphorescence spectra (peak, FWHM, onset, Stokes shift, shape overlap), decay curves (one or two exponentials, rates with the PLQY) and ellipsometry n, k; text exports of the instruments are read directly |
+| [`solvato`](#cmd-solvato) | Solvatochromism and host polarity: absorption and emission peaks, Stokes shift and ΔE_ST in solvents or rigid hosts from the ground- and excited-state dipoles (reaction field in a spherical cavity); fit of a measured solvent series (Lippert–Mataga) |
+| [`pl-aniso`](#cmd-pl-aniso) | Fluorescence anisotropy: r₀ from the angle between the absorbing and emitting transition dipoles, Perrin depolarization in solvents and energy-migration depolarization in doped films against the concentration; comparison with measured r |
+| [`cif-substitute`](#cmd-cif-substitute) | Isostructural substitution: replace side groups of a measured crystal by new groups (alkyl, branched alkyl, phenyl, cyclohexyl, phenylalkyl … or an xyz fragment), conformer search and relaxation of the groups, the molecule and the cell with a van der Waals force field, baseline correction from the parent; structures of not-yet-made molecules of a series for transfer integrals and mobility |
+| [`ml-calib`](#cmd-ml-calib) | Calibrate computed mobilities against measured ones (Δ-learning on log μ: offset, linear, ridge on descriptors, Gaussian process), judged by leave-one-out cross-validation, with jackknife+ prediction intervals for new materials; regime-weighted consensus of TLT and hopping results as the physics baseline |
+| [`crystal-bench`](#cmd-crystal-bench) | Molecular-crystal mobility benchmark: a folder of CIF files → built-in EHT couplings, dynamic disorder from the measured displacement parameters, transient-localization and hopping mobilities → table against the built-in measured values → ml-calib |
+| [`dep-scan`](#cmd-dep-scan) | Substrate-temperature scan of vapour-deposited films in one directory: coarse-grained deposition at the same T/Tg for several T_sub and seeds → back-mapping → S_z, Δn, Θ, surface potential (mean ± standard deviation) → rate model and one report figure |
+| [`orca-read`](#cmd-orca-read) | Check ORCA files: excited states (TDA, double hybrid with the (D) correction), ground-state energy, spin–orbit couplings, and .hess files for spectrum / tadf |
+| [`orca-soc`](#cmd-orca-soc) | ORCA DOSOC output → SOC table for tadf --soc-file (root-sum-square of the components, components kept) |
+| [`dh-energies`](#cmd-dh-energies) | Adiabatic S1, T1, T2, T3 energies from single points at the S0, S1 and T1 geometries (double hybrid TDA with (D), or any excited-state method) → energies.json |
+| [`state-match`](#cmd-state-match) | Match excited states between two calculations (other geometry, program or method) by wavefunction overlaps with signs: CIS-type determinant overlap, transition-density overlap or NTO overlap |
+| [`calib`](#cmd-calib) | Calibration centre: map of every predicted property against measurement (commands, built-in measured values, error targets, missing data) and, for a project folder, the calibration status found in the outputs of crystal-bench, ml-calib, theta-calib, tg-calib, bench-ref, bench-run, risc-rank and exp-compare |
+| [`tadf-snap`](#cmd-tadf-snap) | Excited states of the emitters on MD snapshots of a host–guest film: embedded TDA + SOC jobs (point charges of the environment) per molecule and frame, then the table of S1, T1, T2, SOC for tadf-ens |
+| [`tadf-ens`](#cmd-tadf-ens) | Rates of an emitter in a disordered film: k_RISC averaged over the distribution of ΔE_ST and SOC (not the rate at the mean gap), ensemble transient PL, stretched exponential of the delayed fluorescence, comparison with measured TRPL |
+| [`photo-bench`](#cmd-photo-bench) | Measured photophysics of MR-TADF and inverted-gap emitters (peak, FWHM, k_r, k_RISC, delayed lifetime with article, host, temperature and grade); computed vs measured, and k_RISC calibration with intervals for new emitters |
+| [`cif-audit`](#cmd-cif-audit) | Crystal structure check before a mobility calculation: disorder variants as a dimer ensemble (⟨J⟩, √⟨J²⟩, static spread), frontier orbitals (lone-pair σ HOMO/LUMO, near-degenerate π orbitals, element weights), effective number of coupled neighbours D_eff, advice; optional Gaussian jobs of the strongest dimers for eht-scale-fit |
+| [`eht-scale-fit`](#cmd-eht-scale-fit) | Fit the adaptive EHT scale ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) to DFT dimer couplings (element weights ρ_E of the frontier π orbital, shortest contact d_min), leave-one-crystal-out error against one constant factor |
 | [`gui`](#cmd-gui) | Start the graphical interface |
 
 <a id="cmd-reorg-gen"></a>
@@ -237,16 +255,24 @@ Usage: `mobility_tool ti-calc [-h] [--prefix PREFIX] [-a A] [-b B] [-ab AB] [--o
 
 Mobility from Marcus theory
 
-Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
+Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
 | `--config` |  |  | json configuration file (see examples/mobility_config.json) |
 | `--lam` |  |  | Reorganization energy / eV |
 | `--path` |  |  | Hopping pathway 'r(Å),J(meV)[,count]', repeatable |
-| `--temp` | 298.15 |  | Temperature / K |
+| `--temp` |  |  | temperature / K (default 298.15; 300 with --table) |
 | `--dim` | 3 |  | Dimensionality n in D = Σ k r² / 2n (default 3) |
 | `--dimers` |  |  | Folder exported by the crystal subcommand (reads J of each group) |
+| `--table` |  |  | angle-resolved mobility from a CSV table: columns name, d, theta, Ve, Vh → 2D; name, x, y, z, Ve, Vh, count → 3D (replaces mobility2d / mobility3d) |
+| `--lam-e` |  |  | --table: electron reorganization energy / eV |
+| `--lam-h` |  |  | --table: hole reorganization energy / eV |
+| `--scale` | 1.0 |  | Divisor converting V of the table to eV (1000 for meV) |
+| `--model` |  | tensor, wen | --table: tensor (random-walk tensor, default) or wen (published formula, for comparison) |
+| `--plane` | xy |  | Transport plane of the cross-section (xy / xz / yz) |
+| `--plot` |  |  | --table: figure file (2D polar plot or 3D surface with an .html of the same name) |
+| `--label` |  |  | Label of the curve in the plot |
 | `--program` | gaussian | gaussian, adf | Program of the dimer results read with --dimers |
 | `--carrier` | hole | hole, electron | Charge carrier |
 | `--cif` |  |  | --dimers: take the crystal point group from this CIF to symmetrize the tensor (when an old dimers.json has no point group) |
@@ -673,7 +699,7 @@ Usage: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {ma
 | `--walkers` | 2000 |  | Number of KMC walkers |
 | `--steps` | 3000 |  | KMC hops per walker |
 | `--pi` |  |  | Use the highest occupied / lowest unoccupied π orbital instead of HOMO/LUMO (for aza-aromatics and other molecules with lone-pair σ orbitals near the HOMO) |
-| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.87, k_e = 2.14 from the B3LYP benchmark, as in diagnose), one number or 'k_h,k_e' from your own DFT calibration |
+| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration, as in diagnose), hc4 (2.87 / 2.14, the four-hydrocarbon factors before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, adaptive (element- and distance-aware factor per dimer) or a model JSON of eht-scale-fit |
 
 <a id="cmd-tunneling"></a>
 
@@ -760,7 +786,7 @@ Usage: `mobility_tool tvcf [-h] [--initial INITIAL] [--final FINAL] [--modes MOD
 
 S1/T1 kinetics of an emitter (TADF or conventional) from three freq fchk files: k_r, k_IC, k_ISC, k_RISC and the T1 decay by TVCF, then lifetimes and quantum yields
 
-Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center]`
+Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -810,11 +836,12 @@ Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_
 | `--ablate` |  |  | ablation: switch off Duschinsky mixing, HT, spin-vibronic coupling, T2/T3 and the energy correction in turn and list the change of the rates |
 | `--exp` |  |  | measured values for --ablate, e.g. k_RISC=1.0e5,k_r_S1=1.5e8,tau_delayed_s=2.4e-5 → log10(calc/exp) per model |
 | `--exp-temp` |  |  | measured temperature series (CSV: T, then k_RISC, k_ISC, k_r, tau_d / μs, tau_p / ns, PLQY): rates are also computed at these temperatures, Arrhenius activation energies calc. vs exp. and a figure |
-| `--disorder` |  |  | static disorder of the levels → ensemble transient and rates as measured: film-sites JSON, a table (dS1, dT1, dT2 per site, e.g. TD energies of MD snapshots) or sigma:S1=0.05,T1=0.045,T2=0.03,rho=0.9 (eV) |
+| `--disorder` |  |  | static disorder of the levels → ensemble transient and rates as measured: film-sites JSON, a table (dS1, dT1, dT2 [, soc] per site, e.g. TD energies of MD snapshots or tadf-snap) or sigma:S1=0.05,T1=0.045,T2=0.03,rho=0.9 (eV) |
 | `--disorder-samples` | 2000 |  | sites drawn for sigma: |
 | `--disorder-res` |  |  | residue of the emitter in the film-sites JSON |
 | `--t2-shift` | none | none, t1, s1 | T2 shift with film-sites (no T2 charges): none (local MR state), or that of T1 / S1 |
 | `--disorder-center` |  |  | keep only the spread of the shifts (levels that already refer to the film, e.g. measured), not the mean film − gas shift |
+| `--balance` | auto | auto, on, off | detailed balance between ISC and RISC: the exothermic direction from the correlation function, the endothermic one from detailed balance (auto: only for an inverted gap S1 < T1; on: always; off: both from correlation functions) |
 
 <a id="cmd-spectrum"></a>
 
@@ -860,7 +887,7 @@ Usage: `mobility_tool spectrum [-h] --s0 S0 --s1 S1 [--t1 T1] [--e-s1 E_S1] [--e
 
 Gaussian inputs displaced along normal modes for Herzberg–Teller derivatives of the transition dipole or of the SOC
 
-Usage: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MODES] [--top TOP] [--step STEP] [--fmin FMIN] [--fmax FMAX] [--temp TEMP] [--route ROUTE] [--nproc NPROC] [--mem MEM] [--charge CHARGE] [--mult MULT] --out OUT`
+Usage: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MODES] [--top TOP] [--step STEP] [--fmin FMIN] [--fmax FMAX] [--temp TEMP] [--route ROUTE] [--nproc NPROC] [--mem MEM] [--charge CHARGE] [--mult MULT] --out OUT [--program {gaussian,orca}] [--overlap] [--nroots NROOTS]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -878,6 +905,9 @@ Usage: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MOD
 | `--charge` |  |  | Molecular charge (default 0) |
 | `--mult` | 1 |  | Spin multiplicity of the neutral molecule (default 1) |
 | `--out` (required) |  |  | folder for the inputs |
+| `--program` | gaussian | gaussian, orca | program of the displaced jobs (orca: TDA with DOSOC, --kind soc) |
+| `--overlap` |  |  | also keep what state-overlap phases need (Gaussian: more CI coefficients and fchk files; ORCA: amplitudes down to 1e-4 and Molden files) → ht-read --overlap |
+| `--nroots` | 10 |  | ORCA: roots of each multiplicity |
 
 <a id="cmd-ht-read"></a>
 
@@ -885,7 +915,7 @@ Usage: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MOD
 
 Herzberg–Teller derivatives from the finished jobs of ht-gen → table for tadf / tvcf / spectrum
 
-Usage: `mobility_tool ht-read [-h] [--state STATE] [--pair PAIR] [--temp TEMP] [--out OUT] dir`
+Usage: `mobility_tool ht-read [-h] [--state STATE] [--pair PAIR] [--temp TEMP] [--out OUT] [--overlap] [--overlap-method {wf,tden}] dir`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -894,6 +924,8 @@ Usage: `mobility_tool ht-read [-h] [--state STATE] [--pair PAIR] [--temp TEMP] [
 | `--pair` | S1,T1 |  | soc: singlet and triplet, e.g. S1,T1 or S1,T2 |
 | `--temp` | 300.0 |  | Temperature / K |
 | `--out` |  |  | table to write (default <dir>/ht_<kind>.csv) |
+| `--overlap` |  |  | signs of the T1–T2 vibronic couplings from wavefunction overlaps with the reference job (jobs of ht-gen --overlap) → spin-vibronic table with fixed signs |
+| `--overlap-method` | wf | wf, tden | state overlap used with --overlap |
 
 <a id="cmd-hl-gen"></a>
 
@@ -1234,13 +1266,14 @@ Usage: `mobility_tool site-charges-gen [-h] [--molecules MOLECULES [MOLECULES ..
 
 Doped film (MD .gro): energy of every molecule in its environment (charges + Thole induction): S1, T1, cation, anion; energetic disorder σ, solid-state levels, trap depths of the emitter, inhomogeneous broadening of the emission
 
-Usage: `mobility_tool film-sites [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] --guest GUEST [--sample-hosts SAMPLE_HOSTS] [--frames FRAMES] [--radius RADIUS] [--r-dd R_DD] [--r-pol R_POL] [--gas [GAS ...]] [--spectrum SPECTRUM] [--quiet] [--out OUT]`
+Usage: `mobility_tool film-sites [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--ion-multipoles [RES:STATE=FILE ...]] --guest GUEST [--sample-hosts SAMPLE_HOSTS] [--frames FRAMES] [--radius RADIUS] [--r-dd R_DD] [--r-pol R_POL] [--gas [GAS ...]] [--spectrum SPECTRUM] [--quiet] [--out OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
 | `--gro` (required) |  |  | film structure(s), e.g. the frames of film-run |
 | `--species` (required) |  |  | RESNAME=molecule folder (batch layout: 01 geometry, 17–21 charges, 12 polarizability) or RESNAME=structure file |
 | `--multipoles` |  |  | distributed multipoles of the neutral molecule per residue (GDMA punch, e.g. TMBT=tmbt.punch): charge, dipole and quadrupole in the permanent field; or the MD itp (RES=mol.itp): its force-field charges replace the neutral charges |
+| `--ion-multipoles` |  |  | distributed multipoles of the ions (e.g. TAPC:cation=TAPC_cation.punch): the charge change and the dipole and quadrupole changes of the ion in the permanent field; needs --multipoles of the neutral molecule (same charge model) |
 | `--guest` (required) |  |  | residue name of the emitter |
 | `--sample-hosts` | 10 |  | host molecules sampled per frame |
 | `--frames` |  |  | last N frames of each .gro (0 = all) |
@@ -1278,13 +1311,14 @@ Usage: `mobility_tool dma [-h] [--out OUT] [--limit LIMIT] [--limit-h LIMIT_H] [
 
 Energetic disorder of a film (MD .gro): site energies of every molecule with charges + Thole induction, σ split into static and dynamic parts, spatial correlation C(r), width of neighbour energy differences; per-site CSV for KMC
 
-Usage: `mobility_tool site-disorder [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--res [RES ...]] [--states {cation,anion,S1,T1} [{cation,anion,S1,T1} ...]] [--mode {full,static}] [--max-sites MAX_SITES] [--geometry {auto,md,qm}] [--r-dd R_DD] [--r-pol R_POL] [--z-period Z_PERIOD] [--trim-z TRIM_Z] [--frames FRAMES] [--radius RADIUS] [--jobs JOBS] [--r-max R_MAX] [--dr DR] [--r-nn R_NN] [--static-corr] [--reference REFERENCE] [--temperature TEMPERATURE] [--gas [GAS ...]] [--onset-k ONSET_K] [--quiet] [--out OUT]`
+Usage: `mobility_tool site-disorder [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--ion-multipoles [RES:STATE=FILE ...]] [--res [RES ...]] [--states {cation,anion,S1,T1} [{cation,anion,S1,T1} ...]] [--mode {full,static}] [--max-sites MAX_SITES] [--geometry {auto,md,qm}] [--r-dd R_DD] [--r-pol R_POL] [--z-period Z_PERIOD] [--trim-z TRIM_Z] [--frames FRAMES] [--radius RADIUS] [--jobs JOBS] [--r-max R_MAX] [--dr DR] [--r-nn R_NN] [--static-corr] [--reference REFERENCE] [--temperature TEMPERATURE] [--gas [GAS ...]] [--onset-k ONSET_K] [--quiet] [--out OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
 | `--gro` (required) |  |  | film structure(s); several frames give σ_static/σ_dyn |
 | `--species` (required) |  |  | as in film-sites |
 | `--multipoles` |  |  | distributed multipoles of the neutral molecule per residue (GDMA punch, e.g. TMBT=tmbt.punch): charge, dipole and quadrupole in the permanent field; or the MD itp (RES=mol.itp): its force-field charges replace the neutral charges |
+| `--ion-multipoles` |  |  | distributed multipoles of the ions (e.g. TAPC:cation=TAPC_cation.punch): the charge change and the dipole and quadrupole changes of the ion in the permanent field; needs --multipoles of the neutral molecule (same charge model) |
 | `--res` |  |  | residues to evaluate (default: all) |
 | `--states` | ['cation', 'anion'] | cation, anion, S1, T1 | states whose site energies are computed (cation = hole, anion = electron) |
 | `--mode` | full | full, static | full: charges + Thole induction; static: permanent charges only (fast) |
@@ -1314,7 +1348,7 @@ Usage: `mobility_tool site-disorder [-h] --gro GRO [GRO ...] --species SPECIES [
 
 Conformational site-energy disorder of a film: EHT HOMO / LUMO of every molecule, DFT IP / EA of a few MD conformers (Gaussian single points), linear map, added to the site energies of site-disorder
 
-Usage: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--res [RES ...]] [--frames FRAMES] [--export EXPORT] [--n-conf N_CONF] [--extend-frames EXTEND_FRAMES] [--repeat-frames REPEAT_FRAMES] [--level LEVEL] [--nproc NPROC] [--mem MEM] [--embed EMBED] [--embed-carriers {hole,electron} [{hole,electron} ...]] [--z-period Z_PERIOD] [--calibrate CALIBRATE] [--conf-model {auto,map,gauss}] [--seed SEED] [--conf-source {gas,env}] [--sites SITES] [--quiet] [--out OUT]`
+Usage: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--res [RES ...]] [--frames FRAMES] [--export EXPORT] [--n-conf N_CONF] [--extend-frames EXTEND_FRAMES] [--extend-molecules EXTEND_MOLECULES] [--repeat-frames REPEAT_FRAMES] [--relax] [--level LEVEL] [--nproc NPROC] [--mem MEM] [--embed EMBED] [--embed-carriers {hole,electron} [{hole,electron} ...]] [--z-period Z_PERIOD] [--calibrate CALIBRATE] [--conf-model {auto,map,gauss}] [--seed SEED] [--conf-source {gas,env,relax}] [--conf-polarize] [--pol-ref {mean,species}] [--pol-radius POL_RADIUS] [--pol-inner POL_INNER] [--sampling-target SAMPLING_TARGET] [--sites SITES] [--quiet] [--out OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -1325,7 +1359,9 @@ Usage: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPEC
 | `--export` |  |  | write Gaussian single points of --n-conf conformers to this folder |
 | `--n-conf` | 12 |  | molecules (or conformers) per species, spread over the EHT HOMO range |
 | `--extend-frames` |  |  | with --export of an existing conformer folder: add this many frames per molecule (the same molecules, frames not yet used, spread over the trajectory) as new conf_xxx folders; finished jobs are kept. Use the same --gro, --species, --frames and --level as for the first export |
+| `--extend-molecules` |  |  | with --export of an existing conformer folder: add this many new molecules per species, chosen where the EHT HOMO distribution has the largest gaps, each in --repeat-frames frames |
 | `--repeat-frames` | 4 |  | frames per molecule (1: single conformers); several frames give the static DFT disorder directly |
+| `--relax` |  |  | also export a partial relaxation: neutral optimized with the torsions of the rotatable bonds frozen at the MD values, ions at that geometry (*_rlx jobs; removes force-field bond-length noise) |
 | `--level` |  |  | method/basis of the single points (default B3LYP/6-31G(d)) |
 | `--nproc` | 8 |  | %%nprocshared of the single points |
 | `--mem` | 8GB |  | %%mem of the single points |
@@ -1335,7 +1371,12 @@ Usage: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPEC
 | `--calibrate` |  |  | folder of finished single points: fit IP / EA against the EHT levels |
 | `--conf-model` | auto | auto, map, gauss | conformational term: map (linear EHT → DFT map), gauss (per-molecule static offsets with the static σ of the DFT conformers), auto (gauss when the map has R² < 0.5) |
 | `--seed` |  |  | --conf-model gauss: random seed |
-| `--conf-source` | gas | gas, env | conformational term from gas-phase single points (gas) or from the embedded single points minus the site-disorder shift of the same molecule (env: the term as it acts inside the film; needs --embed jobs and --sites) |
+| `--conf-source` | gas | gas, env, relax | conformational term from gas-phase single points (gas), from the embedded single points minus the site-disorder shift of the same molecule (env: the term as it acts inside the film; needs --embed jobs and --sites) or from the partially relaxed single points (relax: --relax jobs) |
+| `--conf-polarize` |  |  | add the conformer-specific charge redistribution of the ion in the polarizable film: Δq of each conformer (from its outputs) instead of one Δq per species, Thole induction as site-disorder |
+| `--pol-ref` | mean | mean, species | --conf-polarize reference Δq: mean of the conformers (same charge model) or the species Δq of site-disorder |
+| `--pol-radius` | 20.0 |  | --conf-polarize: cluster radius / Å |
+| `--pol-inner` | 14.0 |  | --conf-polarize: molecules within this distance / Å carry induced dipoles (self-consistent); the others polarize to first order (0 = whole cluster, slow) |
+| `--sampling-target` | 10.0 |  | target standard error (meV) of the conformational σ: the report says how many molecules it needs |
 | `--sites` |  |  | _sites.csv of site-disorder: write <out>_sites.csv with the conformational term added |
 | `--quiet` |  |  | Less output |
 | `--out` |  |  | output prefix |
@@ -1715,13 +1756,13 @@ Usage: `mobility_tool theta [-h] [--log LOG] [--state STATE] [--film FILM] [--re
 
 Vapour-deposition MD of a doped film (GROMACS): host(s) and emitter in the doping ratio deposited batch by batch on a frozen substrate; writes the force field, mdp, recipe and run_film.bat
 
-Usage: `mobility_tool film-setup [-h] --guest-itp GUEST_ITP --guest-geom GUEST_GEOM [--host-itp [HOST_ITP ...]] [--host-geom [HOST_GEOM ...]] [--host-ratio HOST_RATIO] [--wt WT] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--T-sub T_SUB] [--T-final T_FINAL] [--cool-ps COOL_PS] [--T-mol T_MOL] [--v-dep V_DEP] [--final-ps FINAL_PS] [--outdir OUTDIR] [--seed SEED] [--cg] [--nonbond NONBOND] [--dt DT] [--speedup SPEEDUP] [--tg-exp TG_EXP] [--tg-model TG_MODEL]`
+Usage: `mobility_tool film-setup [-h] --guest-itp GUEST_ITP --guest-geom GUEST_GEOM [--host-itp [HOST_ITP ...]] [--host-geom [HOST_GEOM ...]] [--host-ratio HOST_RATIO] [--wt WT] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--T-sub T_SUB] [--T-final T_FINAL] [--cool-ps COOL_PS] [--T-mol T_MOL] [--v-dep V_DEP] [--final-ps FINAL_PS] [--outdir OUTDIR] [--seed SEED] [--cg] [--nonbond NONBOND] [--dt DT] [--speedup SPEEDUP] [--tg-exp TG_EXP] [--tg-model TG_MODEL] [--insert {random,grid}] [--grid GRID] [--thermostats {1,2}] [--new-cool-ps NEW_COOL_PS] [--seeds SEEDS]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
-| `--guest-itp` (required) |  |  | Sobtop itp of the emitter |
+| `--guest-itp` (required) |  |  | GROMACS itp of the emitter |
 | `--guest-geom` (required) |  |  | geometry of the emitter in the itp atom order (fchk / xyz / log / gro) |
-| `--host-itp` |  |  | Sobtop itp of the host(s); leave out for a neat film of the --guest molecule (e.g. a transport material) |
+| `--host-itp` |  |  | GROMACS itp of the host(s); leave out for a neat film of the --guest molecule (e.g. a transport material) |
 | `--host-geom` |  |  | geometries of the host(s), same order |
 | `--host-ratio` |  |  | molar ratio of co-hosts, e.g. 1,1 |
 | `--wt` | 3.0 |  | emitter concentration / wt%% |
@@ -1743,6 +1784,11 @@ Usage: `mobility_tool film-setup [-h] --guest-itp GUEST_ITP --guest-geom GUEST_G
 | `--speedup` |  |  | CG time-scale factor from cg-speedup (reports the effective all-atom time) |
 | `--tg-exp` |  |  | measured Tg / K: with --tg-model, T-sub and T-final are scaled to the same T/Tg in the model |
 | `--tg-model` |  |  | Tg of the force field or CG model / K (bulk-run, tg-fit) |
+| `--insert` | random | random, grid | where new molecules are dropped: random x, y, or grid (above the least filled columns of the box, the film grows evenly) |
+| `--grid` | 4 |  | columns per side for --insert grid (4: 4 × 4) |
+| `--thermostats` | 1 | 1, 2 | 1: whole film at T-sub; 2: film at T-sub and each new batch cooled from T-mol to T-sub |
+| `--new-cool-ps` |  |  | cooling time of a new batch with --thermostats 2 / ps (default: --cycle-ps) |
+| `--seeds` | 1 |  | number of independent films (seeds) with the same recipe, in seed_01 … under --outdir |
 
 <a id="cmd-film-run"></a>
 
@@ -2032,7 +2078,7 @@ Usage: `mobility_tool exciton [-h] --cif CIF [--cutoff CUTOFF] [--charges CHARGE
 
 Transport regime from a CIF: 2\|J\|/λ, phonon σ_J/\|J\|, interlayer coupling, π frontier orbitals -> recommended model and command (a few seconds)
 
-Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--json JSON] cif`
+Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] cif`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -2047,6 +2093,7 @@ Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [-
 | `--uq-samples` | 20000 |  | Monte Carlo samples of --uq |
 | `--lam-rel` | 0.1 |  | Relative uncertainty of λ for --uq |
 | `--seed` |  |  | Random seed of --uq |
+| `--eht-scale` | bench |  | scale of the built-in EHT couplings: bench (default: k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration), hc4 (2.87 / 2.14, as before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, or an eht-scale-fit model JSON / adaptive (its hydrocarbon factor exp(a0) is used); the --uq error model is shifted by ln(k / k_bench) |
 | `--json` |  |  | Write the full result to this JSON file |
 
 <a id="cmd-tlt"></a>
@@ -2072,7 +2119,7 @@ Usage: `mobility_tool tlt [-h] [--carrier {hole,electron}] [--sigma SIGMA] [--ht
 | `--local-modes` |  |  | reorg-decomp mode files of the carrier (neutral and charged state): TLT again with the polaron narrowing of the fast modes and σ_E of the slow modes |
 | `--split-cm` |  |  | --local-modes: fast / slow split: a value in cm⁻¹, npj (default, max(J_max, 2k_BT), npj Comput. Mater. 2022) or kT (k_BT/hc) |
 | `--min-cm` |  |  | --local-modes: leave out modes softer than this / cm⁻¹ (default 0: keep all; e.g. 30 for hindered gas-phase torsions) |
-| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.87, k_e = 2.14 from the B3LYP benchmark, as in diagnose), one number or 'k_h,k_e' from your own DFT calibration |
+| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration, as in diagnose), hc4 (2.87 / 2.14, the four-hydrocarbon factors before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, adaptive (element- and distance-aware factor per dimer) or a model JSON of eht-scale-fit |
 | `--lam` |  |  | reorganization energy / eV of the carrier: check the transport regime first (2\|J\|/λ with the benchmark-scaled EHT couplings, as in diagnose) and warn when TLT does not apply |
 | `--diagnose` |  |  | JSON written by diagnose --json: check the regime with its result (overrides --lam) |
 | `--optcond` |  |  | also compute the optical conductivity μ(ω) (Kubo formula with the same Hamiltonians): displaced Drude peak in the THz range, comparable with terahertz / infrared spectra |
@@ -2215,7 +2262,7 @@ Usage: `mobility_tool ceds [-h] --cif CIF [--project PROJECT] [--monomer MONOMER
 | `--al-mu-draws` | 30 |  | Posterior draws propagating the surface uncertainty to the TLT mobility after convergence (0 = off) |
 | `--al-surfaces` |  |  | run / md: use the GP surfaces fitted by this active-learning task (overrides other sources) |
 | `--force` |  |  | al: continue even if the previous round has unfinished configurations |
-| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.87, k_e = 2.14 from the B3LYP benchmark, as in diagnose), one number or 'k_h,k_e' from your own DFT calibration (run / md / traj / phonons with --source eht or --eht-fallback) |
+| `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration, as in diagnose), hc4 (2.87 / 2.14, the four-hydrocarbon factors before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, adaptive (element- and distance-aware factor per dimer) or a model JSON of eht-scale-fit (run / md / traj / phonons with --source eht or --eht-fallback) |
 
 <a id="cmd-polar"></a>
 
@@ -2549,9 +2596,9 @@ Usage: `mobility_tool bde-read [-h] --s0 S0 [--cation CATION] [--anion ANION] [-
 
 ### `refractive`
 
-Refractive indices n_o (in-plane) and n_e (film normal) of an amorphous film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks)
+Refractive indices n_o (in-plane) and n_e (film normal) of an amorphous film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks, or per-molecule Thole with the tensor Clausius–Mossotti relation)
 
-Usage: `mobility_tool refractive [-h] --polar POLAR [--mw MW] [--density DENSITY] [--density-json DENSITY_JSON] [--film FILM] [--resname RESNAME] [--fit-atoms FIT_ATOMS] [--max-rmsd MAX_RMSD] [--S S] [--theta THETA] [--write-nk WRITE_NK] [--write-nk-e WRITE_NK_E] [--e0 E0] [--lam LAM] [--td TD] [--gamma GAMMA] [--lineshape {gauss,lorentz}] [--td-shift TD_SHIFT] [--e-bg E_BG] [--profile PROFILE] [--out OUT]`
+Usage: `mobility_tool refractive [-h] --polar POLAR [--mw MW] [--density DENSITY] [--density-json DENSITY_JSON] [--film [FILM ...]] [--thole] [--thole-fit {iso,full}] [--trim TRIM] [--wavelength WAVELENGTH] [--max-mol MAX_MOL] [--resname RESNAME] [--fit-atoms FIT_ATOMS] [--max-rmsd MAX_RMSD] [--S S] [--theta THETA] [--write-nk WRITE_NK] [--write-nk-e WRITE_NK_E] [--e0 E0] [--lam LAM] [--td TD] [--gamma GAMMA] [--lineshape {gauss,lorentz}] [--td-shift TD_SHIFT] [--e-bg E_BG] [--profile PROFILE] [--out OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -2559,7 +2606,12 @@ Usage: `mobility_tool refractive [-h] --polar POLAR [--mw MW] [--density DENSITY
 | `--mw` |  |  | molar mass / g mol⁻¹ (default from the geometry) |
 | `--density` |  |  | film density / g cm⁻³ |
 | `--density-json` |  |  | bulk.json (bulk-run) or film-density JSON |
-| `--film` |  |  | MD film (.gro, film-setup atom order): orientation of every molecule |
+| `--film` |  |  | MD film (.gro, film-setup atom order): orientation of every molecule; with --thole also several films, a film directory or a seeds directory |
+| `--thole` |  |  | polarizability of every molecule in its own film conformation (atomic Thole model calibrated on the --polar result) and tensor Clausius–Mossotti relation; surface layers left out |
+| `--thole-fit` | full | iso, full | --thole calibration: iso (mean polarizability) or full (also the three principal values) |
+| `--trim` | 1.0 |  | --thole: film surface layers left out at the bottom and top / nm |
+| `--wavelength` | 620.0 |  | --thole: wavelength of the result / nm, with --td or --e0 (ellipsometry is often quoted at 620) |
+| `--max-mol` |  |  | --thole: at most this many molecules per frame (0: all) |
 | `--resname` |  |  | --film: residue name of the molecule |
 | `--fit-atoms` |  |  | atom numbers (1-based, e.g. 1-24) of the rigid core used to orient flexible molecules (default: heavy atoms) |
 | `--max-rmsd` | 1.5 |  | largest fit RMSD / Å accepted for --film (default 1.5) |
@@ -2708,11 +2760,11 @@ Usage: `mobility_tool tg-calib [-h] [--ref [REF ...]] [--table TABLE] [--predict
 
 Order parameters of the molecular axes in a film (long axis, plane normal S_z, depth profile), as in Scherer 2024
 
-Usage: `mobility_tool order [-h] [--resname RESNAME] [--atoms ATOMS] [--frames FRAMES] [--trim-bottom TRIM_BOTTOM] [--trim-top TRIM_TOP] [--slabs SLABS] [--T T] [--out OUT] film`
+Usage: `mobility_tool order [-h] [--resname RESNAME] [--atoms ATOMS] [--frames FRAMES] [--trim-bottom TRIM_BOTTOM] [--trim-top TRIM_TOP] [--slabs SLABS] [--T T] [--out OUT] film [film ...]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
-| `film` (required) |  |  | film structure (.gro / .pdb, several frames allowed) |
+| `film` (required) |  |  | film structure (.gro / .pdb, several frames allowed); several films or a seeds directory of film-setup --seeds: mean ± standard deviation over the seeds |
 | `--resname` |  |  | residue name (default: the most common one) |
 | `--atoms` |  |  | atom numbers within the residue for the axes, e.g. the conjugated core 1-24 (default: heavy atoms) |
 | `--frames` |  |  | frame numbers (0-based), e.g. 0,5,10 (default: all) |
@@ -3031,11 +3083,11 @@ Usage: `mobility_tool cg-backmap [-h] --species SPECIES [SPECIES ...] [--library
 
 Spontaneous orientation polarization and surface potential (mV/nm) of a deposited film from the MD charges
 
-Usage: `mobility_tool gsp [-h] [--film-dir FILM_DIR] [--charges [CHARGES ...]] [--eps EPS] [--trim TRIM] [--dz DZ] [--thickness THICKNESS] [--out OUT] [film]`
+Usage: `mobility_tool gsp [-h] [--film-dir FILM_DIR] [--charges [CHARGES ...]] [--eps EPS] [--trim TRIM] [--dz DZ] [--thickness THICKNESS] [--out OUT] [film ...]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
-| `film` (required) |  |  | film frames (.gro; default final_frames.gro of --film-dir) |
+| `film` (required) |  |  | film frames (.gro; default final_frames.gro of --film-dir); several films or a seeds directory of film-setup --seeds: mean ± standard deviation |
 | `--film-dir` |  |  | film-setup directory: charges from its itp files |
 | `--charges` |  |  | NAME=file with the charges of residue NAME (itp, Gaussian output or one value per line) |
 | `--eps` | 3.0 |  | electronic permittivity that screens the potential (≈ n², e.g. from refractive) |
@@ -3173,6 +3225,35 @@ Usage: `mobility_tool film-network [-h] --sites SITES --pairs PAIRS [--lam LAM [
 | `--no-ablation` |  |  | skip the comparison with uncorrelated energies |
 | `--temperatures` |  |  | μ(T) of the largest networks at these temperatures / K, fitted like experimental data (GDM σ, Arrhenius E_a) without the finite-size error of the film, e.g. 200 225 250 275 300 325 350 |
 | `--out` |  |  | prefix of the JSON and figures |
+
+<a id="cmd-film-units"></a>
+
+### `film-units`
+
+Hopping units inside molecules: split molecules of weakly coupled units (e.g. two triarylamine halves) into units with unit energies, intramolecular and intermolecular unit couplings; sites and pairs CSV for film-kmc
+
+Usage: `mobility_tool film-units [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] --units RES=SPEC [RES=SPEC ...] --sites SITES --pairs PAIRS [--frames FRAMES] [--carriers {hole,electron} [{hole,electron} ...]] [--radius RADIUS] [--eps-scale EPS_SCALE] [--z-period {none,box}] [--induction] [--induction-inner INDUCTION_INNER] [--unit-lambda RES=SPEC [RES=SPEC ...]] [--lambda-json LAMBDA_JSON] [--export-fragments EXPORT_FRAGMENTS] [--no-loc] [--quiet] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--gro` (required) |  |  | same .gro as site-disorder and film-couplings |
+| `--species` (required) |  |  | as in site-disorder |
+| `--units` (required) |  |  | units per residue: RES=auto (split at sp³ carbons) or atom ranges RES=1-40;41-80 |
+| `--sites` (required) |  |  | _sites.csv of site-disorder (molecule level) |
+| `--pairs` (required) |  |  | _pairs.csv of film-couplings (neighbour list and images) |
+| `--frames` |  |  | last N frames of each .gro (0 = all; as site-disorder) |
+| `--carriers` | ['hole', 'electron'] | hole, electron | carrier types to compute |
+| `--radius` | 20.0 |  | environment radius / Å of the localization term |
+| `--eps-scale` | 1.0 |  | scale of the EHT unit-energy differences (EHT usually underestimates conformational shifts) |
+| `--z-period` | none | none, box | box: 3D-periodic bulk glass |
+| `--induction` |  |  | localization term with induction: the charge of each unit in the polarizable environment (Thole, as site-disorder) instead of the permanent-charge potential only |
+| `--induction-inner` | 10.0 |  | --induction: molecules within this distance / Å are polarized self-consistently, the others to first order |
+| `--unit-lambda` |  |  | reorganization energy of the units: RES=λ (eV, all units), RES=λ1,λ2 (one per unit) or RES=neutral_freq,ion_freq (frequency outputs of the molecule: atom decomposition of λ scaled by the ion charge on each unit; needs --lambda-json). Writes <out>_lambda.json for film-kmc |
+| `--lambda-json` |  |  | JSON of film-lambda (λ, λ_out, gas-phase levels): the unit λ replace the molecular λ in a copy (<out>_lambda.json) |
+| `--export-fragments` |  |  | write capped unit fragments (H on the cut bonds) to this folder, for a four-point λ of each unit (reorg-gen) |
+| `--no-loc` |  |  | leave out the electrostatic localization term (charge change on one unit instead of the whole molecule); for comparison |
+| `--quiet` |  |  | Less output |
+| `--out` |  |  | prefix of the outputs (default film_units) |
 
 <a id="cmd-film-kmc-mc"></a>
 
@@ -3324,6 +3405,446 @@ Usage: `mobility_tool case [-h] [--to TO] [--force] [--dir DIR] [--only ONLY] [-
 | `--quiet` |  |  | run: do not print the output of the steps |
 | `--reference` |  |  | compare: use the bundled reference results |
 | `--out` |  |  | compare: also write the results as a csv for bench-ref |
+
+<a id="cmd-exp-compare"></a>
+
+### `exp-compare`
+
+Measured optical data against the predictions: PL / absorption / PLE / phosphorescence spectra (peak, FWHM, onset, Stokes shift, shape overlap), decay curves (one or two exponentials, rates with the PLQY) and ellipsometry n, k; text exports of the instruments are read directly
+
+Usage: `mobility_tool exp-compare [-h] [--pl PL] [--abs ABS] [--ple PLE] [--phos PHOS] [--decay DECAY] [--irf IRF] [--nk NK] [--plqy PLQY] [--phi-prompt PHI_PROMPT] [--calc-spectrum CALC_SPECTRUM] [--calc-abs CALC_ABS] [--calc-pl CALC_PL] [--calc-phos CALC_PHOS] [--calc-td CALC_TD] [--td-fwhm TD_FWHM] [--td-shift TD_SHIFT] [--calc-rates CALC_RATES] [--temp TEMP] [--calc-nk CALC_NK] [--abs-band {lowest,max}] [--baseline {auto,edge,none}] [--time-unit {,ps,ns,us,ms,s}] [--nexp {1,2}] [--fit-start FIT_START] [--fit-end FIT_END] [--shift] [--unit {nm,eV}] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--pl` |  |  | measured PL (fluorescence) spectrum; FILE@N or FILE@name picks a column |
+| `--abs` |  |  | measured absorption (absorbance or transmittance) spectrum |
+| `--ple` |  |  | measured PL excitation spectrum (compared with the calculated absorption) |
+| `--phos` |  |  | measured phosphorescence spectrum (low temperature or delayed gate) |
+| `--decay` |  |  | measured PL decay (time, counts) |
+| `--irf` |  |  | instrument response of the decay (same time axis): reconvolution fit |
+| `--nk` |  |  | measured n, k (ellipsometry export: wavelength or energy, n, k; or n_o, k_o, n_e, k_e) |
+| `--plqy` |  |  | measured PLQY (0–1): rate constants from the decay |
+| `--phi-prompt` |  |  | measured prompt part of the PLQY (default: from the intensity fractions of the fit) |
+| `--calc-spectrum` |  |  | CSV of the spectrum command (E_eV, absorption, fluorescence, phosphorescence) |
+| `--calc-abs` |  |  | calculated absorption as a table (x, intensity) |
+| `--calc-pl` |  |  | calculated emission as a table (x, intensity) |
+| `--calc-phos` |  |  | calculated phosphorescence as a table (x, intensity) |
+| `--calc-td` |  |  | Gaussian or ORCA excited-state output: vertical excitations broadened into an absorption spectrum |
+| `--td-fwhm` | 0.3 |  | --calc-td: Gaussian FWHM / eV |
+| `--td-shift` |  |  | --calc-td: shift of the excitation energies / eV |
+| `--calc-rates` |  |  | JSON of tadf, tvcf or emitter-report (k_r, k_ISC, k_RISC, τ, PLQY) |
+| `--temp` | 300.0 |  | temperature / K of the calculated rates |
+| `--calc-nk` |  |  | refractive JSON (with --e0 or --td) or n k table (--write-nk) |
+| `--abs-band` | lowest | lowest, max | absorption band compared: the lowest-energy band (S0→S1) or the strongest |
+| `--baseline` | auto | auto, edge, none | baseline of measured spectra: auto (emission: lowest points; absorption: none), edge, none |
+| `--time-unit` |  | , ps, ns, us, ms, s | time unit of the decay when the header does not say |
+| `--nexp` | 2 | 1, 2 | largest number of exponentials fitted |
+| `--fit-start` |  |  | start of the fitted range / ns (default: maximum) |
+| `--fit-end` |  |  | end of the fitted range / ns |
+| `--shift` |  |  | figure: move each calculated band onto the measured peak |
+| `--unit` | nm | nm, eV | x axis of the spectra figure |
+| `--out` |  |  | prefix of the outputs (default exp_compare) |
+
+<a id="cmd-solvato"></a>
+
+### `solvato`
+
+Solvatochromism and host polarity: absorption and emission peaks, Stokes shift and ΔE_ST in solvents or rigid hosts from the ground- and excited-state dipoles (reaction field in a spherical cavity); fit of a measured solvent series (Lippert–Mataga)
+
+Usage: `mobility_tool solvato [-h] [--s0 S0] [--s1 S1] [--mu-g MU_G] [--mu-e MU_E] [--td-s0 TD_S0] [--td-s1 TD_S1] [--e-abs E_ABS] [--e-em E_EM] [--e-t1 E_T1] [--t1-mode {none,le,ct}] [--mu-t MU_T] [--solvents SOLVENTS] [--host HOST] [--relax RELAX] [--electronic] [--radius RADIUS] [--mass MASS] [--density DENSITY] [--exp EXP] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--s0` |  |  | ground-state output (Gaussian / ORCA): dipole and geometry |
+| `--s1` |  |  | excited-state output with the relaxed S1 density (TD optimization): dipole and geometry |
+| `--mu-g` |  |  | ground-state dipole / D (\|μ\| or x,y,z) instead of --s0 |
+| `--mu-e` |  |  | excited-state dipole / D (\|μ\| or x,y,z) instead of --s1 |
+| `--td-s0` |  |  | TD output at the S0 geometry: vertical absorption energy of S1 |
+| `--td-s1` |  |  | TD output at the S1 geometry: vertical emission energy (and T1) |
+| `--e-abs` |  |  | gas-phase vertical absorption energy / eV |
+| `--e-em` |  |  | gas-phase vertical emission energy / eV |
+| `--e-t1` |  |  | gas-phase T1 energy / eV (for ΔE_ST) |
+| `--t1-mode` | none | none, le, ct | dipole of T1: le = like the ground state (locally excited), ct = like S1 (charge transfer) |
+| `--mu-t` |  |  | T1 dipole / D (\|μ\| or x,y,z), overrides --t1-mode |
+| `--solvents` |  |  | comma list of solvents or name:eps:n (default: eight solvents from cyclohexane to acetonitrile) |
+| `--host` |  |  | rigid film hosts: zeonex, ps, pmma or name:eps:n |
+| `--relax` | 1.0 |  | fraction of the orientational relaxation around the excited state (1 solution; < 1 for rigid films) |
+| `--electronic` |  |  | include the electronic polarization term ½(μ_e² − μ_g²)R(n²) (by default part of the constant gas → solution offset) |
+| `--radius` |  |  | cavity radius / Å (default from the molar volume) |
+| `--mass` |  |  | molar mass / g/mol (default from the geometry) |
+| `--density` | 1.0 |  | density for the cavity volume / g/cm³ |
+| `--exp` |  |  | measured series: CSV with solvent, abs, pl (nm or eV) [, eps, n] |
+| `--out` |  |  | prefix of the outputs (default solvato) |
+
+<a id="cmd-pl-aniso"></a>
+
+### `pl-aniso`
+
+Fluorescence anisotropy: r₀ from the angle between the absorbing and emitting transition dipoles, Perrin depolarization in solvents and energy-migration depolarization in doped films against the concentration; comparison with measured r
+
+Usage: `mobility_tool pl-aniso [-h] [--abs-log ABS_LOG] [--em-log EM_LOG] [--abs-state ABS_STATE] [--beta BETA] [--tau TAU] [--solvents SOLVENTS] [--temp TEMP] [--volume VOLUME] [--mass MASS] [--mol-density MOL_DENSITY] [--wt WT] [--r0-homo R0_HOMO] [--film-density FILM_DENSITY] [--theta THETA] [--walks WALKS] [--seed SEED] [--exp-r EXP_R] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--abs-log` |  |  | TD output at the S0 geometry (absorbing state) |
+| `--em-log` |  |  | TD output at the S1 geometry (emitting state S1) |
+| `--abs-state` | 1 |  | excited state of the absorption (1 = S1, 2 = S2 …) |
+| `--beta` |  |  | angle between the two dipoles / degree instead of the outputs |
+| `--tau` |  |  | fluorescence lifetime / ns (prompt component) |
+| `--solvents` |  |  | comma list of solvents (viscosity from the built-in table) or name:eps:n:eta |
+| `--temp` | 298.15 |  | temperature / K |
+| `--volume` |  |  | molecular volume / Å³ (default M/ρ) |
+| `--mass` |  |  | molar mass / g/mol (default from the geometry) |
+| `--mol-density` | 1.1 |  | density for the molecular volume / g/cm³ |
+| `--wt` |  |  | weight fractions of the film series / wt%, comma list |
+| `--r0-homo` |  |  | Förster radius between identical molecules / nm (from fret) |
+| `--film-density` | 1.18 |  | film density / g/cm³ (PMMA 1.18) |
+| `--theta` |  |  | horizontal dipole ratio Θ of the film (default isotropic) |
+| `--walks` | 2000 |  | random walks per concentration |
+| `--seed` | 1 |  | random seed |
+| `--exp-r` |  |  | measured anisotropies: CSV with sample, r [, wt_percent, viscosity_cP, tau_ns] |
+| `--out` |  |  | prefix of the outputs (default pl_aniso) |
+
+<a id="cmd-cif-substitute"></a>
+
+### `cif-substitute`
+
+Isostructural substitution: replace side groups of a measured crystal by new groups (alkyl, branched alkyl, phenyl, cyclohexyl, phenylalkyl … or an xyz fragment), conformer search and relaxation of the groups, the molecule and the cell with a van der Waals force field, baseline correction from the parent; structures of not-yet-made molecules of a series for transfer integrals and mobility
+
+Usage: `mobility_tool cif-substitute [-h] [--ref REF] [--list] [--groups] [--cut CUT] [--group GROUP] [--out OUT] [--name NAME] [--seeds SEEDS] [--relax-seeds RELAX_SEEDS] [--keep KEEP] [--max-iter MAX_ITER] [--fixed-cell] [--no-angles] [--no-baseline] cif`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `cif` (required) |  |  | CIF of the measured parent crystal |
+| `--ref` | 1 |  | reference molecule (from 1); its symmetry copies are changed the same way |
+| `--list` |  |  | list the atoms and side groups that can be cut, then stop |
+| `--groups` |  |  | list the group names, then stop |
+| `--cut` | auto |  | bonds A-B to cut (atom numbers of the reference molecule, from --list; comma list), or auto = side groups on the largest ring system |
+| `--group` |  |  | new group(s), comma list: Cn, sec:a,b, br:a,b, tBu, Ph, PhCn, Cy6, ChxCn, 4-Hep, 2EH … or a .xyz fragment with a dummy atom X; one structure per group |
+| `--out` |  |  | output folder (default <cif>_subst) |
+| `--name` |  |  | stem of the output files (default: CIF name) |
+| `--seeds` | 40 |  | random conformers of the group tried (plus a 30° grid) |
+| `--relax-seeds` | 6 |  | best seeds relaxed in the fixed cell |
+| `--keep` | 3 |  | conformers relaxed with the cell; alternatives within 1 kcal/mol are written too |
+| `--max-iter` | 200 |  | steps per relaxation |
+| `--fixed-cell` |  |  | keep the parent cell (only the groups and the molecule move) |
+| `--no-angles` |  |  | relax only the cell lengths |
+| `--no-baseline` |  |  | do not remove the force-field cell error found on the parent |
+
+<a id="cmd-ml-calib"></a>
+
+### `ml-calib`
+
+Calibrate computed mobilities against measured ones (Δ-learning on log μ: offset, linear, ridge on descriptors, Gaussian process), judged by leave-one-out cross-validation, with jackknife+ prediction intervals for new materials; regime-weighted consensus of TLT and hopping results as the physics baseline
+
+Usage: `mobility_tool ml-calib [-h] [--baseline {auto,calc,consensus,tlt,hop}] [--features FEATURES] [--models MODELS] [--coverage COVERAGE] [--cv {loo,group}] [--monotone MONOTONE] [--apply APPLY] [--out OUT] table`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `table` (required) |  |  | CSV: name, mu_exp (empty for materials to predict), mu_calc or mu_tlt + mu_hop (+ p_tlt or j_over_lambda), optional mu_exp_sd and descriptor columns (J, sigma_J, lambda …) |
+| `--baseline` | auto | auto, calc, consensus, tlt, hop | physics baseline: auto = mu_calc, else the TLT/hopping consensus, else the one given |
+| `--features` |  |  | descriptor columns for ridge / gp (comma list; default: every numeric column that is not reserved) |
+| `--models` |  |  | models to compare (default raw,scale,linear,ridge,gp; those with too few data are skipped) |
+| `--coverage` | 0.8 |  | nominal coverage of the prediction intervals |
+| `--cv` | loo | loo, group | cross-validation for the model choice: loo (leave one material out) or group (leave one family out; column group / family / scaffold) |
+| `--monotone` |  |  | sign constraints of ridge coefficients, e.g. 'D_eff:+,sigma_over_J:-' (a descriptor may only act in the given direction) |
+| `--apply` |  |  | saved model (JSON of an earlier run) applied to the table |
+| `--out` |  |  | prefix of the outputs (default <table>_mlcalib) |
+
+<a id="cmd-crystal-bench"></a>
+
+### `crystal-bench`
+
+Molecular-crystal mobility benchmark: a folder of CIF files → built-in EHT couplings, dynamic disorder from the measured displacement parameters, transient-localization and hopping mobilities → table against the built-in measured values → ml-calib
+
+Usage: `mobility_tool crystal-bench [-h] [--list] [--checklist CHECKLIST] [--exp EXP] [--carrier {auto,hole,electron,both}] [--lambda-dir LAMBDA_DIR] [--lambda-table LAMBDA_TABLE] [--lam LAM] [--planes PLANES] [--temp TEMP] [--cutoff CUTOFF] [--eht-scale EHT_SCALE] [--sigma SIGMA] [--no-adp] [--htau HTAU] [--realizations REALIZATIONS] [--include-b] [--include-max] [--include-crosscheck] [--frontier {auto,pi,plain}] [--disorder {auto,major}] [--min-minor MIN_MINOR] [--cv {group,loo}] [--monotone MONOTONE] [--coverage COVERAGE] [--no-calib] [--out OUT] [folder]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `folder` (required) |  |  | folder with one <name>.cif per crystal (names as in --list) |
+| `--list` |  |  | print the built-in measured values with sources |
+| `--checklist` |  |  | with --list: write the structure download checklist (CSV) |
+| `--exp` |  |  | own measured values (CSV: name, carrier, mu_exp, mu_exp_sd, kind, direction, method, T_K, source, level) replacing or adding to the built-in ones |
+| `--carrier` | auto | auto, hole, electron, both | auto = the carriers measured in the reference set |
+| `--lambda-dir` |  |  | folder of <name>_lambda.json from the reorganization-energy step |
+| `--lambda-table` |  |  | CSV name, lambda_hole, lambda_electron (eV) |
+| `--lam` |  |  | one reorganization energy (eV) for crystals without one |
+| `--planes` |  |  | transport plane per crystal, e.g. 'naphthalene=ab,rubrene=bc' (default: the plane with the strongest projected couplings) |
+| `--temp` | 300.0 |  | temperature (K) |
+| `--cutoff` | 4.0 |  | neighbour search cutoff (Å) |
+| `--eht-scale` | bench |  | scale of the built-in EHT couplings (default bench) |
+| `--sigma` |  |  | one σ_J/\|J\| for all crystals instead of the ADP value |
+| `--no-adp` |  |  | do not use displacement parameters (σ_J/J = 0.3) |
+| `--htau` | 5.0 |  | ħ/τ of the transient-localization model (meV) |
+| `--realizations` | 8 |  | disorder realizations per TLT run |
+| `--include-b` |  |  | also calibrate on level-B values |
+| `--include-max` |  |  | also calibrate on best-device values (×1.8 spread) |
+| `--include-crosscheck` |  |  | also calibrate on the cross-check crystals of earlier papers |
+| `--frontier` | auto | auto, pi, plain | frontier orbitals: auto = check every molecule (a lone-pair σ HOMO/LUMO is replaced by the π orbital, near-degenerate π orbitals give an effective coupling), pi = π orbitals only, plain = HOMO/LUMO as before v2.14 |
+| `--disorder` | auto | auto, major | disordered CIFs: auto = ensemble of the disorder variants (hopping ⟨J²⟩, static spread added to the TLT disorder), major = main component only (as before v2.14) |
+| `--min-minor` | 0.1 |  | smallest occupancy of a minor disorder component that enters the ensemble (default 0.10) |
+| `--cv` | group | group, loo | cross-validation of the ml-calib step: group = leave one family (BQQDI, ADT, BTBT …) out (default), loo = leave one crystal out |
+| `--monotone` |  |  | sign constraints of the ml-calib ridge model, e.g. 'D_eff:+' |
+| `--coverage` | 0.8 |  | nominal coverage of the prediction intervals |
+| `--no-calib` |  |  | only the table, no ml-calib step |
+| `--out` |  |  | prefix of the outputs (default crystal_bench) |
+
+<a id="cmd-dep-scan"></a>
+
+### `dep-scan`
+
+Substrate-temperature scan of vapour-deposited films in one directory: coarse-grained deposition at the same T/Tg for several T_sub and seeds → back-mapping → S_z, Δn, Θ, surface potential (mean ± standard deviation) → rate model and one report figure
+
+Usage: `mobility_tool dep-scan [-h] [--cg-itp CG_ITP] [--mapping MAPPING] [--nonbond NONBOND] [--aa-itp AA_ITP] [--aa-geom AA_GEOM] [--library [LIBRARY ...]] [--ff-top FF_TOP] [--tg-exp TG_EXP] [--tg-aa TG_AA] [--tg-calib TG_CALIB] [--tg-cg TG_CG] [--T-sub T_SUB] [--seeds SEEDS] [--seed SEED] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--final-ps FINAL_PS] [--T-mol T_MOL] [--new-cool-ps NEW_COOL_PS] [--v-dep V_DEP] [--grid GRID] [--speedup SPEEDUP] [--polar POLAR] [--td TD] [--e0 E0] [--wavelength WAVELENGTH] [--charges CHARGES] [--eps EPS] [--fit-atoms FIT_ATOMS] [--trim TRIM] [--max-mol MAX_MOL] [--exp EXP] [--only ONLY] [--stages STAGES] [--partial] [--force] [--gmx GMX] [--nt NT] [--out OUT] {setup,run,scripts,status,report} dir`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `action` (required) |  | setup, run, scripts, status, report | setup: write the scan; run: everything still missing (resumable); scripts: cluster job scripts; status: progress; report: table, rate model and figure |
+| `dir` (required) |  |  | scan directory |
+| `--cg-itp` |  |  | CG itp of cg-bonded (or the _lj.itp of cg-lj) |
+| `--mapping` |  |  | _mapping.json of cg-map |
+| `--nonbond` |  |  | nonbond_params.itp of cg-lj or cg-ibi |
+| `--aa-itp` |  |  | all-atom itp of the molecule (back-mapping, charges for the surface potential) |
+| `--aa-geom` |  |  | all-atom geometry in the itp atom order |
+| `--library` |  |  | all-atom MD frames as conformer library for the back-mapping (recommended for flexible molecules) |
+| `--ff-top` |  |  | all-atom topol.top with [ defaults ] / [ atomtypes ] when the itp has none |
+| `--tg-exp` |  |  | measured Tg (K, suffix C for °C) |
+| `--tg-aa` |  |  | instead of --tg-exp for a new molecule: all-atom Tg (K or tg-fit JSON), calibrated with --tg-calib |
+| `--tg-calib` |  |  | tg-calib JSON for --tg-aa |
+| `--tg-cg` |  |  | Tg of the CG model (K or tg-fit JSON) |
+| `--T-sub` |  |  | experimental substrate temperatures / K, e.g. 280,300,320, or fractions of Tg, e.g. 0.75Tg,0.85Tg (default 0.75–0.95 Tg in five steps) |
+| `--seeds` | 3 |  | independent films per temperature |
+| `--seed` | 1 |  | first random seed |
+| `--n` | 600 |  | molecules per film |
+| `--box` | 10 |  | lateral box / nm (one value: square) |
+| `--per-cycle` | 4 |  | molecules per batch |
+| `--cycle-ps` | 2000.0 |  | CG time per batch / ps (surface relaxation time; check that S_z no longer changes with it) |
+| `--final-ps` | 2000.0 |  | relaxation of the finished film / ps |
+| `--T-mol` |  |  | temperature of new molecules / K (default 1.25 × Tg of the CG model) |
+| `--new-cool-ps` |  |  | cooling time of a new batch / ps (default: --cycle-ps) |
+| `--v-dep` | 0.1 |  | approach velocity / nm ps⁻¹ |
+| `--grid` | 4 |  | insertion grid (columns per side) |
+| `--speedup` |  |  | CG time-scale factor of cg-speedup (reported only) |
+| `--polar` |  |  | Gaussian polar output: Δn with per-molecule Thole polarizabilities |
+| `--td` |  |  | Gaussian TD output: Θ of the S1 transition dipole and Δn at --wavelength |
+| `--e0` |  |  | instead of --td: oscillator energy / eV for Δn at --wavelength |
+| `--wavelength` | 620.0 |  | wavelength of Δn / nm |
+| `--charges` |  |  | charges for the surface potential (default: --aa-itp) |
+| `--eps` | 3.0 |  | electronic permittivity screening the surface potential |
+| `--fit-atoms` |  |  | rigid core for Θ (atom numbers, e.g. 1-24) |
+| `--trim` | 1.0 |  | surface layers left out at the bottom and top / nm |
+| `--max-mol` |  |  | Δn: at most this many molecules per frame (0: all) |
+| `--exp` |  |  | measured values: CSV with T_sub_K and any of S_z, dn, gsp_mV_nm, theta (source column optional) |
+| `--only` |  |  | run: one temperature or one film, e.g. T300 or T300/seed_01 |
+| `--stages` | deposit,backmap,analyse |  | run: stages, comma separated |
+| `--partial` |  |  | run: analyse a temperature before all its films are back-mapped |
+| `--force` |  |  | run: redo the analysis |
+| `--gmx` | gmx |  | GROMACS command |
+| `--nt` | 8 |  | threads of mdrun |
+| `--out` |  |  | report: prefix of the report files (default DIR/depscan_report) |
+
+<a id="cmd-orca-read"></a>
+
+### `orca-read`
+
+Check ORCA files: excited states (TDA, double hybrid with the (D) correction), ground-state energy, spin–orbit couplings, and .hess files for spectrum / tadf
+
+Usage: `mobility_tool orca-read [-h] [--out OUT] files [files ...]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `files` (required) |  |  | ORCA outputs and/or .hess files |
+| `--out` |  |  | write the vertical energies of the first output as energies.json (tadf --energies; adiabatic energies: dh-energies) |
+
+<a id="cmd-orca-soc"></a>
+
+### `orca-soc`
+
+ORCA DOSOC output → SOC table for tadf --soc-file (root-sum-square of the components, components kept)
+
+Usage: `mobility_tool orca-soc [-h] [--map MAP] [--out OUT] output`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `output` (required) |  |  | ORCA output containing SOC matrix elements (TDA with DOSOC) |
+| `--map` |  |  | state-match JSON: relabel the states of this calculation as those of the reference calculation |
+| `--out` |  |  | table to write (default <output>_soc.csv) |
+
+<a id="cmd-dh-energies"></a>
+
+### `dh-energies`
+
+Adiabatic S1, T1, T2, T3 energies from single points at the S0, S1 and T1 geometries (double hybrid TDA with (D), or any excited-state method) → energies.json
+
+Usage: `mobility_tool dh-energies [-h] --at-s0 AT_S0 [--at-s1 AT_S1] [--at-t1 AT_T1] [--definition {B,A}] [--zpe-s0 ZPE_S0] [--zpe-s1 ZPE_S1] [--zpe-t1 ZPE_T1] [--write-zpe] [--n-triplets N_TRIPLETS] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--at-s0` (required) |  |  | single point at the S0 geometry (ORCA / Gaussian output, or a table 'E0 <Eh>', 'S1 <eV>', 'T1 <eV>') |
+| `--at-s1` |  |  | single point at the S1 geometry |
+| `--at-t1` |  |  | single point at the T1 geometry |
+| `--definition` | B | B, A | B: lowest value over the S1 and T1 geometries; A: each state at its own minimum |
+| `--zpe-s0` |  |  | Hessian of S0 (.hess, fchk or freq log) → zero-point energies |
+| `--zpe-s1` |  |  | Hessian of S1 |
+| `--zpe-t1` |  |  | Hessian of T1 |
+| `--write-zpe` |  |  | write E00 (with ZPE) as E_S1, E_T1 … (for comparison with the 0–0 band; the rates need the electronic energies) |
+| `--n-triplets` | 3 |  | triplets to report (T1 … Tn) |
+| `--out` | energies.json |  | Output file |
+
+<a id="cmd-state-match"></a>
+
+### `state-match`
+
+Match excited states between two calculations (other geometry, program or method) by wavefunction overlaps with signs: CIS-type determinant overlap, transition-density overlap or NTO overlap
+
+Usage: `mobility_tool state-match [-h] --a-wfn A_WFN --a-states A_STATES --b-wfn B_WFN --b-states B_STATES [--method {wf,tden,nto}] [--min-overlap MIN_OVERLAP] [--no-align] [--figure] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--a-wfn` (required) |  |  | reference: Gaussian fchk or Molden file (ORCA: orca_2mkl name -molden) |
+| `--a-states` (required) |  |  | reference: Gaussian TD output or ORCA TDA output |
+| `--b-wfn` (required) |  |  | second calculation: fchk or Molden file |
+| `--b-states` (required) |  |  | second calculation: TD / TDA output |
+| `--method` | wf | wf, tden, nto | wf: determinant overlap (signed); tden: transition-density overlap (signed); nto: leading NTO pairs (unsigned) |
+| `--min-overlap` | 0.5 |  | pairs below this \|overlap\| are flagged weak |
+| `--no-align` |  |  | do not superimpose B on A (same orientation) |
+| `--figure` |  |  | heat map of \|overlap\| |
+| `--out` |  |  | JSON to write (default state_match.json) |
+
+<a id="cmd-calib"></a>
+
+### `calib`
+
+Calibration centre: map of every predicted property against measurement (commands, built-in measured values, error targets, missing data) and, for a project folder, the calibration status found in the outputs of crystal-bench, ml-calib, theta-calib, tg-calib, bench-ref, bench-run, risc-rank and exp-compare
+
+Usage: `mobility_tool calib [-h] [--list] [--area {,transport,film,optics,device}] [--out OUT] [folder]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `folder` (required) |  |  | project folder to scan for calibration results (without it only the map is printed) |
+| `--list` |  |  | print the calibration map also when a folder is scanned |
+| `--area` |  | , transport, film, optics, device | only this area |
+| `--out` |  |  | prefix of the JSON, CSV and Markdown report (default <folder>/calib_status) |
+
+<a id="cmd-tadf-snap"></a>
+
+### `tadf-snap`
+
+Excited states of the emitters on MD snapshots of a host–guest film: embedded TDA + SOC jobs (point charges of the environment) per molecule and frame, then the table of S1, T1, T2, SOC for tadf-ens
+
+Usage: `mobility_tool tadf-snap [-h] [--gro GRO [GRO ...]] [--species SPECIES [SPECIES ...]] [--res RES] [--frames FRAMES] [--every EVERY] [--n-mol N_MOL] [--program {orca,gaussian}] [--level LEVEL] [--nroots NROOTS] [--embed EMBED] [--gas] [--z-period Z_PERIOD] [--nproc NPROC] [--maxcore MAXCORE] [--mem MEM] [--export EXPORT] [--read READ] [--out OUT] [--json JSON]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--gro` |  |  | MD frames (multi-frame .gro) of the doped film |
+| `--species` |  |  | RES=folder for every residue (as site-disorder: geometry and neutral ESP charges) |
+| `--res` |  |  | residue name of the emitter |
+| `--frames` |  |  | use the last N frames (0: all) |
+| `--every` | 1 |  | every n-th frame |
+| `--n-mol` |  |  | number of emitter molecules (random, the same in every frame; 0: all) |
+| `--program` | orca | orca, gaussian | program of the jobs (orca: TDA with DOSOC; gaussian: energies only) |
+| `--level` | wB97X-D3 def2-SVP RIJCOSX def2/J |  | method line of the jobs |
+| `--nroots` | 6 |  | singlet and triplet roots |
+| `--embed` | 15.0 |  | radius of the point-charge environment / Å (0: gas phase only) |
+| `--gas` |  |  | also the same geometry without point charges (conformational part vs environment part) |
+| `--z-period` |  |  | film periodicity in z, as site-disorder |
+| `--nproc` | 8 |  | processors per job |
+| `--maxcore` | 3000 |  | ORCA memory per core / MB |
+| `--mem` | 8GB |  | Gaussian memory |
+| `--export` |  |  | folder of the jobs (default tadf_snap) |
+| `--read` |  |  | read the finished jobs of this folder → table |
+| `--out` |  |  | table to write with --read (default <folder>/snapshots_states.csv) |
+| `--json` |  |  | statistics as JSON (with --read) |
+
+<a id="cmd-tadf-ens"></a>
+
+### `tadf-ens`
+
+Rates of an emitter in a disordered film: k_RISC averaged over the distribution of ΔE_ST and SOC (not the rate at the mean gap), ensemble transient PL, stretched exponential of the delayed fluorescence, comparison with measured TRPL
+
+Usage: `mobility_tool tadf-ens [-h] [--nominal NOMINAL] [--gap-mean GAP_MEAN] [--lam LAM] [--soc SOC] [--soc-scale SOC_SCALE] [--kr KR] [--k-ic K_IC] [--k-t K_T] [--temp TEMP] [--frames-as {auto,static,dynamic}] [--excitation {optical,electrical}] [--samples SAMPLES] [--res RES] [--exp-trpl EXP_TRPL] [--time-unit TIME_UNIT] [--out OUT] table`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `table` (required) |  |  | table of tadf-snap (site, frame, S1, T1, T2, soc_s1t1, soc_s1t2, fosc), any table with dEST (+ soc) columns, a film-sites JSON, or sigma:mean=0.12,gap=0.03,soc=0.5,soc_rel=0.3 |
+| `--nominal` |  |  | tadf JSON of the same emitter: its rates are scaled per configuration (keeps the full vibronic calculation); otherwise Marcus rates |
+| `--gap-mean` |  |  | replace the mean ΔE_ST by this value / eV (e.g. the adiabatic value of dh-energies) and keep the spread |
+| `--lam` |  |  | S1↔T1 reorganization energy / eV (default: from --nominal, else 0.15) |
+| `--soc` |  |  | S1–T1 SOC / cm⁻¹ for tables without a SOC column |
+| `--soc-scale` | 1.0 |  | scale every SOC (e.g. a level-of-theory correction) |
+| `--kr` | 100000000.0 |  | S1 radiative rate / s⁻¹ (scaled per molecule by f·E² when the table has fosc) |
+| `--k-ic` |  |  | S1 non-radiative rate / s⁻¹ |
+| `--k-t` |  |  | T1 decay to S0 (phosphorescence + non-radiative) / s⁻¹ |
+| `--temp` | 300.0 |  | temperature / K |
+| `--frames-as` | auto | auto, static, dynamic | auto: frames of one molecule are averaged (fast exchange), molecules form the static ensemble; static: every row is its own molecule; dynamic: everything averaged |
+| `--excitation` | optical | optical, electrical | optical (S1) or electrical (25 % S1, 75 % T1) |
+| `--samples` | 2000 |  | molecules drawn for sigma: |
+| `--res` |  |  | residue of the emitter in a film-sites JSON |
+| `--exp-trpl` |  |  | measured transient PL (time, counts) to compare with |
+| `--time-unit` |  |  | time unit of --exp-trpl when the header does not say (ns, us, ms) |
+| `--out` |  |  | prefix of the outputs (default tadf_ens) |
+
+<a id="cmd-photo-bench"></a>
+
+### `photo-bench`
+
+Measured photophysics of MR-TADF and inverted-gap emitters (peak, FWHM, k_r, k_RISC, delayed lifetime with article, host, temperature and grade); computed vs measured, and k_RISC calibration with intervals for new emitters
+
+Usage: `mobility_tool photo-bench [-h] [--list] [--write WRITE] [--class {all,MR,INVEST}] [--grades GRADES] [--calc CALC] [--calibrate] [--predict PREDICT] [--features FEATURES] [--soc SOC] [--lam LAM] [--temp TEMP] [--coverage COVERAGE] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--list` |  |  | list the reference values with their sources |
+| `--write` |  |  | write the reference set as CSV |
+| `--class` | all | all, MR, INVEST | emitter class |
+| `--grades` | AB |  | grades to use (A, AB) |
+| `--calc` |  |  | computed values: CSV name[,host],k_risc,k_r,tau_d_us,peak_nm,fwhm_nm,dEST_eV |
+| `--calibrate` |  |  | learn the systematic error of k_RISC (leave-one-out, intervals); without --calc a Marcus baseline from the measured ΔE_ST is used |
+| `--predict` |  |  | new emitters: CSV name,k_risc (computed) or dEST_eV, medium, host_heavy |
+| `--features` |  |  | descriptors (default dEST_eV,film,host_heavy) |
+| `--soc` | 0.5 |  | SOC of the Marcus baseline / cm⁻¹ |
+| `--lam` | 0.15 |  | λ of the Marcus baseline / eV |
+| `--temp` | 300.0 |  | temperature of the Marcus baseline when the row has none / K |
+| `--coverage` | 0.8 |  | nominal coverage of the intervals |
+| `--out` |  |  | prefix of the outputs (default photo_bench) |
+
+<a id="cmd-cif-audit"></a>
+
+### `cif-audit`
+
+Crystal structure check before a mobility calculation: disorder variants as a dimer ensemble (⟨J⟩, √⟨J²⟩, static spread), frontier orbitals (lone-pair σ HOMO/LUMO, near-degenerate π orbitals, element weights), effective number of coupled neighbours D_eff, advice; optional Gaussian jobs of the strongest dimers for eht-scale-fit
+
+Usage: `mobility_tool cif-audit [-h] [--cutoff CUTOFF] [--eht-scale EHT_SCALE] [--min-minor MIN_MINOR] [--export-calib EXPORT_CALIB] [--n-top N_TOP] [--method METHOD] [--basis BASIS] [--out OUT] cif`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `cif` (required) |  |  | CIF file or folder of CIF files |
+| `--cutoff` | 4.0 |  | neighbour search cutoff (Å) |
+| `--eht-scale` | bench |  | scale of the built-in EHT couplings (default bench) |
+| `--min-minor` | 0.1 |  | smallest occupancy of a minor disorder component that enters the ensemble |
+| `--export-calib` |  |  | folder for Gaussian dimer-projection jobs of the strongest dimers (one subfolder per crystal with calib.json) — input of eht-scale-fit |
+| `--n-top` | 4 |  | with --export-calib: dimers per crystal |
+| `--method` | B3LYP |  | with --export-calib: DFT functional |
+| `--basis` | 6-31G(d) |  | with --export-calib: basis set |
+| `--out` |  |  | prefix of the outputs (default <name>_audit or cif_audit) |
+
+<a id="cmd-eht-scale-fit"></a>
+
+### `eht-scale-fit`
+
+Fit the adaptive EHT scale ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) to DFT dimer couplings (element weights ρ_E of the frontier π orbital, shortest contact d_min), leave-one-crystal-out error against one constant factor
+
+Usage: `mobility_tool eht-scale-fit [-h] [--table TABLE] [--builtin] [--ridge RIDGE] [--no-distance] [--name NAME] [--out OUT] [folder]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `folder` (required) |  |  | folder of cif-audit --export-calib jobs with finished Gaussian fchk files |
+| `--table` |  |  | CSV: name, xyz (dimer, A first), n_a, J_hole, J_electron (DFT, meV) |
+| `--builtin` |  |  | add the four-hydrocarbon benchmark of the program paper |
+| `--ridge` | 1.0 |  | ridge pull of the element coefficients towards 0 |
+| `--no-distance` |  |  | no contact-distance term (b = 0) |
+| `--name` |  |  | name stored in the model |
+| `--out` |  |  | model JSON (default eht_scale_model.json) |
 
 <a id="cmd-gui"></a>
 

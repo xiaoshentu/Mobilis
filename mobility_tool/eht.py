@@ -434,3 +434,131 @@ def pi_frontier(mono, symbols, coords, threshold=0.5, window=6):
 def clear_cache():
     _MONO_CACHE.clear()
     _MONO_CACHE_BYTES[0] = 0
+
+
+# ----------------------------------------------------------------------------------------------
+# v2.14: frontier check (lone pair / near degeneracy) and element weights of the frontier orbitals
+# ----------------------------------------------------------------------------------------------
+DEG_TOL = 0.10            # eV: orbitals within this distance of the frontier π orbital count as near-degenerate
+LP_ELEMENTS = ("N", "O", "S", "Se", "F", "Cl", "Br", "I", "P")
+
+
+def element_weights(mono, symbols, idx):
+    """Share of each element in the orbital(s) idx (squared coefficients per atom, normalized; 0–1)."""
+    C = np.asarray(mono["C"])[:, np.atleast_1d(idx)]
+    w = (C ** 2).sum(1)
+    out = {}
+    for sh in mono["shells"]:
+        n = NSPH[sh["l"]]
+        el = symbols[sh["atom"]]
+        out[el] = out.get(el, 0.0) + float(w[sh["offset"]:sh["offset"] + n].sum())
+    tot = sum(out.values()) or 1.0
+    return {k: v / tot for k, v in out.items()}
+
+
+def frontier_check(mono, symbols, coords, deg_tol=DEG_TOL, threshold=0.5, window=6):
+    """π character of HOMO/LUMO, the frontier π orbitals, lone-pair flags and near-degenerate π partners.
+
+    Returns {'hole': {...}, 'electron': {...}}, each with
+        plain        index of HOMO (LUMO)
+        pi           index of the highest occupied (lowest empty) π orbital
+        shift        pi − plain (0 when the frontier orbital is π)
+        pi_char      π character of the plain frontier orbital
+        lone_pair    True when the plain frontier orbital is not π and lies mainly on N/O/S/... (σ lone pair)
+        set          indices used for the effective coupling: the π orbital plus π orbitals within deg_tol of it
+        gap_eV       energy distance from the π frontier to the next π orbital on the same side
+        weights      element weights of the π frontier orbital
+    """
+    f = pi_character(mono, symbols, coords)
+    e = np.asarray(mono["e"])
+    n = mono["nocc"]
+    ih, il, _ = pi_frontier(mono, symbols, coords, threshold, window)
+    out = {}
+    for car, plain, pi, step in (("hole", n - 1, ih, -1), ("electron", n, il, 1)):
+        w_plain = element_weights(mono, symbols, plain)
+        hetero = sum(v for k, v in w_plain.items() if k in LP_ELEMENTS)
+        lone = bool(f[plain] < threshold and hetero > 0.2)
+        same = [k for k in (range(pi - 1, max(pi - 1 - window, -1), -1) if step < 0 else
+                            range(pi + 1, min(pi + 1 + window, len(e))))
+                if f[k] >= threshold]
+        partners = [k for k in same if abs(e[k] - e[pi]) < deg_tol]
+        gap = float(abs(e[same[0]] - e[pi])) if same else None
+        out[car] = {"plain": int(plain), "pi": int(pi), "shift": int(pi - plain), "pi_char": float(f[plain]),
+                    "pi_char_selected": float(f[pi]), "lone_pair": lone, "hetero_weight": float(hetero),
+                    "set": [int(pi)] + [int(k) for k in partners], "gap_eV": gap,
+                    "weights": element_weights(mono, symbols, pi)}
+    return out
+
+
+def frontier_note(chk):
+    """Short warnings (English; translated by the interface) for a frontier_check result."""
+    notes = []
+    for car, lab in (("hole", "HOMO"), ("electron", "LUMO")):
+        c = chk[car]
+        if c["shift"]:
+            kind = "a lone-pair (σ) orbital" if c["lone_pair"] else "not a π orbital"
+            notes.append(f"{car}: the built-in {lab} is {kind} (π character {c['pi_char']:.2f}); "
+                         f"the π orbital {lab}{c['shift']:+d} is used")
+        if len(c["set"]) > 1:
+            notes.append(f"{car}: {len(c['set'])} near-degenerate π orbitals (within {DEG_TOL * 1000:.0f} meV); "
+                         "effective coupling √(Σ J_ij² / n²) used")
+    return notes
+
+
+def _phase(mono, sym, xyz, idx, ref):
+    """+1 / −1: sign of the overlap of orbital idx of mono with orbital ref[3] of the reference molecule ref =
+    (mono, symbols, coords, index) — makes the arbitrary eigenvector sign of two variants of one molecule agree."""
+    if ref is None:
+        return 1.0
+    rm, _, _, ri = ref
+    sab, _ = _coupling_block(rm, mono)
+    s = float(rm["C"][:, ri] @ sab @ mono["C"][:, idx])
+    return -1.0 if s < 0 else 1.0
+
+
+def auto_couplings(atoms_a, atoms_b, charge_a=0, charge_b=0, deg_tol=DEG_TOL, mode="auto", ref_a=None, ref_b=None,
+                   **kw):
+    """Couplings with the frontier choice of frontier_check (mode 'auto'), the π orbitals only ('pi', no
+    degeneracy treatment) or the plain HOMO/LUMO ('plain'). Returns {'hole': J_meV, 'electron': J_meV, 'check': ...}.
+    For a set of near-degenerate orbitals the sign is the one of the coupling between the two leading π orbitals.
+    ref_a / ref_b (atoms of a reference variant of the same molecules, e.g. the main disorder component): the orbital
+    signs are aligned with those of the reference, so that couplings of different variants can be averaged."""
+    sa, xa = [a[0] for a in atoms_a], [a[1:] for a in atoms_a]
+    sb, xb = [a[0] for a in atoms_b], [a[1:] for a in atoms_b]
+    A = monomer(sa, xa, charge_a, **kw)
+    B = monomer(sb, xb, charge_b, **kw)
+    ca_, cb_ = frontier_check(A, sa, xa, deg_tol), frontier_check(B, sb, xb, deg_tol)
+    sab, hab = _coupling_block(A, B, **kw)
+    out = {"check": ca_}
+    refs = (ref_a, ref_b)
+    for car in ("hole", "electron"):
+        if mode == "plain":
+            ka, kb = [ca_[car]["plain"]], [cb_[car]["plain"]]
+        elif mode == "pi":
+            ka, kb = [ca_[car]["pi"]], [cb_[car]["pi"]]
+        else:
+            ka, kb = ca_[car]["set"], cb_[car]["set"]
+        a0, b0 = ka[0], kb[0]
+        cA, cB = A["C"][:, a0], B["C"][:, b0]
+        j, s_ = float(cA @ hab @ cB), float(cA @ sab @ cB)
+        ea, eb = float(A["e"][a0]), float(B["e"][b0])
+        j0 = (j - 0.5 * (ea + eb) * s_) / (1 - s_ ** 2)
+        if refs[0] is not None or refs[1] is not None:
+            ra, rb = (_ref_orbital(r, car, mode, deg_tol, **kw) if r is not None else None for r in refs)
+            j0 *= _phase(A, sa, xa, a0, ra) * _phase(B, sb, xb, b0, rb)
+        if len(ka) > 1 or len(kb) > 1:
+            jm = multi_orbital_coupling(A["C"][:, ka], A["e"][ka], B["C"][:, kb], B["e"][kb], sab, hab)
+            out[car] = 1000.0 * (jm if j0 >= 0 else -jm)
+        else:
+            out[car] = 1000.0 * j0
+        out[car + "_n_orb"] = max(len(ka), len(kb))
+    return out
+
+
+def _ref_orbital(atoms, car, mode, deg_tol, **kw):
+    """(monomer, symbols, coords, leading frontier index) of a reference molecule for _phase."""
+    sy, xy = [a[0] for a in atoms], [a[1:] for a in atoms]
+    m = monomer(sy, xy, 0, **kw)
+    c = frontier_check(m, sy, xy, deg_tol)[car]
+    idx = c["plain"] if mode == "plain" else c["pi"]
+    return m, sy, xy, idx

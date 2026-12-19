@@ -68,7 +68,34 @@ SCS-CC2) 的结果可以写成表格 `S1 2.84` / `T1 2.70` 作为 `--hl-vert`。
 
 第 4 步的 SOC 作业同时给出各位移结构上的 T1、T2 能量。`ht-read` 由它们求 T1–T2 的线性振动耦合 λ_k，并写出
 `ht_soc/ht_sv.csv` (二阶耦合 V(S1,T2) λ_k / ΔE)；`tadf --ht-sv ht_soc/ht_sv.csv` 把它加到 S1–T1 耦合中。
-它与直接耦合的相对符号不能由能量确定，程序用多组随机符号给出平均值与范围。
+只用能量时，它与直接耦合的相对符号不能确定，程序用多组随机符号给出平均值与范围。
+
+**确定符号 (v2.11)**：生成作业时加 `--overlap` (Gaussian 额外写 fchk；ORCA 用 `--program orca`，写 TDA + DOSOC 输入并在脚本中
+转出 Molden 文件)，读取时加 `--overlap`：
+
+```
+python -m mobility_tool ht-gen --fchk S1.fchk --kind soc --top 40 --program orca --overlap --out ht_soc
+python -m mobility_tool ht-read ht_soc --pair S1,T1 --overlap
+```
+
+程序把每个位移结构的 T1、T2 波函数与参考结构做行列式重叠，得到带符号的 λ_k；ORCA 给出 SOC 的复数分量时，还把二阶耦合分成
+与 ⟨S1|H_SO|T1⟩ 平行 (与直接耦合干涉) 和垂直 (只相加) 两部分。`ht_sv.csv` 第一行标有 `signs=fixed`，`tadf` 读到后给出确定的
+k_ISC、k_RISC，而不是范围。只有 SOC 模长时 (`coherence=unknown`)，各模之间的相对符号已确定，只剩一个整体符号，程序给出两种
+情况。
+
+## 6b. ORCA 双杂化能量、倒置能隙与跨构型态匹配 (v2.11)
+
+- `orca-read 输出.out --out energies.json`：检查 ORCA 输出 (TDA 激发态、双杂化 TDA 加 (D) 校正后的能量、基态总能量、SOC、
+  .hess 的虚频与零点能)，并把竖直激发能写成 energies.json。
+- `dh-energies --at-s0 S0_sp.out --at-s1 S1_sp.out --at-t1 T1_sp.out --out energies.json`：绝热能量按定义 B 组合：
+  E_X = min over S1/T1 结构 [E0(g) − E0(S0)] + ω_X(g)，并列出三个结构上的对照值；`--zpe-s0/--zpe-s1/--zpe-t1` (fchk 或 .hess)
+  另外给出 E00。tadf 用电子绝热能量 (默认)，因为速率计算本身已包含零点能。
+- `orca-soc 输出.out`：DOSOC 结果 → `--soc-file` 表 (各分量平方和开根号，同时保留复数分量)。
+- `state-match --a-wfn S0.molden --a-states S0.out --b-wfn T1.molden --b-states T1.out`：不同结构上的激发态按波函数重叠
+  一一对应 (也可用跃迁密度或 NTO)，发现态的顺序交换；结果可给 `orca-soc --map`，把 SOC 表的态标签换成参考结构的标签。
+- ΔE_ST < 0 (倒置能隙) 时，`tadf` 的 RISC 取自关联函数 (放热)，ISC 按细致平衡 (吸热)；三重态按能量从低到高排序；
+  同时输出“倒置能隙下的延迟荧光”诊断：平衡常数、光激发与电激发下的发光产率、三重态收集效率、S1/T1 预平衡与 Marcus 活化能。
+  `--balance on` 在正常能隙时也用细致平衡给出吸热方向。
 
 ## 7. 速率与动力学
 

@@ -140,9 +140,90 @@ def cmd_bde_read(a):
 
 
 # ------------------------------------------------------------------------------------------------ refractive
+REFR_KEYS = ("n_o", "n_e", "n_iso", "birefringence", "vuks_birefringence", "S_long_alpha", "N_cm-3")
+
+
+def _refractive_thole(a, RF, alpha, sym, X, M):
+    """refractive --thole: per-molecule Thole tensors in the film conformations, tensor Clausius–Mossotti."""
+    from . import filmoptics as FT
+    from . import seedagg as SA
+    if not sym:
+        raise SystemExit("--thole needs the geometry of the polarizability job (Gaussian output with archive, fchk "
+                         "or ORCA output)")
+    films = []
+    for f in a.film:
+        got, miss = SA.expand([f])
+        films += got
+        for d in miss:
+            print(f"[note] {d}: no finished film, skipped")
+    if not films:
+        raise SystemExit("--thole needs --film (film frames, film directory or seeds directory)")
+    cal = FT.calibrate(sym, X, np.asarray(alpha) * FT.BOHR3_A3, a.thole_fit)
+    w_r, w_m = cal["principal_ref"], cal["principal_model"]
+    print(f"Thole model calibrated on {a.polar} ({cal['mode']}): atomic α × {cal['scale']:.3f}, damping a = "
+          f"{cal['a']:.2f}")
+    print(f"  principal α / Å³: reference {w_r[0]:.1f}, {w_r[1]:.1f}, {w_r[2]:.1f}; Thole {w_m[0]:.1f}, {w_m[1]:.1f}, "
+          f"{w_m[2]:.1f} (anisotropy {cal['anisotropy_ref']:.1f} → {cal['anisotropy_model']:.1f})")
+    if cal["mode"] == "iso" and abs(cal["anisotropy_model"] - cal["anisotropy_ref"]) > 0.15 * cal["anisotropy_ref"]:
+        print("[note] the molecular anisotropy differs by more than 15 %: --thole-fit full fits it as well")
+    td = None
+    if a.td:
+        td = RF.read_td_states(a.td)
+        if a.td_shift:
+            td["E_eV"] = np.asarray(td["E_eV"], float) + a.td_shift
+    factor = FT.dispersion_factor(a.wavelength, a.e0, td, np.asarray(alpha), a.gamma, a.e_bg, a.lineshape)
+    lam_txt = (f"{a.wavelength:g} nm (α × {factor:.3f} from " + ("the excited states" if td else "E0") + ")") \
+        if (a.e0 or td) else "long wavelength (static α; give --td or --e0 for a wavelength)"
+    N_given = rho_N = None
+    if a.density:
+        rho_N = a.density * RF.N_A / M
+        N_given = rho_N
+    per = []
+    for lab, f in films:
+        r = FT.analyse_film(f, sym, cal, a.resname or None, None, 10 * a.trim, 10 * a.trim, N_given, factor,
+                            a.profile or None, a.max_mol or None)
+        r["label"] = lab
+        per.append(r)
+        if r["thin_film"]:
+            print(f"[note] {lab}: film too thin to leave out {a.trim:g} nm at each surface; all molecules used (the "
+                  "density from the film is then too low: give --density)")
+        print(f"  {lab}: {r['molecules_per_frame']:.0f} interior molecules × {r['frames']} frames, N = "
+              f"{r['N_cm-3']:.3e} cm⁻³" + ("" if N_given else " (from the film)") + f", S(long α axis) "
+              f"{r['S_long_alpha']:+.3f}: n_o {r['n_o']:.4f}, n_e {r['n_e']:.4f}, Δn {r['birefringence']:+.4f}")
+    print(f"Tensor Clausius–Mossotti at {lam_txt}:")
+    agg = SA.aggregate(per, REFR_KEYS)
+    if len(per) > 1:
+        print(f"  {len(per)} films (seeds), mean ± standard deviation:")
+    print(f"  n_o = {SA.fmt(agg['n_o'], 4, False)},  n_e = {SA.fmt(agg['n_e'], 4, False)}")
+    print(f"  Δn = n_e − n_o = {SA.fmt(agg['birefringence'], 4)}   (Vuks form with the same tensors: "
+          f"{SA.fmt(agg['vuks_birefringence'], 4)})")
+    print("  Δn < 0: molecules on average lying flat; > 0: standing")
+    prefix = _out(a, "refractive")
+    out = {"method": "thole", "polar": a.polar, "calibration": {k: v for k, v in cal.items() if k != "alpha"},
+           "wavelength_nm": a.wavelength if (a.e0 or td) else None, "factor": factor, "M_g_mol": M,
+           "density_g_cm3": a.density, "trim_nm": a.trim, "films": per, "aggregate": agg, "n_seeds": len(per)}
+    out.update({k: agg[k]["mean"] for k in REFR_KEYS})
+    out.update({k + "_sd": agg[k]["sd"] for k in REFR_KEYS})
+    if a.profile and len(per) == 1 and per[0].get("depth_profile"):
+        out["depth_profile"] = per[0]["depth_profile"]
+    for r in per:
+        r.pop("all", None)
+    json.dump(out, open(prefix + ".json", "w", encoding="utf-8"), indent=1, default=float)
+    msg = f"Wrote {prefix}.json"
+    if a.write_nk:
+        RF.write_nk(a.write_nk, agg["n_o"]["mean"])
+        msg += f", {a.write_nk} (n_o)"
+    if a.write_nk_e:
+        RF.write_nk(a.write_nk_e, agg["n_e"]["mean"])
+        msg += f", {a.write_nk_e} (n_e)"
+    print(msg)
+
+
 def cmd_refractive(a):
     """In-plane and out-of-plane refractive indices of an amorphous film (Lorentz–Lorenz / Vuks)."""
     from . import refractive as RF
+    if isinstance(a.film, str):                         # called with a namespace of an older version
+        a.film = [a.film] if a.film else []
     alpha, sym, X = RF.read_polar(a.polar)
     w, _ = RF.principal(alpha)
     print(f"{a.polar}: α principal values {w[0]:.1f}, {w[1]:.1f}, {w[2]:.1f} bohr³ (isotropic {w.mean():.1f} bohr³ = "
@@ -154,6 +235,15 @@ def cmd_refractive(a):
         from .gaussian_io import MASSES
         M = float(sum(MASSES[s] for s in sym))
         print(f"  molar mass from the geometry: {M:.2f} g/mol")
+    if getattr(a, "thole", False):
+        if a.density is None and a.density_json:
+            d = json.load(open(a.density_json, encoding="utf-8"))
+            a.density = d.get("density_interior_g_cm3") or d.get("density_g_cm3")
+        return _refractive_thole(a, RF, alpha, sym, X, M)
+    if a.film:
+        if len(a.film) > 1 or os.path.isdir(a.film[0]):
+            raise SystemExit("several films or a film directory: use --thole")
+        a.film = a.film[0]
     rho = a.density
     if rho is None and a.density_json:
         d = json.load(open(a.density_json, encoding="utf-8"))
@@ -535,13 +625,25 @@ def add_parsers(sub):
     p.set_defaults(func=cmd_bde_read)
 
     p = sub.add_parser("refractive", help="Refractive indices n_o (in-plane) and n_e (film normal) of an amorphous "
-                       "film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks)")
+                       "film from the polarizability, density and orientation (Lorentz–Lorenz / Vuks, or per-molecule Thole with "
+                       "the tensor Clausius–Mossotti relation)")
     p.add_argument("--polar", required=True, help="Gaussian polar output (e.g. job 12 of batch1-gen --transport) or "
                    "fchk, or ORCA polarizability output")
     p.add_argument("--mw", type=float, default=None, help="molar mass / g mol⁻¹ (default from the geometry)")
     p.add_argument("--density", type=float, default=None, help="film density / g cm⁻³")
     p.add_argument("--density-json", default="", help="bulk.json (bulk-run) or film-density JSON")
-    p.add_argument("--film", default="", help="MD film (.gro, film-setup atom order): orientation of every molecule")
+    p.add_argument("--film", nargs="*", default=[], help="MD film (.gro, film-setup atom order): orientation of every "
+                   "molecule; with --thole also several films, a film directory or a seeds directory")
+    p.add_argument("--thole", action="store_true",
+                   help="polarizability of every molecule in its own film conformation (atomic Thole model calibrated "
+                        "on the --polar result) and tensor Clausius–Mossotti relation; surface layers left out")
+    p.add_argument("--thole-fit", choices=["iso", "full"], default="full",
+                   help="--thole calibration: iso (mean polarizability) or full (also the three principal values)")
+    p.add_argument("--trim", type=float, default=1.0, help="--thole: film surface layers left out at the bottom and "
+                   "top / nm")
+    p.add_argument("--wavelength", type=float, default=620.0,
+                   help="--thole: wavelength of the result / nm, with --td or --e0 (ellipsometry is often quoted at 620)")
+    p.add_argument("--max-mol", type=int, default=0, help="--thole: at most this many molecules per frame (0: all)")
     p.add_argument("--resname", default="", help="--film: residue name of the molecule")
     p.add_argument("--fit-atoms", default="", help="atom numbers (1-based, e.g. 1-24) of the rigid core used to orient flexible molecules (default: heavy atoms)")
     p.add_argument("--max-rmsd", type=float, default=1.5, help="largest fit RMSD / Å accepted for --film (default 1.5)")

@@ -205,7 +205,7 @@ def check_gui(study):
         assert app.mob_tab.gate_lab.cget("text")                       # hint to diagnose first
         dlg = GB.DiagnoseDialog.open(app)
         assert dlg.cif.var.get() == cif
-        dlg.lam_h.set("0.092")
+        dlg.lam_h.set("0.06")         # v2.14.1: clear TL case (with 0.092 the 19-crystal EHT error leaves P(TL) < 0.9)
         dlg.lam_e.set("0.13")
         dlg.phon.set(False)                                            # fast: no lattice dynamics
         dlg.cars.set("仅空穴")

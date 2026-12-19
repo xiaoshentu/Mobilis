@@ -123,7 +123,10 @@ def pretty_spacegroup(sg):
     return out
 
 
-def read_cif(path):
+def read_cif(path, disorder=None):
+    """disorder (v2.14): None = main component (disorder group 1 or occupancy ≥ 0.5, as before); a dict
+    {assembly: group} keeps the given group of each disorder assembly (e.g. {'A': '2'}) and the main group elsewhere.
+    The returned dict has 'disorder_info': [{'assembly', 'groups': {group: mean occupancy}, 'n_atoms': {group: n}}]."""
     text = Path(path).read_text(errors="ignore")
     blocks = re.split(r"(?im)^data_", text)
     text = next((b for b in blocks if "_atom_site_fract_x" in b.lower()), text)
@@ -147,6 +150,16 @@ def read_cif(path):
     h = site["heads"]
     get = lambda row, k: row[h.index(k)] if k in h else None  # noqa: E731
     atoms, partial, dropped = [], [], 0
+    info = {}
+    for row in site["rows"]:
+        g_ = (get(row, "_atom_site_disorder_group") or ".").strip()
+        if g_ in (".", "?"):
+            continue
+        asm_ = (get(row, "_atom_site_disorder_assembly") or ".").strip()
+        o_ = _num(get(row, "_atom_site_occupancy") or 1) or 1.0
+        d_ = info.setdefault(asm_, {})
+        d_.setdefault(g_.lstrip("-"), []).append(o_)
+    choice = {str(k): str(v) for k, v in (disorder or {}).items()}
     for row in site["rows"]:
         sym = get(row, "_atom_site_type_symbol") or get(row, "_atom_site_label")
         sym = re.match(r"[A-Za-z]{1,2}", sym).group(0)
@@ -155,7 +168,12 @@ def read_cif(path):
             sym = sym[0]
         occ = _num(get(row, "_atom_site_occupancy") or 1) or 1.0
         grp = (get(row, "_atom_site_disorder_group") or ".").strip()
-        if grp not in (".", "?", "1") or occ < 0.5:
+        asm = (get(row, "_atom_site_disorder_assembly") or ".").strip()
+        if grp not in (".", "?") and asm in choice:
+            if grp.lstrip("-") != choice[asm]:
+                dropped += 1
+                continue
+        elif grp not in (".", "?", "1") or occ < 0.5:
             dropped += 1
             continue
         if occ < 1.0:
@@ -163,7 +181,7 @@ def read_cif(path):
         frac = [_num(get(row, k)) for k in ("_atom_site_fract_x", "_atom_site_fract_y", "_atom_site_fract_z")]
         atoms.append((sym, np.array(frac)))
 
-    if partial or dropped:
+    if (partial or dropped) and not choice:
         shown = ", ".join(partial[:6]) + (" …" if len(partial) > 6 else "")
         warnings.append(f"无序：保留主组分 (disorder group 1 或占有率 ≥ 0.5)，略去 {dropped} 个次要位置"
                         + (f"；{len(partial)} 个保留原子的占有率 < 1 ({shown})" if partial else ""))
@@ -196,7 +214,10 @@ def read_cif(path):
     return {"cell": cell, "lattice": lat, "symbols": syms, "frac": np.array(fracs), "n_symops": len(ops),
             "spacegroup": " ".join(sg.split()),
             "symops": [tuple(np.asarray(x, float).tolist() for x in _parse_symop(o)) for o in ops],
-            "warnings": warnings}
+            "warnings": warnings,
+            "disorder_info": [{"assembly": a_, "groups": {g_: float(np.mean(v_)) for g_, v_ in sorted(d_.items())},
+                               "n_atoms": {g_: len(v_) for g_, v_ in sorted(d_.items())}}
+                              for a_, d_ in sorted(info.items())]}
 
 
 # ----------------------------------------------------------------------------------------------

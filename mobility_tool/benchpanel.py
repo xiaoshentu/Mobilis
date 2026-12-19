@@ -35,10 +35,10 @@ REFERENCE = [
     ("TLT μ from GP surfaces (128 DFT dimers)", "< 0.3% for both carriers", "pentacene, v1.21"),
     ("DFT points to convergence (π-stack / T-shaped pair)", "≈ 22 / 32 (local scan: 286)", "rubrene, v1.16"),
     ("EHT × k against B3LYP J_max, hole: ln error", f"{D.EHT_ERR['hole'][0]:+.3f} ± {D.EHT_ERR['hole'][1]:.3f}",
-     "naphthalene, anthracene, α-perylene, phenanthrene"),
+     "19 crystals (k_h 2.27, k_e 2.67), v2.14.1"),
     ("EHT × k against B3LYP J_max, electron: ln error",
      f"{D.EHT_ERR['electron'][0]:+.3f} ± {D.EHT_ERR['electron'][1]:.3f}",
-     "naphthalene, anthracene, α-perylene, phenanthrene"),
+     "19 crystals (k_h 2.27, k_e 2.67), v2.14.1"),
     ("harmonic σ_J against MD", "7–22%", "four crystals, Section 5.4"),
 ]
 SKIP_DIRS = {"__pycache__", ".git", "logs", "build", "dist"}
@@ -281,13 +281,13 @@ def panel_couplings(ax, data):
         J = {c: np.array([r[f"J_{c}"] for r in dg["pairs"]]) for c in ("hole", "electron")}
         r = np.array([r["r"] for r in dg["pairs"]])
         for c in ("hole", "electron"):
-            m, s = D.EHT_ERR[c]
+            m, s = (dg.get("uq_model", {}).get("eht_ln_error") or D.EHT_ERR)[c]
             ax.errorbar(r, J[c], yerr=[J[c] * (1 - np.exp(-1.645 * s)), J[c] * (np.exp(1.645 * s) - 1)], fmt="o",
                         ms=3, color=C_CAR[c], ecolor=C_CAR[c], elinewidth=0.6, capsize=2, label=c)
         ax.set_xlabel("centroid distance (Å)")
         ax.set_ylabel("k·|J| EHT (meV)")
         ax.legend(fontsize=6, frameon=False)
-        ax.text(0.97, 0.97, "no DFT couplings yet (compare-ti --csv)\nbars: 90% of the four-crystal\nEHT benchmark",
+        ax.text(0.97, 0.97, "no DFT couplings yet (compare-ti --csv)\nbars: 90% of the 19-crystal\nEHT benchmark",
                 transform=ax.transAxes, va="top", ha="right", fontsize=6, color=C_REF)
         return
     _empty(ax, "no couplings\n(diagnose / compare-ti --csv)")

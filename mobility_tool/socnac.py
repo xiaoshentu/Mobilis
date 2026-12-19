@@ -67,7 +67,9 @@ def _table_soc(text):
         if a[0] != "S" or b[0] != "T":
             continue
         rec = {"rss": vals[0]}
-        if len(vals) >= 4:
+        if len(vals) >= 7 and all(v == v for v in vals[1:7]):
+            rec["components"] = vals[1:7]                 # Re/Im of Z, X, Y (orca-soc tables)
+        elif len(vals) >= 4:
             rec["components"] = vals[1:4]
         out[(a, b)] = rec
     return out

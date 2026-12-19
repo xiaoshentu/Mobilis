@@ -122,6 +122,9 @@ def _alive(w):
         return False
 
 
+SCALE_CHOICES = ("bench", "hc4", "adaptive", "1")     # diagnose --eht-scale shortcuts in the dialog
+
+
 class DiagnoseDialog(tk.Toplevel):
     """Transport-regime diagnosis of the open crystal and the resulting status of every mobility method."""
 
@@ -164,6 +167,11 @@ class DiagnoseDialog(tk.Toplevel):
         self.lam_e = field(g, 1, "电子重组能 λe / eV", lam_e, width=8)
         self.temp = field(g, 0, "温度 / K", 300, width=8, col=2)
         self.cars = field(g, 1, "关注的载流子", app.gate_carriers, values=list(CARRIER_SETS), width=12, col=2)
+        # v2.14.1: coupling scale (same values as diagnose --eht-scale; bench = k_h 2.27, k_e 2.67)
+        self.scale = field(g, 2, "EHT 耦合缩放", "bench", values=list(SCALE_CHOICES), width=14)
+        ttk.Label(g, text="bench = 19 个晶体 B3LYP 校准 (k_h 2.27, k_e 2.67)；hc4 = 2.14.0 及以前 (2.87 / 2.14)；"
+                          "也可填 'k_h,k_e' 或模型 JSON 路径", foreground=PALETTE["muted"]).grid(
+            row=2, column=2, columnspan=3, sticky="w", padx=6)
         self.phon = tk.BooleanVar(value=True)
         self.uq = tk.BooleanVar(value=True)
         ttk.Checkbutton(g, text="热涨落 σ_J (晶格动力学)", variable=self.phon).grid(row=0, column=4, sticky="w", padx=6)
@@ -221,12 +229,15 @@ class DiagnoseDialog(tk.Toplevel):
         if lam_h <= 0 or lam_e <= 0:
             raise ValueError("重组能必须为正 (单位 eV)")
         phon, uq = bool(self.phon.get()), bool(self.uq.get())
+        scale = (self.scale.get() or "bench").strip()
+        from . import ehtscale as ES
+        ES.parse(scale)                          # a wrong value stops here with the message of --eht-scale
         out = Path(default_output_dir(self.app.config_data)) / f"{Path(cif).stem}_diagnose.json"
         self.app.gate_carriers = self.cars.get()
 
         def work():
             from .diagnose import diagnose, write_json
-            d = diagnose(cif, lam_h, lam_e, T=T_, phonons=phon, uq=uq)
+            d = diagnose(cif, lam_h, lam_e, T=T_, phonons=phon, uq=uq, eht_scale=scale)
             write_json(d, out)
             return d
 

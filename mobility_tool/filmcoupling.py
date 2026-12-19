@@ -499,6 +499,51 @@ def calibrate(recs, ref, jmin=1e-3, replace=True):
     return res
 
 
+def calibration_advice(calib, recs, ref, n_orb=1, jmin=1e-3, n_pairs=None):
+    """Quality of the EHT → DFT calibration and what to do (v2.1). Per carrier: quality (good R² ≥ 0.6, fair ≥ 0.3,
+    poor), the pairs off by more than a factor of 3 after scaling (EHT and DFT |J|), R² and k without them, the
+    median ratio |J_DFT|/|J_EHT| as a robust k, and advice codes:
+      orbitals   poor fit with one frontier orbital: near-degenerate orbitals on two units (--orbitals 2)
+      outliers   one or two pairs decide the fit (R² without them ≥ 0.6, or rises by > 0.3): check these dimers
+      more       fewer than 15 usable pairs (--calib-pairs 30)
+      uncertain  poor even so: the scale of the couplings is uncertain; DFT values replace the calibrated pairs
+                 (default), report the mobility for k_LS and k_median"""
+    out = {}
+    for ci, c in enumerate(CARRIERS):
+        d = calib.get(c)
+        if not d:
+            continue
+        idx = [k for k, v in ref.items() if np.isfinite(v[ci]) and abs(v[ci]) > jmin]
+        x = np.abs([recs[k].get(f"J_{c}_eht", recs[k][f"J_{c}"]) for k in idx])
+        y = np.abs([ref[k][ci] for k in idx])
+        k_ = d["k"]
+        dev = np.abs(np.log(np.maximum(k_ * x, 1e-12) / y))
+        bad = [int(i) for i in np.argsort(-dev) if dev[i] > np.log(3.0)][:3]
+        r2 = d["R2"]
+        q = "good" if r2 is not None and r2 >= 0.6 else ("fair" if r2 is not None and r2 >= 0.3 else "poor")
+        rec = {"quality": q, "R2": r2, "k": k_, "n": d["n"],
+               "k_median": float(np.median(y / np.maximum(x, 1e-12))),
+               "outliers": [{"pair": int(idx[i]), "J_eht_meV": float(1000 * x[i]), "J_dft_meV": float(1000 * y[i]),
+                             "ratio": float(k_ * x[i] / y[i])} for i in bad], "advice": []}
+        keep = [i for i in range(len(idx)) if i not in bad]
+        if bad and len(keep) >= 3:
+            xk, yk = x[keep], y[keep]
+            kk = float((xk * yk).sum() / (xk * xk).sum())
+            ss = float(((yk - yk.mean()) ** 2).sum())
+            r2k = 1 - float(((yk - kk * xk) ** 2).sum()) / ss if ss > 0 else None
+            rec.update(k_without_outliers=kk, R2_without_outliers=r2k)
+            if r2k is not None and (r2k >= 0.6 or (r2 is not None and r2k - r2 > 0.3)):
+                rec["advice"].append("outliers")
+        if q == "poor" and n_orb == 1:
+            rec["advice"].append("orbitals")
+        if d["n"] < 15:
+            rec["advice"].append("more")
+        if q == "poor" and "outliers" not in rec["advice"]:
+            rec["advice"].append("uncertain")
+        out[c] = rec
+    return out
+
+
 def scale(recs, k_hole=1.0, k_electron=1.0):
     for r in recs:
         for c, k in (("hole", k_hole), ("electron", k_electron)):

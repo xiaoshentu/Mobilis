@@ -38,7 +38,7 @@ switched the GUI to Chinese keeps that setting on the command line. The GUI lang
 | Reorganization energy | `reorg-gen dimers/G1_A.gjf -o reorg --carrier both`, then `reorg-analyze reorg --json X_lambda.json` | four-point λ, IP, EA |
 | Gaussian jobs | `run dimers` (or the batch files) | fchk files |
 | Mobility | `mobility --dimers dimers --lam <λ> --carrier hole --dim 3 --cif X.cif --json X_mobility_hole.json` | couplings of each group, rates, random-walk D and μ, tensor symmetrized over the point group; the Deng–Goddard value for comparison |
-| Angle-resolved mobility | GUI mobility window, or `mobility2d table.csv --model tensor` | μ(φ) from the random-walk tensor; `--model wen` gives the formula of Wen et al. |
+| Angle-resolved mobility | GUI mobility window, or `mobility --table table.csv --model tensor` (2D for d, theta columns, 3D for x, y, z; the old commands `mobility2d` / `mobility3d` still work) | μ(φ) from the random-walk tensor; `--model wen` gives the formula of Wen et al. |
 | Crystal-graph KMC | `kmc X.cif --lam <λ>` | KMC tensor (with field, energetic disorder) |
 | Check against exact solutions | `kmc-validate --cif X.cif` | 12 cases with exact mobilities |
 | Transient localization | `tlt X.cif --carrier hole` | TLT mobility and effective masses |
@@ -126,7 +126,7 @@ film-sites: energy change ΔE = film − gas of every sampled molecule (static c
 σ of each state, solid-state IP / EA, trap depths of the emitter in the host and the inhomogeneous FWHM (2.355 σ, also
 convolved with `--spectrum`). film-exciton: Förster (S1, point dipoles screened by 1/n²) and Dexter (T1, V = 2 t_H t_L /
 ΔE_CT from EHT couplings) Marcus rates between emitters, KMC diffusion coefficient, diffusion length and k = 8πDa.
-`morph` / `polar` remain the tools for single-component amorphous charge transport.
+`polar` remains the tool for crystal polarization energies. For amorphous films use site-disorder → film-couplings → film-lambda → film-kmc (or film-workflow); the older `morph` workflow is superseded but still available.
 
 ## 6-0 The interface
 
@@ -1107,8 +1107,16 @@ options:
 ### diagnose
 
 Transport-regime diagnosis. Example: `python -m mobility_tool diagnose pentacene.cif --lam-h 0.092 --lam-e 0.132`.
+Couplings are built-in EHT × k. Since v2.14.1 the default factors are k_h = 2.27, k_e = 2.67 (`--eht-scale bench`, fit of
+B3LYP/6-31G(d) dimer projection over 19 crystals: the 45 calibration dimers of the 15-crystal benchmark and the 26 dimer
+groups of naphthalene, anthracene, α-perylene and phenanthrene). `--eht-scale hc4` gives the factors of earlier versions
+(2.87 / 2.14, four hydrocarbons only), `--eht-scale k_h,k_e` your own calibration (compare-ti, eht-scale-fit); a model
+JSON or `adaptive` is used with its hydrocarbon factor exp(a0). The recommended `kmc` / `tlt` commands carry the same
+`--eht-scale`, so that their couplings equal those of the diagnosis.
 With `--uq` the regime is also given as a probability: the largest scaled EHT coupling is drawn from its error against
-B3LYP dimer projection in the four-crystal benchmark (holes: ln-error −0.06 ± 0.09, electrons −0.06 ± 0.30), λ from a
+B3LYP dimer projection over the same 19 crystals (ln(J_max,EHT·k / J_max,DFT): holes +0.14 ± 0.32, electrons
++0.14 ± 0.29; before v2.14.1, four hydrocarbons with k 2.87 / 2.14: −0.06 ± 0.09 and −0.06 ± 0.30). With another k the
+mean is shifted by ln(k / k_bench), so the bias-corrected 2|J|/λ does not depend on the chosen k. λ from a
 log-normal of relative width `--lam-rel` (default 0.10) and σ_J/|J| from a log-normal of width 0.15. The report lists
 P(hopping) = P(2|J|/λ < 1), P(transient localization), P(band-like), the 90 % interval of 2|J|/λ and whether the coupling
 or λ dominates the uncertainty; with P ≥ 0.9 one model is recommended, otherwise the case is marked borderline.
@@ -1117,7 +1125,7 @@ or λ dominates the uncertainty; with P ≥ 0.9 one model is recommended, otherw
 usage: mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF]
                               [--supercell SUPERCELL] [--no-phonons] [--uq]
                               [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED]
-                              [--json JSON]
+                              [--eht-scale EHT_SCALE] [--json JSON]
                               cif
 
 positional arguments:
@@ -1170,10 +1178,14 @@ options:
 ```
 
 
-**EHT coupling scale (`--eht-scale`, 1.69).** `tlt`, `kmc` and `ceds` (built-in EHT surfaces) accept `--eht-scale 1|bench|k|k_h,k_e`.
-The default 1 keeps the unscaled EHT couplings of earlier versions; `bench` multiplies them by k_h = 2.87, k_e = 2.14,
-the factors that `diagnose` always uses (fit through the origin of |J_B3LYP| against |J_EHT| over the 26 dimer groups of
-the four-crystal benchmark in `examples/test_run`). σ_J/|J| does not depend on k, but the TLT and KMC mobilities do.
+**EHT coupling scale (`--eht-scale`, 1.69).** `tlt`, `kmc` and `ceds` (built-in EHT surfaces) accept `--eht-scale 1|bench|hc4|k|k_h,k_e`.
+The default 1 keeps the unscaled EHT couplings of earlier versions; `bench` multiplies them by k_h = 2.27, k_e = 2.67
+(v2.14.1), the default factors of `diagnose`, `crystal-bench` and `cif-audit` (fit through the origin of |J_B3LYP| against
+|J_EHT|, weighted by J_B3LYP², over 19 crystals: 45 calibration dimers of the 15-crystal benchmark plus the 26 dimer
+groups of the four hydrocarbons in `examples/test_run`). `hc4` = 2.87 / 2.14, the factors before v2.14.1 (four
+hydrocarbons only; too large for holes of sulfur-containing crystals, too small for electrons). σ_J/|J| does not depend
+on k, but the TLT and KMC mobilities do (hopping ∝ k²). The `tlt --lam` regime check uses the k of the run (the default
+k for an unscaled run).
 
 ### strain-scan
 
@@ -3307,3 +3319,351 @@ of the embedded energy that the additive model does not contain. Its static widt
 frames) replaces the gas-phase width in the map or Gaussian model; both widths are printed and stored under
 `screening`. The embedding uses fixed point charges, so the environment term still contains a small induction error;
 treat `gas` as an upper and `env` as the closer estimate.
+
+
+## Hopping units inside molecules, ion multipoles, calibration check (v2.1.0)
+
+**film-units.** When a molecule consists of weakly coupled units, a carrier may sit on one unit: the TAPC hole lies on
+one triarylamine half in most DFT cation conformers. `film-units --gro F.gro --species TAPC=DIR --units TAPC=auto
+--sites F_sites.csv --pairs F_pairs.csv --z-period box --out F_units` splits the molecules (automatically at sp³
+carbons, or `TAPC=1-47;48-94`), rotates the n frontier orbitals of each molecule (EHT, MD coordinates) onto the units
+by a Pipek–Mezey localization with unit populations, and reads the unit energies ε_u and the intramolecular coupling
+from the Hamiltonian in these orbitals. Couplings between units of neighbouring molecules use the same orbitals
+(Löwdin-orthogonalized). The unit site energy is the molecular site energy of site-disorder plus ∓(ε_u − ε̄)
+(`--eps-scale`) plus the electrostatic change when the charge change of the ion is confined to unit u (`--no-loc`
+omits it; the induction difference is not included). The output (F_units_sites.csv, F_units_pairs.csv) is read by
+film-kmc as any film; λ per species as before. The report gives the population of the unit orbitals on their unit,
+the rms intramolecular coupling, the median unit gap and the fraction of molecules with |ε_0 − ε_1| > 2|J_intra|.
+Below 50 % the carrier is shared by the units and the molecule as one site remains the better model.
+
+**Ion multipoles.** `site-disorder … --multipoles TAPC=TAPC.punch --ion-multipoles TAPC:cation=TAPC_cation.punch`
+takes the charge change of the cation as the difference of the two punch files (one charge model for both states) and
+adds the energy of the dipole and quadrupole changes in the permanent field of the environment, −Δμ·F − ⅓ΔΘ:∇F, with
+the local frames of each atom. The induction terms keep the charge change.
+
+**Calibration check.** After `film-couplings --calibrate DIR`, each carrier gets a quality (good R² ≥ 0.6, fair ≥ 0.3,
+poor), the median ratio |J_DFT|/|J_EHT| next to the least-squares k, the dimers that remain off by more than a factor
+of three, k and R² without them, and advice: check those dimers, use `--orbitals 2`, export more dimers, or report
+the mobility for both values of k.
+
+## Conformational term: partial relaxation, conformer-specific polarization, sample size (v2.2.0)
+
+**Partial relaxation.** `site-conf … --export DIR --relax` also writes `neutral_rlx.gjf` (optimization with the
+torsions of the rotatable bonds frozen at the MD values: single bonds between two heavy atoms that both have another
+heavy neighbour and are not in a ring) and `cation_rlx.gjf` / `anion_rlx.gjf` at the relaxed geometry. Bond lengths
+and angles of a force-field geometry scatter more than in DFT, and this noise enters the vertical IP / EA as a fast,
+non-conformational contribution; `--calibrate DIR --conf-source relax` uses the relaxed values and prints the static
+and dynamic σ at both geometries.
+
+**Conformer-specific polarization.** The additive model uses one charge change Δq per species. With
+`--conf-polarize`, each conformer's own Δq (ion minus neutral charges of its outputs) is placed on the same molecule
+in the same frame and the site energy is recomputed with the Thole induction of site-disorder; the difference to the
+reference Δq (`--pol-ref mean`: conformer mean, same charge model; `species`: Δq of site-disorder) is added to IP
+(subtracted from EA). For `--conf-source env` only the induction part is added, since the embedded single point
+already contains the electrostatics of the conformer's own charge distribution. Because the polarization energy is
+quadratic in Δq, a localized charge is stabilized more than the mean distribution: the mean correction is negative
+for holes that localize on part of the molecule. `--pol-inner` (default 14 Å) limits the self-consistent zone.
+
+**Sample size.** The report ends with a bootstrap over molecules: the 68 % interval and standard error of the static
+σ, the interval of the R² of the EHT map, and the number of molecules a standard error of `--sampling-target` meV
+needs (se ∝ 1/√n). `--export DIR --extend-molecules N` then adds N new molecules where the frame-averaged EHT HOMO
+distribution has its largest gaps, each in `--repeat-frames` frames, without touching finished jobs.
+
+## Reorganization and induction energy of hopping units (v2.3.0)
+
+**Unit λ.** A carrier localized on one unit distorts that unit only, and more strongly than a carrier spread over
+the molecule. `film-units … --unit-lambda TAPC=TAPC_01_S0_optfreq.log,TAPC_04_cation_optfreq.log --lambda-json
+F_lambda.json` decomposes the harmonic λ of the molecule into atoms (both states), sums it over each unit (share_u)
+and reads the fraction p_u of the ion charge on each unit from the two outputs. Because the harmonic response is
+proportional to the square of the charge, the λ of unit u with the whole charge is λ_mol · (share_u / λ_harm) / p_u²
+(a charge spread evenly over two units gives a factor 2). Units with less than 30 % of the charge take the factor of
+an equivalent unit (same composition). The factors multiply the λ of film-lambda (quantum and classical parts), so
+anharmonicity and the functional of the four-point calculation are kept. `TAPC=0.20,0.21` gives the values directly,
+e.g. from a four-point calculation of the capped fragments written by `--export-fragments DIR`. The output
+`F_units_lambda.json` is read by film-kmc; units of one species with different λ are relabelled RES_u1, RES_u2.
+
+**Induction of the localized charge.** With `--induction`, the localization term of each unit is the energy of the
+unit charge minus that of the spread charge in the polarizable environment (static + induction, Thole model of
+site-disorder; `--induction-inner` self-consistent zone, default 10 Å). The polarization energy is quadratic in the
+charge, so a localized charge is stabilized more (mean term negative); its variation adds to the unit disorder. One
+cluster calculation per molecule and frame (TAPC, 400 molecules: about 10 minutes per frame).
+
+
+## Measured optical data against the predictions (v2.4.0)
+
+`exp-compare` reads what a film or solution measurement gives and compares it with the calculated quantities.
+Every input is optional; give what was measured.
+
+```
+python -m mobility_tool exp-compare --pl PL.csv --abs UV.txt --calc-spectrum spec_300K.csv \
+    --decay TRPL.dat --irf IRF.dat --plqy 0.85 --calc-rates tadf.json --nk SE_nk.txt --calc-nk refractive.json
+```
+
+**Files.** Text exports are read as they come: the longest block of numeric rows is the table, the text line above
+it with the same number of cells gives the column names, delimiters and decimal commas are recognised. The first
+column is the abscissa (nm, eV or cm⁻¹, from the header or the values; for decays the time, with the unit in the
+header or `--time-unit`); `FILE@N` or `FILE@name` picks the intensity column. Emission spectra recorded per nm are
+converted to per eV (×λ²); absorbance is not converted; transmittance columns (%T) become absorbance.
+
+**Bands.** For each band the peak, the FWHM (when a neighbouring band prevents the curve from falling to half height
+on one side, twice the free half width is used and marked), and the 10 % onset are given. In absorption the lowest
+band with at least 10 % of the maximum is compared (the S0→S1 band of a film is often weaker than the UV bands;
+`--abs-band max` takes the strongest). Differences of peak and width, the shape overlap ∫I_c I_x/√(∫I_c²∫I_x²) and
+the RMS error of the curves normalized to the band peak are given as calculated and after aligning the peaks, so
+that the energy error and the shape error are judged separately. With absorption (or PLE) and PL the Stokes shift and
+the 0-0 energy from the crossing of the normalized curves follow. A peak error of 80 meV or more prints the shift
+that aligns the calculation (`spectrum --e-s1`, `refractive --td-shift`); a measured band wider than the calculated
+one prints the inhomogeneous width √(FWHM_exp² − FWHM_calc²) for `spectrum --broaden`.
+
+**Decays.** One and two exponentials plus background are fitted, as a tail fit from the maximum or, with `--irf`,
+by reconvolution with the instrument response (free time shift); counts get Poisson weights. The preferred model is
+chosen by BIC (two exponentials only with positive amplitudes, a lifetime ratio above 1.5 and a minor fraction above
+1 %). With `--plqy`: single exponential k_r = Φ/τ, k_nr = (1−Φ)/τ; prompt and delayed fluorescence Φ_p, Φ_d from
+the intensity fractions (or `--phi-prompt` when the two parts were measured separately), k_r = Φ_p/τ_p,
+k_ISC ≤ (1−Φ_p)/τ_p (internal conversion of S1 neglected), k_RISC = k_p k_d Φ_d/(k_ISC Φ_p). With `--calc-rates` the
+calculated lifetimes and rates (temperature closest to `--temp`) are compared as log10(calc/exp).
+
+**n, k.** On the common wavelength range: mean and RMS Δn (all, and the transparent part k_exp < 0.01), n at 550 and
+633 nm, position and height of the k maximum, birefringence when both have two components. A measured table with
+one component is compared with the in-plane n_o, which near-normal ellipsometry of an anisotropic film mostly sees.
+
+Outputs: `<out>.json`, `<out>_metrics.csv` (group, quantity, calc, exp, calc − exp, unit), `<out>_spectra.png`,
+`<out>_decay.png`, `<out>_decay_fit.csv`, `<out>_nk.png`.
+
+## Solvent and host polarity, fluorescence anisotropy (v2.5.0)
+
+`solvato` predicts how the absorption and emission of an emitter move with the polarity of a solvent or of a rigid
+host, and fits a measured solvent series.
+
+```
+python -m mobility_tool solvato --s0 S0_opt.log --s1 S1_opt.log --td-s0 S0_td.log --td-s1 S1_td.log \
+    --t1-mode le --host zeonex,ps,pmma --exp solvents.csv
+```
+
+**Model.** A point dipole in a spherical cavity of radius a (default: sphere of the molar volume at 1 g/cm³,
+`--radius` to set it). With R(x) = 2(x − 1)/[(2x + 1)a³] and R_or = R(ε) − R(n²) = 2Δf/a³:
+E_abs = E_abs⁰ − (μ_g·Δμ)R_or, E_em = E_em⁰ − (μ_e·Δμ)R_or, Stokes = |Δμ|²R_or. The excited-state dipole must come
+from the relaxed S1 density (TD optimization); it is rotated into the ground-state frame by superposing the heavy
+atoms. The electronic term ½(|μ_e|² − |μ_g|²)R(n²) is overestimated by a point dipole without polarizability and is
+left in the constant offset unless `--electronic`. T1: `--t1-mode le` (dipole of the ground state), `ct` (dipole of
+S1) or `--mu-t`; ΔE_ST then follows the polarity. `--relax f` scales the excited-state relaxation (rigid films).
+
+**Measured series.** CSV with the columns solvent, abs, pl (nm or eV; eps and n optional, otherwise the built-in
+table). The Stokes shifts are fitted against Δf; the slope gives |Δμ| = √(slope·a³/(2·5034 cm⁻¹ D⁻² Å³)) for the same
+a, so the ratio calculated/measured does not depend on the choice of a. Per medium, calc − exp is split into a
+constant offset (functional error) and the RMS of the trend.
+
+`pl-aniso` gives the fundamental anisotropy and its depolarization.
+
+```
+python -m mobility_tool pl-aniso --abs-log S0_td.log --em-log S1_td.log --tau 5 --solvents toluene,glycerol \
+    --wt 0.1,1,5,10,20 --r0-homo 2.5 --exp-r aniso.csv
+```
+
+r₀ = (3cos²β − 1)/5 from the angle β between the absorbing transition dipole (`--abs-state`) and the emitting one.
+In solution r = r₀/(1 + τ/θ), θ = ηV/k_BT. In a doped film, energy migration between identical molecules (Förster
+radius `--r0-homo`, e.g. from `fret`) is simulated on random sites at the density of each weight fraction; the
+emission keeps r₀⟨P2⟩ of the angle between the first and the emitting dipole (zero after a hop in an isotropic film,
+partly kept for in-plane dipoles, `--theta`). Measured values (`--exp-r`: sample, r, wt_percent) give r₀ and β from
+the most dilute rigid sample and the homo-transfer radius from the concentration series.
+
+## Isostructural substitution: crystal structures of new members of a series (v2.6.0)
+
+`cif-substitute` builds the crystal structure of a molecule that has not been made (or not solved) from the measured
+crystal of the closest member of its series, assuming the same packing.
+
+```
+python -m mobility_tool cif-substitute parent.cif --list
+python -m mobility_tool cif-substitute parent.cif --cut auto --group C8,PhC3,Cy6,4-Hep --out series
+```
+
+`--list` prints the side groups that can be cut (`A-B`: A stays, B and everything beyond it are replaced) and the
+hydrogen positions (a group can also be put on a C–H). `--cut auto` takes the side groups on the largest ring
+system; groups related by a symmetry element of the molecule are replaced together. Group names: `Cn`, `sec:a,b`,
+`br:a,b`, `tBu`, `Ph`, `PhCn`, `Cy6`, `ChxCn`, the aliases listed by `--groups`, or an `.xyz` fragment whose dummy
+atom `X` sits on the parent atom.
+
+For every group the program searches the conformers of the group in the periodic crystal, relaxes group torsions,
+the molecule and the cell (only parameters allowed by the space group) with a Lennard-Jones force field, and removes
+the cell error that the same model makes on the parent. The table at the end gives the volume change, density,
+lattice energy, the shortest contact and a confidence (high / medium / low); the reasons for a lower confidence are
+printed as `[check]` lines. Use the corrected `<stem>_<group>.cif` for `crystal`, transfer integrals and mobility,
+and compute the parent the same way so that errors cancel in the comparison.
+
+Interface: Structure and models → Crystal structure and dimers → Isostructural substitution.
+
+## Molecular-crystal mobility benchmark (v2.8.0)
+
+`crystal-bench` computes a set of molecular crystals in one go and compares them with measured mobilities.
+
+```
+python -m mobility_tool crystal-bench --list --checklist structures.csv
+python -m mobility_tool crystal-bench cifs/ --lambda-dir lambdas/ --out bench
+```
+
+Put one `<name>.cif` per crystal in a folder (names as printed by `--list`; case, hyphens and underscores are
+ignored). Per crystal: built-in EHT couplings scaled to the B3LYP benchmark (`--eht-scale`), dynamic disorder of
+every dimer group from the anisotropic displacement parameters of the CIF, transient-localization mobility in the
+transport plane (`--planes name=ab` or automatic), and, when a reorganization energy is known (`--lambda-dir`,
+`--lambda-table`, `--lam`), the zero-field hopping mobility and 2|J|/λ. The run prints the error factor of TLT,
+hopping and the regime-weighted consensus, writes `<out>_all.csv`, `<out>_calib.csv` and `<out>.json`, and passes
+the level-A averages to ml-calib. `--exp` adds or replaces measured values; `--include-b` and `--include-max` let
+quoted and best-device values into the calibration.
+
+Since v2.9.0 every reference row has a role: core rows (13 crystals) enter the calibration; cross-check rows
+(rubrene, C8-BTBT, DNTT, pentacene, with harmonized literature ranges) are computed and summarized separately and
+enter the calibration only with `--include-crosscheck`; excluded rows (naphthalene) are only computed. A range of
+measured values is used as its geometric mean with half the log range as spread.
+
+Interface: Results and experiment → Benchmarks and literature → Molecular-crystal mobility benchmark.
+
+Since v2.14.0 two checks run by default. `--frontier auto`: when the built-in HOMO (LUMO) of a molecule is not a π
+orbital (typically a lone-pair σ orbital of the N/O atoms of aza-acenes and diimides such as BQQDI), the highest
+occupied (lowest empty) π orbital is used instead, and near-degenerate π orbitals (within 0.1 eV) give the
+effective coupling √(Σ J_ij² / n²). `--disorder auto`: a disordered CIF is no longer reduced to its main component;
+every molecule takes each variant of its disorder assembly with the refined occupancy, each dimer group is computed
+for every pair of variants, hopping uses √⟨J²⟩ and transient localization uses ⟨J⟩ with the static spread added to
+the thermal one (minor components below `--min-minor`, default 0.10, are ignored). `--frontier plain --disorder
+major` reproduces earlier versions. The tables gain `D_eff` (effective number of coupled neighbours, (ΣJ²)²/ΣJ⁴:
+2 for a one-dimensional stack, 4–6 for a two-dimensional layer) and `group` (core family: BQQDI, ADT, BTBT, acene …),
+and the ml-calib step leaves whole families out (`--cv group`, default).
+
+## Crystal structure check (v2.14.0)
+
+`cif-audit` checks a CIF (or a folder of CIFs) before a mobility calculation:
+
+```
+python -m mobility_tool cif-audit cifs/
+python -m mobility_tool cif-audit cifs/ --export-calib calib --n-top 4
+```
+
+Per crystal it prints the disorder assemblies and their variants with the dimer-ensemble couplings (main, ⟨J⟩,
+√⟨J²⟩, static spread σ_st), the frontier-orbital check for holes and electrons (π character, lone-pair flag, π
+orbital used, number of near-degenerate orbitals, energy gap to the next π orbital, element weights), D_eff and
+advice. The orbital signs of the variants are aligned with the main component before averaging. Outputs:
+`<name>_audit.csv` / `.json` (one file `cif_audit.*` for a folder). `--export-calib` writes Gaussian
+dimer-projection jobs of the strongest dimers of each crystal (one subfolder with `calib.json` and `run_ti.sh`) for
+the adaptive coupling scale below.
+
+Interface: Structure and models → Crystal structure and dimers → Crystal structure check.
+
+## Adaptive EHT coupling scale (v2.14.0)
+
+`--eht-scale bench` multiplies all built-in EHT couplings by one factor per carrier, fitted to four fused
+hydrocarbons. For crystals with S, Si, N, O or F the frontier orbitals have a different make-up, so `eht-scale-fit`
+fits one factor per dimer:
+
+    ln(J_DFT / J_EHT) = a0 + Σ_E a_E ρ_E + b (d_min − 3.6 Å)
+
+ρ_E is the weight of element E in the frontier π orbital, d_min the shortest heavy-atom contact. The fit is weighted
+by J_DFT² (large couplings dominate the mobility), the element coefficients are pulled towards 0 (`--ridge`) so that
+elements without data keep the hydrocarbon value, and the error is cross-validated by leaving whole crystals out and
+compared with one constant factor.
+
+```
+python -m mobility_tool eht-scale-fit calib --builtin --out my_scale.json
+python -m mobility_tool crystal-bench cifs/ --eht-scale my_scale.json
+```
+
+Input: the folder of `cif-audit --export-calib` with finished Gaussian jobs (fchk files), a table (`--table`: name,
+xyz, n_a, J_hole, J_electron) and/or the built-in hydrocarbon benchmark (`--builtin`). `--eht-scale adaptive` uses
+the built-in model, which until heteroatom dimers are added equals `bench`.
+
+Interface: Results and experiment → Calibration centre → Adaptive EHT coupling scale.
+
+## Calibration against experiment with cross-validation (v2.7.0)
+
+`ml-calib` puts computed and measured mobilities side by side, learns the systematic error and gives prediction
+intervals for new materials.
+
+```
+python -m mobility_tool ml-calib crystals.csv
+python -m mobility_tool ml-calib new.csv --apply crystals_mlcalib.json
+```
+
+The table needs `name`, `mu_exp` (empty for materials to predict) and `mu_calc`, or `mu_tlt` and `mu_hop` with the
+TLT-regime probability `p_tlt` (from `diagnose --uq`) or `j_over_lambda` = 2|J|/λ; the latter two give the
+regime-weighted consensus log μ = p·log μ_TLT + (1 − p)·log μ_hop. Optional: `mu_exp_sd` and any descriptor columns.
+
+v2.14.0: `--cv group` judges and selects the models by leaving whole families out (column `group`, `family` or
+`scaffold`), so that close relatives in the training set do not make the error look smaller than it is for a new
+family; leave-one-out numbers are still printed. `--monotone 'D_eff:+,sigma_over_J:-'` fixes the sign of ridge
+coefficients. A linear model with slope ≤ 0 (it would invert the ranking of the physics model) is never selected.
+Models: raw, scale (offset), linear, ridge (descriptors) and gp (Gaussian process on the residual). All are scored
+by leave-one-out cross-validation; the simplest model within one standard error of the best is kept. New materials
+get jackknife+ intervals at `--coverage` (default 0.8); the run reports how often the intervals held the left-out
+materials. Report the leave-one-out numbers, not the training fit, in a paper.
+
+Interface: Results and experiment → Benchmarks and literature → Machine-learning calibration.
+
+## Deposition protocol, per-molecule polarizable Δn and substrate-temperature scan (v2.10.0)
+
+Deposition (`film-setup`, all-atom or `--cg`):
+
+```
+python -m mobility_tool film-setup ... --cg --insert grid --grid 4 --thermostats 2 --T-mol 450 --new-cool-ps 50 --seeds 3
+```
+
+`--insert grid` places each new molecule above the least-filled cell of a grid over the substrate. `--thermostats 2`
+couples the already deposited molecules (group OLD) to T_sub and cools the new molecules (group NEW) linearly from
+`--T-mol` to T_sub within `--new-cool-ps`; the first cycle, with nothing deposited yet, anneals the whole system.
+`--seeds N` writes seed_01 … seed_N with independent random insertions and run_seeds.sh/.bat. `order` and `gsp`
+accept the seeds folder (or several films) and report mean ± sample standard deviation over the seeds.
+
+Refractive index from per-molecule polarizability tensors:
+
+```
+python -m mobility_tool refractive --polar s0_polar.log --film relax.gro --thole --td s1_td.log --wavelength 620
+```
+
+Atomic polarizabilities are coupled inside each molecule with Thole-damped dipole interactions and calibrated to the
+DFT static polarizability of the `--polar` output (`--thole-fit full` fits scale and damping to the three principal
+values, `iso` only the scale). The molecular tensors of the film interior (surface layers of `--trim` removed) give
+n_o, n_e and Δn through the tensor Clausius–Mossotti relation; the Vuks result is printed for comparison. `--td` or
+`--e0` moves the static values to `--wavelength`. Several films give mean ± standard deviation. The dispersion
+factor is a scalar: the anisotropy of the dispersion is not included.
+
+Substrate-temperature scan:
+
+```
+python -m mobility_tool dep-scan setup scan --cg-itp cg.itp --mapping map.json --nonbond nb.itp --aa-itp mol.itp \
+       --aa-geom mol.gro --tg-exp 351 --seeds 3 --polar s0_polar.log
+python -m mobility_tool dep-scan run scan          # resumable; or: dep-scan scripts scan → jobs/, submit_slurm.sh
+python -m mobility_tool dep-scan report scan --exp measured.csv
+```
+
+The default temperatures are 0.75–0.95 Tg (`--T-sub 0.8Tg,300,...` also works). Each temperature and seed is
+deposited, backmapped and relaxed, then analysed (S_z, Thole Δn, GSP slope, Θ with `--td`). `status` shows the
+progress; `report` writes a one-page figure, CSV and JSON, fits the orientation rate model and compares with a
+measured CSV (columns T_sub_K or T_sub_C and any of S_z, dn, gsp_mV_nm, theta).
+
+Interface: Film → Coarse-grained deposition → Substrate-temperature scan.
+
+## Film disorder and delayed fluorescence; photophysics reference set (v2.13.0)
+
+k_RISC depends exponentially on ΔE_ST, so the rate at the mean gap is not the mean rate of the molecules of a film.
+
+```
+python -m mobility_tool tadf-snap --gro prod.gro --species EMT=emt_jobs HST=host_jobs --res EMT --frames 10 --n-mol 40 \
+       --embed 15 --gas --export snaps          # ORCA TDA + DOSOC with point charges; run snaps/run_snapshots.sh
+python -m mobility_tool tadf-snap --read snaps  # → snaps/snapshots_states.csv
+python -m mobility_tool tadf-ens snaps/snapshots_states.csv --gap-mean 0.03 --lam 0.1 --exp-trpl trpl.csv --out ens
+python -m mobility_tool tadf-ens "sigma:mean=0.15,gap=0.02,soc=0.5"   # quick estimate without snapshots
+```
+
+Frames of the same molecule are averaged (fluctuations on the ps–ns scale are fast compared with RISC); differences
+between molecules form the static ensemble. Outputs: the rate at the mean gap, the mean / median / geometric mean of the
+molecular rates, their ratio, the analytic Gaussian average, the ensemble transient (CSV), the prompt and delayed
+lifetimes and the rates extracted with the two-state formulas used in experiments, and the stretched exponent β of
+the delayed part. `--nominal tadf.json` scales the full vibronic rates of `tadf` per configuration instead of the
+Marcus expression. `tadf --disorder` accepts a `soc` column per site.
+
+```
+python -m mobility_tool photo-bench --list                       # measured values, sources, grades
+python -m mobility_tool photo-bench --calc calc.csv --calibrate --predict new.csv --out pb
+```
+
+The reference set (mobility_tool/assets/photobench_ref.csv) holds peak, FWHM, PLQY, ΔE_ST, lifetimes, k_r, k_ISC and
+k_RISC of MR-TADF and inverted-gap emitters with DOI, medium, host, concentration, temperature, grade and role.
+`calc.csv`: name[,host],k_risc[,k_r,tau_d_us,peak_nm,fwhm_nm,dEST_eV] from tadf / tadf-ens. Without `--calc` the
+calibration uses a semi-empirical Marcus baseline from the measured ΔE_ST (to test the procedure).

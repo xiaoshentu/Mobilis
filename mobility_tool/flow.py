@@ -347,7 +347,7 @@ class FlowRunner:
                 try:
                     g = graph_from_crystal(crys, mols, coup, self.ctx.get("cutoff", 4.0),
                                            self.ctx.get("criterion", "atom"), carrier=car)
-                    if g["edges"] and not g["missing_groups"]:
+                    if g["edges"] and not g["missing_groups"] and not g.get("unmatched_dimers"):
                         t = np.asarray(analytic_equivalent_sites(g, lam[car], T))
                         exact[car] = {"tensor": t.tolist(), "mu_avg": float(np.trace(t) / 3),
                                       "mu_max": float(np.linalg.eigvalsh(t).max())}

@@ -98,11 +98,50 @@ def cmd_tg_calib(a):
 
 
 # ------------------------------------------------------------------------------------------------ order
+ORDER_KEYS = ("S_long", "S_short", "S_normal", "theta_long")
+
+
+def _seed_inputs(paths):
+    """Film files of the positional argument(s): files, globs, film or seeds directories."""
+    from . import seedagg as SA
+    films, missing = SA.expand(paths)
+    for d in missing:
+        print(f"[note] {d}: no finished film (backmap/relax.gro, backmap/backmap.gro or final_frames.gro), skipped")
+    if not films:
+        raise SystemExit("no film structure found in " + ", ".join(paths if isinstance(paths, list) else [paths]))
+    return films
+
+
 def cmd_order(a):
     from . import filmorder as FO
+    from . import seedagg as SA
     frames = None
     if a.frames:
         frames = set(int(x) for x in a.frames.replace(",", " ").split())
+    films = _seed_inputs(a.film)
+    if len(films) > 1:
+        per = []
+        for lab, f in films:
+            r = FO.film_order(f, a.resname, a.atoms, frames, a.trim_bottom, a.trim_top, a.slabs)
+            r["film"], r["label"] = os.path.abspath(f), lab
+            per.append(r)
+            print(f"  {lab}: S_z(normal) {r['S_normal']:+.3f}, S(long) {r['S_long']:+.3f}, "
+                  f"{r['n_molecules']} molecules × {r['n_frames']} frames")
+        agg = SA.aggregate(per, ORDER_KEYS)
+        print(f"{len(per)} films (seeds), mean ± standard deviation:")
+        print(f"  S_z(normal)    = {SA.fmt(agg['S_normal'])}   (> 0: lying flat / face-on, < 0: standing / edge-on)")
+        print(f"  S(long axis)   = {SA.fmt(agg['S_long'])}")
+        res = {k: agg[k]["mean"] for k in ORDER_KEYS}
+        res.update({k + "_sd": agg[k]["sd"] for k in ORDER_KEYS})
+        res.update({"seeds": per, "aggregate": agg, "n_seeds": len(per), "resname": per[0]["resname"]})
+        if a.T is not None:
+            res["T"] = a.T
+        out = a.out or (os.path.join(a.film[0], "order") if os.path.isdir(a.film[0])
+                        else os.path.splitext(a.film[0])[0] + "_order")
+        _dump(res, out + ".json")
+        print(f"Written: {out}.json")
+        return
+    a.film = films[0][1]
     res = FO.film_order(a.film, a.resname, a.atoms, frames, a.trim_bottom, a.trim_top, a.slabs)
     print(f"{a.film}: residue {res['resname']}, {res['n_molecules']} molecules × {res['n_frames']} frames, "
           f"{res['n_used']} values used (axes from {res['atoms_used']} atoms)")
@@ -703,7 +742,9 @@ def cmd_gsp(a):
     from .morphology import read_trajectory
     charges = {}
     if a.film_dir:
-        charges.update(SP.film_charges(a.film_dir))
+        from .seedagg import seed_dirs
+        sd = seed_dirs(a.film_dir)
+        charges.update(SP.film_charges(sd[0] if sd else a.film_dir))
     from .multipole import read_charge_list
     for it in a.charges:
         if "=" not in it:
@@ -716,9 +757,14 @@ def cmd_gsp(a):
             charges[k.strip()] = read_charge_list(v.strip())
     if not charges:
         raise SystemExit("give --film-dir (film-setup directory) or --charges NAME=file")
-    film = a.film or (os.path.join(a.film_dir, "final_frames.gro") if a.film_dir else "")
-    if not film:
+    films = a.film or ([a.film_dir] if a.film_dir else [])
+    if not films:
         raise SystemExit("give the film frames (.gro)")
+    films = _seed_inputs(films)
+    if len(films) > 1:
+        _gsp_seeds(a, films, charges)
+        return
+    film = films[0][1]
     frames = read_trajectory(film, None, None)
     res = SP.analyse(frames, charges, a.dz, a.trim, a.eps)
     print(f"{film}: {res['frames']} frames, {res['molecules_per_frame']:.0f} molecules, film {res['thickness_nm']:.1f} nm "
@@ -741,6 +787,34 @@ def cmd_gsp(a):
     _dump(res, out + ".json")
     SP.figure(res, out + ".png")
     print("Written: " + out + ".json, " + out + ".png")
+
+
+GSP_KEYS = ("slope_mV_nm", "P_z_mC_m2", "dipole_order", "mean_abs_dipole_D", "thickness_nm")
+
+
+def _gsp_seeds(a, films, charges):
+    from . import surfpot as SP
+    from . import seedagg as SA
+    from .morphology import read_trajectory
+    per = []
+    for lab, f in films:
+        r = SP.analyse(read_trajectory(f, None, None), charges, a.dz, a.trim, a.eps)
+        r["film"], r["label"] = os.path.abspath(f), lab
+        per.append(r)
+        print(f"  {lab}: surface potential slope {r['slope_mV_nm']:+.1f} mV/nm, P_z {r['P_z_mC_m2']:+.2f} mC m⁻², "
+              f"film {r['thickness_nm']:.1f} nm")
+    agg = SA.aggregate(per, GSP_KEYS)
+    print(f"{len(per)} films (seeds), mean ± standard deviation:")
+    print(f"  surface potential slope {SA.fmt(agg['slope_mV_nm'], 1)} mV/nm (ε_r = {a.eps:g})")
+    print(f"  dipole order ⟨μ_z⟩/⟨|μ|⟩ = {SA.fmt(agg['dipole_order'])}")
+    res = {k: agg[k]["mean"] for k in GSP_KEYS}
+    res.update({k + "_sd": agg[k]["sd"] for k in GSP_KEYS})
+    res.update({"seeds": [{k: v for k, v in r.items() if not isinstance(v, (list, np.ndarray))} for r in per],
+                "aggregate": agg, "n_seeds": len(per), "eps": a.eps})
+    src = a.film[0] if a.film else a.film_dir
+    out = a.out or (os.path.join(src, "gsp") if os.path.isdir(src) else os.path.splitext(src)[0] + "_gsp")
+    _dump(res, out + ".json")
+    print("Written: " + out + ".json")
 
 
 def cmd_tsl(a):
@@ -865,7 +939,8 @@ def add_parsers(sub):
 
     p = sub.add_parser("order", help="Order parameters of the molecular axes in a film (long axis, plane normal S_z, "
                        "depth profile), as in Scherer 2024")
-    p.add_argument("film", help="film structure (.gro / .pdb, several frames allowed)")
+    p.add_argument("film", nargs="+", help="film structure (.gro / .pdb, several frames allowed); several films or a "
+                   "seeds directory of film-setup --seeds: mean ± standard deviation over the seeds")
     p.add_argument("--resname", default=None, help="residue name (default: the most common one)")
     p.add_argument("--atoms", default="", help="atom numbers within the residue for the axes, e.g. the conjugated "
                    "core 1-24 (default: heavy atoms)")
@@ -1095,7 +1170,8 @@ def add_parsers(sub):
 
     p = sub.add_parser("gsp", help="Spontaneous orientation polarization and surface potential (mV/nm) of a deposited "
                        "film from the MD charges")
-    p.add_argument("film", nargs="?", default="", help="film frames (.gro; default final_frames.gro of --film-dir)")
+    p.add_argument("film", nargs="*", default=[], help="film frames (.gro; default final_frames.gro of --film-dir); "
+                   "several films or a seeds directory of film-setup --seeds: mean ± standard deviation")
     p.add_argument("--film-dir", default="", help="film-setup directory: charges from its itp files")
     p.add_argument("--charges", nargs="*", default=[], help="NAME=file with the charges of residue NAME (itp, "
                    "Gaussian output or one value per line)")

@@ -69,7 +69,11 @@ def from_table(path):
         t2 = None if t2 is None else t2 - t2.mean()
     if t1 is None:
         raise ValueError(f"{path}: 缺少 dT1 列")
-    return np.column_stack([s1, t1, np.zeros_like(s1) if t2 is None else t2])
+    cols = [s1, t1, np.zeros_like(s1) if t2 is None else t2]
+    soc = col("soc", "soc_s1t1")                       # v2.12: SOC per site (cm⁻¹; only its relative spread is used)
+    if soc is not None and np.all(np.isfinite(soc)):
+        cols.append(np.abs(soc))
+    return np.column_stack(cols)
 
 
 def load(spec, n=2000, res=None, t2="none", center=False, seed=11):
@@ -82,5 +86,5 @@ def load(spec, n=2000, res=None, t2="none", center=False, seed=11):
     else:
         raise ValueError(f"--disorder：{spec} 既不是 sigma:… 也不是存在的文件")
     if center:
-        sh = sh - sh.mean(0)
+        sh[:, :3] = sh[:, :3] - sh[:, :3].mean(0)
     return sh

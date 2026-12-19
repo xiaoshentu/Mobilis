@@ -22,7 +22,7 @@ Marcus / KMC / 瞬态局域化 (TLT) 迁移率。
 ## 安装与启动
 
 ```bash
-pip install mobilis-2.0.0-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
+pip install mobilis-2.14.2-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
 conda env create -f environment.yml           # conda 环境；packaging/conda/meta.yaml 是 conda-build 配方
 mobilis --version                             # 命令行 (等同 python -m mobility_tool)
 mobilis-gui                                   # 图形界面 (等同 python run_gui.py；Windows 下也可双击 Mobilis.bat)
@@ -65,7 +65,8 @@ mobilis-gui                                   # 图形界面 (等同 python run_
 | 检验 | 结果 |
 |---|---|
 | KMC 与 12 个精确解 (`kmc-validate`) | 全部在 3 倍统计误差内 (平均偏差约 2–3%) |
-| 内置 EHT 耦合与 B3LYP 二聚体投影 (4 种并苯类晶体、26 组二聚体) | 乘比例因子后空穴 r = 0.99、电子 r = 0.89；比例因子空穴 2.87、电子 2.14 |
+| 内置 EHT 耦合与 B3LYP 二聚体投影 (4 种并苯类晶体、26 组二聚体) | 乘比例因子后空穴 r = 0.99、电子 r = 0.89 |
+| EHT 比例因子 (v2.14.1，19 个晶体：45 个校准二聚体 + 上述 26 组) | 空穴 2.27、电子 2.67；J_DFT 绝对值 ≥ 20 meV 时按晶体留一的误差倍数空穴 2.1、电子 2.2 |
 | 并五苯 Δ-学习耦合曲面 (400 个 MD 快照的直接 ADF 计算作检验集) | 每个近邻对 16 个 DFT 点即可使耦合 RMSE < 1 meV，12 个点使 TLT 迁移率误差 < 5%；自动收敛时 σ_V 误差 ≤ 1.3% |
 | TVCF 激发态速率与精确的振动态求和 | 偏差 1e-13 至 3e-5 (含频率变化、Duschinsky 转动、HT) |
 
@@ -176,8 +177,8 @@ python -m mobility_tool crystal xxx.cif --cutoff 4.0 -o dimers --program gaussia
 cd dimers && bash run_ti.sh && cd ..
 python -m mobility_tool mobility --dimers dimers --lam 0.18 --carrier hole
 
-# 论文式角分辨迁移率（CSV: name,d,theta,Ve,Vh；V 为 eV）
-python -m mobility_tool mobility2d examples/Ir-BB_table3.csv --lam-e 0.130 --lam-h 0.225 --temp 300 --plot fig6.png
+# 论文式角分辨迁移率（CSV: name,d,theta,Ve,Vh 为二维；name,x,y,z,Ve,Vh,count 为三维；V 为 eV）
+python -m mobility_tool mobility --table examples/Ir-BB_table3.csv --lam-e 0.130 --lam-h 0.225 --temp 300 --plot fig6.png
 
 # 激发态 / RMSD / 轨道组成 / 本机运行高斯
 python -m mobility_tool excited-gen IrBB.xyz -o exc --basis "6-311G(d,p)" --sp-basis def2-TZVP --solvent dichloromethane

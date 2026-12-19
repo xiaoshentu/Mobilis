@@ -83,7 +83,7 @@ def test_theta_calib_command():
 def test_eht_scale_shared():
     from mobility_tool import ehtscale as ES
     from mobility_tool.diagnose import K_EHT
-    assert K_EHT == ES.K_EHT_BENCH == {"hole": 2.87, "electron": 2.14}
+    assert K_EHT == ES.K_EHT_BENCH == ES.K_EHT_DEFAULT == {"hole": 2.27, "electron": 2.67}      # v2.14.1
     assert ES.parse("1") == {"hole": 1.0, "electron": 1.0} and ES.parse("bench") == ES.K_EHT_BENCH
     assert ES.parse("2.5") == {"hole": 2.5, "electron": 2.5} and ES.parse("2.9,2.1") == {"hole": 2.9, "electron": 2.1}
     for bad in ("foo", "0", "1,2,3"):
@@ -97,8 +97,8 @@ def test_eht_scale_shared():
     rb = _run(["tlt", CIF, "--carrier", "hole", "--realizations", "4", "--eht-scale", "bench"])
     assert r1.returncode == 0 and rb.returncode == 0, r1.stderr + rb.stderr
     bw = lambda s: float(re.search(r"bandwidth ([\d.]+) meV", s).group(1))
-    assert "couplings:" not in r1.stdout and "k_h = 2.87" in rb.stdout
-    assert abs(bw(rb.stdout) / bw(r1.stdout) - 2.87) < 0.01
+    assert "couplings:" not in r1.stdout and "k_h = 2.27" in rb.stdout
+    assert abs(bw(rb.stdout) / bw(r1.stdout) - 2.27) < 0.01
     # ceds EHT surfaces with the same k reproduce the diagnose couplings
     from mobility_tool.ceds import CEDS, EHTSurface
     from mobility_tool.crystal import find_molecules, read_cif
@@ -108,7 +108,7 @@ def test_eht_scale_shared():
     q = np.array([ce.pairs[0]["q0"]])
     v1 = float(s(q, "hole")[0])
     s.k = ES.parse("bench")
-    assert abs(float(s(q, "hole")[0]) - 2.87 * v1) < 1e-9
+    assert abs(float(s(q, "hole")[0]) - 2.27 * v1) < 1e-9
 
 
 if __name__ == "__main__":

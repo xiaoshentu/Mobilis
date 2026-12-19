@@ -109,7 +109,7 @@
 | [`color`](#cmd-color) | 发射谱的 CIE 1931 / 1976 色坐标、主波长、色纯度与光视效能；给 --stack 时计算 OLED 的视角色偏 |
 | [`bde-gen`](#cmd-bde-gen) | 键解离能：为每个非环单键生成自由基 (及离子) 碎片的 Gaussian 输入，等价键合并 |
 | [`bde-read`](#cmd-bde-read) | 由碎片作业与母体输出求 S0、S1、T1、阳离子与阴离子的键解离能，以及相对 TTA 与三重态–极化子湮灭的安全余量 |
-| [`refractive`](#cmd-refractive) | 由极化率、密度与取向求非晶薄膜的面内折射率 n_o 与法向折射率 n_e (Lorentz–Lorenz / Vuks) |
+| [`refractive`](#cmd-refractive) | 由极化率、密度与取向计算无定形薄膜的折射率 n_o (面内) 与 n_e (法向) (Lorentz–Lorenz / Vuks，或逐分子 Thole 加张量 Clausius–Mossotti 关系) |
 | [`evap`](#cmd-evap) | 真空蒸镀：由 MD 得内聚能与升华焓，升华温度随蒸气压的变化，最弱键的均裂温度 |
 | [`device-diagram`](#cmd-device-diagram) | OLED 能级图；注入台阶、发光体上的陷阱与三重态限域 |
 | [`phosphor`](#cmd-phosphor) | 由 T1 三个子能级计算磷光：零场分裂、辐射速率、τ(T) 与 PLQY(T)；拟合实测寿命 |
@@ -139,12 +139,30 @@
 | [`state-track`](#cmd-state-track) | 按激发矢量重叠跟踪优化、扫描或多帧中的激发态：检测根翻转、给出连续的态标签、挑选目标态，并在正确的态上写重启输入 |
 | [`diabat`](#cmd-diabat) | 局域激发与电荷转移激发之间的透热态与耦合 (广义 Mulliken–Hush 与片段电荷差方法)，只需一个 TD 输出及其 fchk |
 | [`film-network`](#cmd-film-network) | 与计算薄膜具有相同无序统计的大尺度网络的迁移率：薄膜网络周期平铺，位点能按相关随机场重新生成，耦合按跳跃距离重新抽取；给出 μ 随盒子尺寸的变化及极限 μ∞ |
+| [`film-units`](#cmd-film-units) | 分子内的跳跃单元：把由弱耦合单元组成的分子 (例如两个三芳胺半边) 拆成单元，计算单元能量、分子内与单元间耦合；输出 film-kmc 用的位点与近邻对 CSV |
 | [`film-kmc-mc`](#cmd-film-kmc-mc) | 计算薄膜上的多载流子同时输运：显式载流子，含位点互斥与库仑排斥；给出 μ 随载流子浓度的变化，并与平均场结果和单载流子对照 |
 | [`adp-disorder`](#cmd-adp-disorder) | 由 CIF 中实测的原子位移参数求转移积分的动态无序：刚体 TLS 拟合，按目标温度采样，EHT 计算耦合；给出 σ_J 的上下限及各类运动的贡献 |
 | [`tlt-map`](#cmd-tlt-map) | 输运层的能带各向异性图：J̄、Θ、φ、三角回路符号 (是否受挫)、各向同性理想结构的瞬态局域化迁移率增益以及文献值 |
 | [`fet-check`](#cmd-fet-check) | 与计算比较之前检查实测晶体管迁移率的可靠性：μ(V_G)、可靠性因子 r 与 μ_eff、阈值电压、扭折警告；由多个沟道长度求接触电阻与本征迁移率 |
 | [`mu-t`](#cmd-mu-t) | 计算与实测迁移率的温度依赖：幂律指数 n (μ ∝ T^−n)、活化能、带状或热活化，以及两者对比 |
 | [`case`](#cmd-case) | 内置示例案例 (真实分子)：复制输入文件、运行软件内步骤、与实验值对比 |
+| [`exp-compare`](#cmd-exp-compare) | 实测光学数据与预测对比：PL / 吸收 / PLE / 磷光光谱 (峰位、半峰宽、起始、Stokes 位移、线形重叠)，寿命衰减曲线 (单 / 双指数，结合 PLQY 得到速率常数) 与椭偏 n、k；直接读取仪器导出的文本文件 |
+| [`solvato`](#cmd-solvato) | 溶剂化显色与主体极性：由基态与激发态偶极 (球形空腔反应场) 预测溶剂或刚性主体中的吸收、发射峰、Stokes 位移与 ΔE_ST；拟合实测溶剂系列 (Lippert–Mataga) |
+| [`pl-aniso`](#cmd-pl-aniso) | 荧光偏振各向异性：由吸收与发射跃迁偶极夹角得到 r₀，溶液中的 Perrin 去偏振，掺杂膜中能量迁移去偏振随浓度的变化；与实测 r 比较 |
+| [`cif-substitute`](#cmd-cif-substitute) | 同构替换：把实测晶体中的侧基换成新基团 (烷基、支化烷基、苯基、环己基、苯烷基… 或 xyz 片段)，用范德华力场搜索基团构象并弛豫基团、分子与晶胞，再用母体晶体做基线校正；得到同系列未合成分子的晶体结构，用于转移积分与迁移率 |
+| [`ml-calib`](#cmd-ml-calib) | 计算迁移率对实测值的校准 (log μ 上的 Δ-学习：常数偏移、线性、描述符岭回归、高斯过程)，用留一交叉验证评分，新材料给出 jackknife+ 预测区间；物理基线可用瞬态局域化与跳跃结果按输运区间加权的共识值 |
+| [`crystal-bench`](#cmd-crystal-bench) | 分子晶体迁移率基准：CIF 文件夹 → 软件内 EHT 转移积分、由实测原子位移参数得到的动态无序、瞬态局域化与跳跃迁移率 → 与内置实测值对比的表格 → 机器学习校准 |
+| [`dep-scan`](#cmd-dep-scan) | 蒸镀薄膜的基底温度扫描 (一个文件夹)：按相同 T/Tg 在多个基底温度、多个种子下做粗粒化沉积 → 回映射 → S_z、Δn、Θ、表面电势 (均值 ± 标准差) → 速率模型与一页报告图 |
+| [`orca-read`](#cmd-orca-read) | 检查 ORCA 文件：激发态 (TDA、双杂化加 (D) 校正)、基态能量、自旋–轨道耦合，以及供 spectrum / tadf 使用的 .hess |
+| [`orca-soc`](#cmd-orca-soc) | ORCA DOSOC 输出 → tadf --soc-file 用的 SOC 表 (各分量平方和开根号，保留分量) |
+| [`dh-energies`](#cmd-dh-energies) | 由 S0、S1、T1 三个结构上的单点 (双杂化 TDA 加 (D)，或其他激发态方法) 组合 S1、T1、T2、T3 绝热能量 → energies.json |
+| [`state-match`](#cmd-state-match) | 由带符号的波函数重叠匹配两个计算 (不同结构、程序或方法) 的激发态：CIS 型行列式重叠、跃迁密度重叠或 NTO 重叠 |
+| [`calib`](#cmd-calib) | 校准中心：每个预测性质与实验的对应地图 (预测命令、内置实测值、误差目标、缺少的数据)；给出项目文件夹时，从 crystal-bench、ml-calib、theta-calib、tg-calib、bench-ref、bench-run、risc-rank、exp-compare 的输出中汇总校准状态 |
+| [`tadf-snap`](#cmd-tadf-snap) | 主客体薄膜 MD 快照上发光分子的激发态：每个分子每一帧的嵌入 TDA + SOC 作业 (环境点电荷)，再得到 S1、T1、T2、SOC 表供 tadf-ens 使用 |
+| [`tadf-ens`](#cmd-tadf-ens) | 无序薄膜中发光分子的速率：在 ΔE_ST 与 SOC 分布上平均的 k_RISC (不是平均能隙处的速率)、系综瞬态 PL、延迟荧光的拉伸指数、与实测 TRPL 对比 |
+| [`photo-bench`](#cmd-photo-bench) | MR-TADF 与倒置能隙发光分子的实测光物理 (峰位、FWHM、k_r、k_RISC、延迟寿命，附文献、主体、温度与等级)；计算对实验，以及 k_RISC 校准与新分子的预测区间 |
+| [`cif-audit`](#cmd-cif-audit) | 迁移率计算前的晶体结构体检：无序变体组成的二聚体系综 (⟨J⟩、√⟨J²⟩、静态涨落)，前线轨道 (孤对 σ 的 HOMO/LUMO、近简并 π 轨道、元素权重)，有效耦合近邻数 D_eff 与建议；可为 eht-scale-fit 写出最强二聚体的 Gaussian 作业 |
+| [`eht-scale-fit`](#cmd-eht-scale-fit) | 按 DFT 二聚体耦合拟合自适应 EHT 缩放 ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) (ρ_E：前线 π 轨道的元素权重，d_min：最短接触距离)，给出按晶体留出的误差并与单一常数比较 |
 | [`gui`](#cmd-gui) | 启动图形界面 |
 
 <a id="cmd-reorg-gen"></a>
@@ -237,16 +255,24 @@
 
 Marcus 理论计算迁移率
 
-用法: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
+用法: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
 | `--config` |  |  | json 配置文件 (见 examples/mobility_config.json) |
 | `--lam` |  |  | 重组能 / eV |
 | `--path` |  |  | 跳跃路径 'r(Å),J(meV)[,数目]', 可重复 |
-| `--temp` | 298.15 |  | 温度 / K |
+| `--temp` |  |  | 温度 / K (默认 298.15；--table 时 300) |
 | `--dim` | 3 |  | D = Σ k r² / 2n 中的维数 n (默认 3) |
 | `--dimers` |  |  | crystal 子命令导出的目录 (自动读取各组 J) |
+| `--table` |  |  | 由 CSV 表格计算角分辨迁移率：列 name、d、theta、Ve、Vh → 二维；name、x、y、z、Ve、Vh、count → 三维 (取代 mobility2d / mobility3d) |
+| `--lam-e` |  |  | --table：电子重组能 / eV |
+| `--lam-h` |  |  | --table：空穴重组能 / eV |
+| `--scale` | 1.0 |  | 表中 V 的单位换算到 eV 的除数 (meV 用 1000) |
+| `--model` |  | tensor, wen | --table：tensor (无规行走张量，默认) 或 wen (文献公式，仅供对比) |
+| `--plane` | xy |  | 画出截面的传输平面 (xy / xz / yz) |
+| `--plot` |  |  | --table：图的文件名 (二维极坐标图，或三维曲面并写出同名 .html) |
+| `--label` |  |  | 图中曲线的标签 |
 | `--program` | gaussian | gaussian, adf | --dimers 读入的二聚体结果所用的程序 |
 | `--carrier` | hole | hole, electron | 载流子 |
 | `--cif` |  |  | --dimers：从这个 CIF 取晶体点群对称化张量 (旧的 dimers.json 没有记录点群时) |
@@ -673,7 +699,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--walkers` | 2000 |  | KMC 行走者数目 |
 | `--steps` | 3000 |  | 每个行走者的 KMC 跳跃次数 |
 | `--pi` |  |  | 用最高占据 / 最低空的 π 轨道代替 HOMO/LUMO (氮杂芳烃等孤对 σ 轨道落在 HOMO 附近时) |
-| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.87、k_e = 2.14，来自 B3LYP 基准，与 diagnose 相同)、一个数，或自己 DFT 校准得到的 'k_h,k_e' |
+| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准，与 diagnose 相同)、hc4 (2.87 / 2.14，v2.14.1 以前的四个稠环芳烃因子)、一个数，或自己 DFT 校准得到的 'k_h,k_e'、adaptive (按元素与接触距离逐个二聚体给出因子) 或 eht-scale-fit 的模型 JSON |
 
 <a id="cmd-tunneling"></a>
 
@@ -760,7 +786,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 
 由三个 freq fchk 文件计算发光分子 (TADF 或常规) 的 S1/T1 动力学：TVCF 计算 k_r、k_IC、k_ISC、k_RISC 与 T1 衰减，再给出寿命与量子产率
 
-用法: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center]`
+用法: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -810,11 +836,12 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--ablate` |  |  | 消融分析：依次关闭 Duschinsky 混合、HT、自旋–振动耦合、T2/T3 与能量校正，列出速率的变化 |
 | `--exp` |  |  | --ablate 用的实验值，如 k_RISC=1.0e5,k_r_S1=1.5e8,tau_delayed_s=2.4e-5 → 每个模型的 log10(计算/实验) |
 | `--exp-temp` |  |  | 变温实验数据 (CSV：T，然后 k_RISC、k_ISC、k_r、tau_d / μs、tau_p / ns、PLQY)：同时在这些温度下计算速率，给出计算与实验的 Arrhenius 活化能并作图 |
-| `--disorder` |  |  | 能级的静态无序 → 系综瞬态及按实验方法得到的速率：film-sites JSON、表格 (每个位点的 dS1、dT1、dT2，如 MD 快照的 TD 能量) 或 sigma:S1=0.05,T1=0.045,T2=0.03,rho=0.9 (eV) |
+| `--disorder` |  |  | 能级的静态无序 → 系综瞬态及按实验方法得到的速率：film-sites JSON、表格 (每个位点的 dS1、dT1、dT2 [、soc]，如 MD 快照的 TD 能量或 tadf-snap 的结果) 或 sigma:S1=0.05,T1=0.045,T2=0.03,rho=0.9 (eV) |
 | `--disorder-samples` | 2000 |  | sigma: 方式抽取的位点数 |
 | `--disorder-res` |  |  | film-sites JSON 中发光分子的残基名 |
 | `--t2-shift` | none | none, t1, s1 | 使用 film-sites 时 T2 的位移 (没有 T2 电荷)：none (局域 MR 态)，或与 T1 / S1 相同 |
 | `--disorder-center` |  |  | 只保留位移的涨落 (能级已对应薄膜，如实验值)，去掉薄膜 − 气相的平均位移 |
+| `--balance` | auto | auto, on, off | ISC 与 RISC 的细致平衡：放热方向取自关联函数，吸热方向按细致平衡 (auto：只在倒置能隙 S1 < T1 时；on：总是；off：两个方向都由关联函数计算) |
 
 <a id="cmd-spectrum"></a>
 
@@ -860,7 +887,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 
 沿简正模位移的 Gaussian 输入，用于跃迁偶极或 SOC 的 Herzberg–Teller 导数
 
-用法: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MODES] [--top TOP] [--step STEP] [--fmin FMIN] [--fmax FMAX] [--temp TEMP] [--route ROUTE] [--nproc NPROC] [--mem MEM] [--charge CHARGE] [--mult MULT] --out OUT`
+用法: `mobility_tool ht-gen [-h] --fchk FCHK [--kind {soc,dipole}] [--modes MODES] [--top TOP] [--step STEP] [--fmin FMIN] [--fmax FMAX] [--temp TEMP] [--route ROUTE] [--nproc NPROC] [--mem MEM] [--charge CHARGE] [--mult MULT] --out OUT [--program {gaussian,orca}] [--overlap] [--nroots NROOTS]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -878,6 +905,9 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--charge` |  |  | 分子电荷 (默认 0) |
 | `--mult` | 1 |  | 中性分子的自旋多重度 (默认 1) |
 | `--out` (必填) |  |  | 输入文件的文件夹 |
+| `--program` | gaussian | gaussian, orca | 位移作业的程序 (orca：TDA + DOSOC，--kind soc) |
+| `--overlap` |  |  | 同时保留态重叠相位所需的文件 (Gaussian：更多组态系数与 fchk；ORCA：打印到 1e-4 的振幅与 Molden 文件) → ht-read --overlap |
+| `--nroots` | 10 |  | ORCA：每种多重度的根数 |
 
 <a id="cmd-ht-read"></a>
 
@@ -885,7 +915,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 
 由 ht-gen 完成的作业求 Herzberg–Teller 导数 → tadf / tvcf / spectrum 用的表格
 
-用法: `mobility_tool ht-read [-h] [--state STATE] [--pair PAIR] [--temp TEMP] [--out OUT] dir`
+用法: `mobility_tool ht-read [-h] [--state STATE] [--pair PAIR] [--temp TEMP] [--out OUT] [--overlap] [--overlap-method {wf,tden}] dir`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -894,6 +924,8 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--pair` | S1,T1 |  | soc：单重态与三重态，如 S1,T1 或 S1,T2 |
 | `--temp` | 300.0 |  | 温度 / K |
 | `--out` |  |  | 写出的表格 (默认 <文件夹>/ht_<kind>.csv) |
+| `--overlap` |  |  | 由与参考作业的波函数重叠确定 T1–T2 振动耦合的符号 (ht-gen --overlap 的作业) → 符号确定的自旋–振动耦合表 |
+| `--overlap-method` | wf | wf, tden | --overlap 使用的态重叠方法 |
 
 <a id="cmd-hl-gen"></a>
 
@@ -1234,13 +1266,14 @@ Gaussian 输入 17–21：S0 极小点上 S0、S1、T1 (弛豫密度)、阳离�
 
 掺杂薄膜 (MD .gro)：每个分子在其环境中的能量 (电荷 + Thole 诱导)：S1、T1、阳离子、阴离子；能量无序 σ、固态能级、发光分子的陷阱深度、发射的非均匀展宽
 
-用法: `mobility_tool film-sites [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] --guest GUEST [--sample-hosts SAMPLE_HOSTS] [--frames FRAMES] [--radius RADIUS] [--r-dd R_DD] [--r-pol R_POL] [--gas [GAS ...]] [--spectrum SPECTRUM] [--quiet] [--out OUT]`
+用法: `mobility_tool film-sites [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--ion-multipoles [RES:STATE=FILE ...]] --guest GUEST [--sample-hosts SAMPLE_HOSTS] [--frames FRAMES] [--radius RADIUS] [--r-dd R_DD] [--r-pol R_POL] [--gas [GAS ...]] [--spectrum SPECTRUM] [--quiet] [--out OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
 | `--gro` (必填) |  |  | 薄膜结构，如 film-run 的帧 |
 | `--species` (必填) |  |  | 残基名=分子文件夹 (batch 结构：01 几何、17–21 电荷、12 极化率) 或 残基名=结构文件 |
 | `--multipoles` |  |  | 按残基给出中性分子的分布多极 (GDMA punch，例如 TMBT=tmbt.punch)：电荷、偶极与四极用于永久电场；或给出 MD 的 itp (RES=mol.itp)：用其力场电荷替换中性电荷 |
+| `--ion-multipoles` |  |  | 离子的分布多极 (例如 TAPC:cation=TAPC_cation.punch)：离子的电荷变化以及偶极、四极变化在永久电场中的能量；需要同时给出中性分子的 --multipoles (同一电荷模型) |
 | `--guest` (必填) |  |  | 发光分子的残基名 |
 | `--sample-hosts` | 10 |  | 每帧抽取的主体分子数 |
 | `--frames` |  |  | 每个 .gro 取最后 N 帧 (0 = 全部) |
@@ -1267,7 +1300,7 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 | `--limit` | 4 |  | 重原子上的最高秩 (GDMA Limit) |
 | `--limit-h` | 1 |  | 氢原子上的最高秩；更高的秩移到最近的重原子 (GDMA Limit 1 H) |
 | `--radius` | 0.65 |  | 位点 radius / Å of the 重原子 (GDMA default) |
-| `--radius-h` | 0.325 |  | 位点 radius / Å of hydrogen atoms (GDMA default) |
+| `--radius-h` | 0.325 |  | 位点 radius / Å of hydrogen 原子 (GDMA default) |
 | `--switch` | 4.0 |  | 指数和大于此值的重叠密度用解析法 (原始 DMA)，其余用 Becke 划分的格点积分；0：只用原始 DMA (GDMA Switch) |
 | `--density` | SCF |  | fchk 中的密度 (Total SCF Density；例如 CC、MP2) |
 | `--jobs` |  |  | 格点部分的工作进程数 (0：全部核，最多 61) |
@@ -1278,13 +1311,14 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 
 薄膜能量无序 (MD .gro)：用电荷 + Thole 诱导计算每个分子的位点能，σ 分为静态与动态部分，空间相关 C(r)，近邻能量差的宽度；输出各位点 CSV 供 KMC 使用
 
-用法: `mobility_tool site-disorder [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--res [RES ...]] [--states {cation,anion,S1,T1} [{cation,anion,S1,T1} ...]] [--mode {full,static}] [--max-sites MAX_SITES] [--geometry {auto,md,qm}] [--r-dd R_DD] [--r-pol R_POL] [--z-period Z_PERIOD] [--trim-z TRIM_Z] [--frames FRAMES] [--radius RADIUS] [--jobs JOBS] [--r-max R_MAX] [--dr DR] [--r-nn R_NN] [--static-corr] [--reference REFERENCE] [--temperature TEMPERATURE] [--gas [GAS ...]] [--onset-k ONSET_K] [--quiet] [--out OUT]`
+用法: `mobility_tool site-disorder [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--multipoles [RES=FILE ...]] [--ion-multipoles [RES:STATE=FILE ...]] [--res [RES ...]] [--states {cation,anion,S1,T1} [{cation,anion,S1,T1} ...]] [--mode {full,static}] [--max-sites MAX_SITES] [--geometry {auto,md,qm}] [--r-dd R_DD] [--r-pol R_POL] [--z-period Z_PERIOD] [--trim-z TRIM_Z] [--frames FRAMES] [--radius RADIUS] [--jobs JOBS] [--r-max R_MAX] [--dr DR] [--r-nn R_NN] [--static-corr] [--reference REFERENCE] [--temperature TEMPERATURE] [--gas [GAS ...]] [--onset-k ONSET_K] [--quiet] [--out OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
 | `--gro` (必填) |  |  | 薄膜结构；多帧时给出 σ_static/σ_dyn |
 | `--species` (必填) |  |  | 与 film-sites 相同 |
 | `--multipoles` |  |  | 按残基给出中性分子的分布多极 (GDMA punch，例如 TMBT=tmbt.punch)：电荷、偶极与四极用于永久电场；或给出 MD 的 itp (RES=mol.itp)：用其力场电荷替换中性电荷 |
+| `--ion-multipoles` |  |  | 离子的分布多极 (例如 TAPC:cation=TAPC_cation.punch)：离子的电荷变化以及偶极、四极变化在永久电场中的能量；需要同时给出中性分子的 --multipoles (同一电荷模型) |
 | `--res` |  |  | 要计算的残基 (默认：全部) |
 | `--states` | ['cation', 'anion'] | cation, anion, S1, T1 | 计算位点能的态 (cation = 空穴，anion = 电子) |
 | `--mode` | full | full, static | full：电荷 + Thole 诱导；static：仅永久电荷 (快) |
@@ -1314,7 +1348,7 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 
 薄膜的构象能级无序：每个分子的 EHT HOMO / LUMO，少数 MD 构象的 DFT IP / EA (Gaussian 单点)，线性映射，加到 site-disorder 的位点能上
 
-用法: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--res [RES ...]] [--frames FRAMES] [--export EXPORT] [--n-conf N_CONF] [--extend-frames EXTEND_FRAMES] [--repeat-frames REPEAT_FRAMES] [--level LEVEL] [--nproc NPROC] [--mem MEM] [--embed EMBED] [--embed-carriers {hole,electron} [{hole,electron} ...]] [--z-period Z_PERIOD] [--calibrate CALIBRATE] [--conf-model {auto,map,gauss}] [--seed SEED] [--conf-source {gas,env}] [--sites SITES] [--quiet] [--out OUT]`
+用法: `mobility_tool site-conf [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] [--res [RES ...]] [--frames FRAMES] [--export EXPORT] [--n-conf N_CONF] [--extend-frames EXTEND_FRAMES] [--extend-molecules EXTEND_MOLECULES] [--repeat-frames REPEAT_FRAMES] [--relax] [--level LEVEL] [--nproc NPROC] [--mem MEM] [--embed EMBED] [--embed-carriers {hole,electron} [{hole,electron} ...]] [--z-period Z_PERIOD] [--calibrate CALIBRATE] [--conf-model {auto,map,gauss}] [--seed SEED] [--conf-source {gas,env,relax}] [--conf-polarize] [--pol-ref {mean,species}] [--pol-radius POL_RADIUS] [--pol-inner POL_INNER] [--sampling-target SAMPLING_TARGET] [--sites SITES] [--quiet] [--out OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -1325,7 +1359,9 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 | `--export` |  |  | 把 --n-conf 个构象的 Gaussian 单点写到此文件夹 |
 | `--n-conf` | 12 |  | 每个物种的分子 (或构象) 数，在 EHT HOMO 的范围内均匀选取 |
 | `--extend-frames` |  |  | 与已有构象文件夹的 --export 一起用：每个分子再加这么多帧 (同样的分子，尚未用过的帧，分布在整个轨迹上)，写成新的 conf_xxx 文件夹；已算完的作业保留。--gro、--species、--frames 和 --level 要与第一次导出相同 |
+| `--extend-molecules` |  |  | 与 --export 已有构象文件夹一起用：每个物种再加这么多个新分子 (选在 EHT HOMO 分布空缺最大处)，每个取 --repeat-frames 帧 |
 | `--repeat-frames` | 4 |  | 每个分子取几帧 (1：单个构象)；多帧时直接由 DFT 给出静态无序 |
+| `--relax` |  |  | 同时导出局部弛豫：中性分子优化、可转动键的二面角冻结在 MD 值，离子在该几何上算单点 (*_rlx 作业；去掉力场键长噪声) |
 | `--level` |  |  | 单点的方法/基组 (默认 B3LYP/6-31G(d)) |
 | `--nproc` | 8 |  | 单点计算的 %%nprocshared |
 | `--mem` | 8GB |  | 单点计算的 %%mem |
@@ -1335,7 +1371,12 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 | `--calibrate` |  |  | 已完成单点的文件夹：IP / EA 对 EHT 能级拟合 |
 | `--conf-model` | auto | auto, map, gauss | 构象项：map (EHT → DFT 线性映射)、gauss (每个分子取静态偏移，σ 为 DFT 构象的静态 σ)、auto (映射 R² < 0.5 时用 gauss) |
 | `--seed` |  |  | --conf-model gauss：随机数种子 |
-| `--conf-source` | gas | gas, env | 构象项来源：气相单点 (gas)，或嵌入单点减去同一分子的 site-disorder 位移 (env：薄膜中实际起作用的构象项；需要 --embed 作业与 --sites) |
+| `--conf-source` | gas | gas, env, relax | 构象项来源：气相单点 (gas)；嵌入单点减去同一分子的 site-disorder 位移 (env：薄膜中实际起作用的构象项，需要 --embed 作业与 --sites)；或局部弛豫单点 (relax：--relax 作业) |
+| `--conf-polarize` |  |  | 加入构象专属的离子电荷重新分布在可极化薄膜中的能量：每个构象用自己输出中的 Δq 代替物种平均 Δq，诱导按 site-disorder 的 Thole 模型 |
+| `--pol-ref` | mean | mean, species | --conf-polarize 的参照 Δq：各构象的平均 (同一电荷模型) 或 site-disorder 的物种 Δq |
+| `--pol-radius` | 20.0 |  | --conf-polarize: 团簇半径 / Å |
+| `--pol-inner` | 14.0 |  | --conf-polarize：此距离 (Å) 内的分子带自洽诱导偶极，其余按一阶极化 (0 = 整个团簇，较慢) |
+| `--sampling-target` | 10.0 |  | 构象 σ 的目标标准误差 (meV)：报告给出达到它需要多少个分子 |
 | `--sites` |  |  | site-disorder 的 _sites.csv：写出加上构象项的 <out>_sites.csv |
 | `--quiet` |  |  | 减少输出 |
 | `--out` |  |  | output prefix |
@@ -1715,13 +1756,13 @@ S1→S0 跃迁偶极的水平偶极比 Θ：薄膜 (MD 结构或轨迹，如 fil
 
 掺杂薄膜的蒸镀 MD (GROMACS)：主体与发光体按掺杂比例逐批沉积到冻结衬底上；写出力场、mdp、流程文件与 run_film.bat
 
-用法: `mobility_tool film-setup [-h] --guest-itp GUEST_ITP --guest-geom GUEST_GEOM [--host-itp [HOST_ITP ...]] [--host-geom [HOST_GEOM ...]] [--host-ratio HOST_RATIO] [--wt WT] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--T-sub T_SUB] [--T-final T_FINAL] [--cool-ps COOL_PS] [--T-mol T_MOL] [--v-dep V_DEP] [--final-ps FINAL_PS] [--outdir OUTDIR] [--seed SEED] [--cg] [--nonbond NONBOND] [--dt DT] [--speedup SPEEDUP] [--tg-exp TG_EXP] [--tg-model TG_MODEL]`
+用法: `mobility_tool film-setup [-h] --guest-itp GUEST_ITP --guest-geom GUEST_GEOM [--host-itp [HOST_ITP ...]] [--host-geom [HOST_GEOM ...]] [--host-ratio HOST_RATIO] [--wt WT] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--T-sub T_SUB] [--T-final T_FINAL] [--cool-ps COOL_PS] [--T-mol T_MOL] [--v-dep V_DEP] [--final-ps FINAL_PS] [--outdir OUTDIR] [--seed SEED] [--cg] [--nonbond NONBOND] [--dt DT] [--speedup SPEEDUP] [--tg-exp TG_EXP] [--tg-model TG_MODEL] [--insert {random,grid}] [--grid GRID] [--thermostats {1,2}] [--new-cool-ps NEW_COOL_PS] [--seeds SEEDS]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
-| `--guest-itp` (必填) |  |  | 发光体的 Sobtop itp |
+| `--guest-itp` (必填) |  |  | 发光体的 GROMACS itp |
 | `--guest-geom` (必填) |  |  | 发光体的几何结构，原子顺序与 itp 相同 (fchk / xyz / log / gro) |
-| `--host-itp` |  |  | 主体的 Sobtop itp；不给时为 --guest 分子的纯膜 (如传输材料) |
+| `--host-itp` |  |  | 主体的 GROMACS itp；不填则为 --guest 分子的纯膜 (如传输材料) |
 | `--host-geom` |  |  | 主体的几何结构，顺序同上 |
 | `--host-ratio` |  |  | 共主体的摩尔比，如 1,1 |
 | `--wt` | 3.0 |  | 发光体浓度 / wt%% |
@@ -1743,6 +1784,11 @@ S1→S0 跃迁偶极的水平偶极比 Θ：薄膜 (MD 结构或轨迹，如 fil
 | `--speedup` |  |  | cg-speedup 给出的粗粒化时间标度因子 (用于报告等效的全原子时间) |
 | `--tg-exp` |  |  | 实验 Tg / K：与 --tg-model 一起使用时，T-sub 与 T-final 换算为模型中相同的 T/Tg |
 | `--tg-model` |  |  | 力场或粗粒化模型的 Tg / K (bulk-run、tg-fit) |
+| `--insert` | random | random, grid | 新分子落下的位置：random (随机 x、y) 或 grid (落到填充最少的格子上方，薄膜均匀生长) |
+| `--grid` | 4 |  | --insert grid 每边的格子数 (4：4 × 4) |
+| `--thermostats` | 1 | 1, 2 | 1：整个薄膜处于 T-sub；2：薄膜处于 T-sub，每批新分子从 T-mol 冷却到 T-sub |
+| `--new-cool-ps` |  |  | --thermostats 2 时每批新分子的冷却时间 / ps (默认 --cycle-ps) |
+| `--seeds` | 1 |  | 相同配方的独立薄膜 (种子) 数，写到 --outdir 下的 seed_01 … |
 
 <a id="cmd-film-run"></a>
 
@@ -2032,7 +2078,7 @@ TADF OLED 的效率滚降：含 TTA 与 STA 的稳态单重态 / 三重态密度
 
 由 CIF 判断输运区间：2\|J\|/λ、声子 σ_J/\|J\|、层间耦合、π 前线轨道 → 推荐的模型与命令 (几秒钟)
 
-用法: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--json JSON] cif`
+用法: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] cif`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -2047,6 +2093,7 @@ TADF OLED 的效率滚降：含 TTA 与 STA 的稳态单重态 / 三重态密度
 | `--uq-samples` | 20000 |  | --uq 的蒙特卡罗样本数 |
 | `--lam-rel` | 0.1 |  | --uq 中 λ 的相对不确定度 |
 | `--seed` |  |  | --uq 的随机数种子 |
+| `--eht-scale` | bench |  | 内置 EHT 耦合的比例因子：bench (默认：k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准)、hc4 (2.87 / 2.14，与 v2.14.1 以前相同)、一个数，或自己 DFT 校准得到的 'k_h,k_e'，或 eht-scale-fit 的模型 JSON / adaptive (使用其碳氢因子 exp(a0))；--uq 的误差模型按 ln(k / k_bench) 平移 |
 | `--json` |  |  | 把完整结果写入此 JSON 文件 |
 
 <a id="cmd-tlt"></a>
@@ -2072,7 +2119,7 @@ CIF → EHT 转移积分 → 瞬态局域化 (TLT) 迁移率与有效质量
 | `--local-modes` |  |  | 该载流子的 reorg-decomp 模式文件 (中性与带电态)：再算一次 TLT，快模给出极化子窄化，慢模给出 σ_E |
 | `--split-cm` |  |  | --local-modes：快模 / 慢模分界：数值 (cm⁻¹)、npj (默认，max(J_max, 2k_BT)，npj Comput. Mater. 2022) 或 kT (k_BT/hc) |
 | `--min-cm` |  |  | --local-modes：剔除低于此频率的软模 / cm⁻¹ (默认 0：全部保留；晶体中受阻的气相扭转模可取 30) |
-| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.87、k_e = 2.14，来自 B3LYP 基准，与 diagnose 相同)、一个数，或自己 DFT 校准得到的 'k_h,k_e' |
+| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准，与 diagnose 相同)、hc4 (2.87 / 2.14，v2.14.1 以前的四个稠环芳烃因子)、一个数，或自己 DFT 校准得到的 'k_h,k_e'、adaptive (按元素与接触距离逐个二聚体给出因子) 或 eht-scale-fit 的模型 JSON |
 | `--lam` |  |  | 该载流子的重组能 / eV：先检查输运区间 (与 diagnose 相同，用基准缩放后的 EHT 耦合计算 2\|J\|/λ)，TLT 不适用时给出警告 |
 | `--diagnose` |  |  | diagnose --json 写出的 JSON：用其中的诊断结果检查区间 (优先于 --lam) |
 | `--optcond` |  |  | 同时计算光电导 μ(ω) (用同一批哈密顿量的 Kubo 公式)：太赫兹波段的位移 Drude 峰，可与太赫兹 / 红外光谱比较 |
@@ -2215,7 +2262,7 @@ CEDS 动态无序与迁移率–温度 (晶体局域势 MC + 耦合曲面 + TLT)
 | `--al-mu-draws` | 30 |  | 收敛后把曲面不确定度传递到 TLT 迁移率的后验抽样次数 (0 = 不计算) |
 | `--al-surfaces` |  |  | run / md：用这个主动学习任务拟合的 GP 曲面 (覆盖其它来源) |
 | `--force` |  |  | al：上一轮还有未完成的构型时也继续 |
-| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.87、k_e = 2.14，来自 B3LYP 基准，与 diagnose 相同)、一个数，或自己 DFT 校准得到的 'k_h,k_e' (run / md / traj / phonons，配合 --source eht 或 --eht-fallback) |
+| `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准，与 diagnose 相同)、hc4 (2.87 / 2.14，v2.14.1 以前的四个稠环芳烃因子)、一个数，或自己 DFT 校准得到的 'k_h,k_e'、adaptive (按元素与接触距离逐个二聚体给出因子) 或 eht-scale-fit 的模型 JSON (run / md / traj / phonons，配合 --source eht 或 --eht-fallback) |
 
 <a id="cmd-polar"></a>
 
@@ -2549,9 +2596,9 @@ ECD 与 CPL：由 Gaussian TD 输出得到转动强度、不对称因子 g_abs /
 
 ### `refractive`
 
-由极化率、密度与取向求非晶薄膜的面内折射率 n_o 与法向折射率 n_e (Lorentz–Lorenz / Vuks)
+由极化率、密度与取向计算无定形薄膜的折射率 n_o (面内) 与 n_e (法向) (Lorentz–Lorenz / Vuks，或逐分子 Thole 加张量 Clausius–Mossotti 关系)
 
-用法: `mobility_tool refractive [-h] --polar POLAR [--mw MW] [--density DENSITY] [--density-json DENSITY_JSON] [--film FILM] [--resname RESNAME] [--fit-atoms FIT_ATOMS] [--max-rmsd MAX_RMSD] [--S S] [--theta THETA] [--write-nk WRITE_NK] [--write-nk-e WRITE_NK_E] [--e0 E0] [--lam LAM] [--td TD] [--gamma GAMMA] [--lineshape {gauss,lorentz}] [--td-shift TD_SHIFT] [--e-bg E_BG] [--profile PROFILE] [--out OUT]`
+用法: `mobility_tool refractive [-h] --polar POLAR [--mw MW] [--density DENSITY] [--density-json DENSITY_JSON] [--film [FILM ...]] [--thole] [--thole-fit {iso,full}] [--trim TRIM] [--wavelength WAVELENGTH] [--max-mol MAX_MOL] [--resname RESNAME] [--fit-atoms FIT_ATOMS] [--max-rmsd MAX_RMSD] [--S S] [--theta THETA] [--write-nk WRITE_NK] [--write-nk-e WRITE_NK_E] [--e0 E0] [--lam LAM] [--td TD] [--gamma GAMMA] [--lineshape {gauss,lorentz}] [--td-shift TD_SHIFT] [--e-bg E_BG] [--profile PROFILE] [--out OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -2559,7 +2606,12 @@ ECD 与 CPL：由 Gaussian TD 输出得到转动强度、不对称因子 g_abs /
 | `--mw` |  |  | 摩尔质量 / g mol⁻¹ (默认由结构计算) |
 | `--density` |  |  | 薄膜密度 / g cm⁻³ |
 | `--density-json` |  |  | bulk.json (bulk-run) 或 film-density 的 JSON |
-| `--film` |  |  | MD 薄膜 (.gro，film-setup 的原子顺序)：逐个分子的取向 |
+| `--film` |  |  | MD 薄膜 (.gro，film-setup 的原子顺序)：每个分子的取向；配合 --thole 时也可给多个薄膜、薄膜文件夹或种子文件夹 |
+| `--thole` |  |  | 按每个分子在膜中的构象计算极化率 (原子 Thole 模型，按 --polar 结果校准)，用张量 Clausius–Mossotti 关系；去掉表面层 |
+| `--thole-fit` | full | iso, full | --thole 的校准：iso (平均极化率) 或 full (同时拟合三个主值) |
+| `--trim` | 1.0 |  | --thole：去掉薄膜上下表面层的厚度 / nm |
+| `--wavelength` | 620.0 |  | --thole：结果对应的波长 / nm，需配合 --td 或 --e0 (椭偏文献常用 620) |
+| `--max-mol` |  |  | --thole：每帧最多取这么多分子 (0：全部) |
 | `--resname` |  |  | --film：分子的残基名 |
 | `--fit-atoms` |  |  | 用于确定柔性分子取向的刚性核心原子编号 (从 1 开始，例如 1-24；默认：全部重原子) |
 | `--max-rmsd` | 1.5 |  | --film 允许的最大叠合 RMSD / Å (默认 1.5) |
@@ -2622,7 +2674,7 @@ OLED 能级图；注入台阶、发光体上的陷阱与三重态限域
 | `--emitter-ip` |  |  | 发光体 HOMO 能级 (固态 IP) / eV |
 | `--emitter-ea` |  |  | 发光体 LUMO 能级 (固态 EA) / eV |
 | `--emitter-s1` |  |  | emitter S1 energy / eV |
-| `--emitter-t1` |  |  | emitter T1 energy / eV (triplet confinement) |
+| `--emitter-t1` |  |  | emitter T1 energy / eV (三重态 confinement) |
 | `--host-name` | host |  | 图中主体的名称 |
 | `--host-ip` |  |  | host HOMO level (solid-state IP) / eV |
 | `--host-ea` |  |  | host LUMO level (solid-state EA) / eV |
@@ -2708,11 +2760,11 @@ OLED 能级图；注入台阶、发光体上的陷阱与三重态限域
 
 薄膜中分子轴的序参量 (长轴、平面法线 S_z、深度剖面)，同 Scherer 2024
 
-用法: `mobility_tool order [-h] [--resname RESNAME] [--atoms ATOMS] [--frames FRAMES] [--trim-bottom TRIM_BOTTOM] [--trim-top TRIM_TOP] [--slabs SLABS] [--T T] [--out OUT] film`
+用法: `mobility_tool order [-h] [--resname RESNAME] [--atoms ATOMS] [--frames FRAMES] [--trim-bottom TRIM_BOTTOM] [--trim-top TRIM_TOP] [--slabs SLABS] [--T T] [--out OUT] film [film ...]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
-| `film` (必填) |  |  | 薄膜结构 (.gro / .pdb，可多帧) |
+| `film` (必填) |  |  | 薄膜结构 (.gro / .pdb，可含多帧)；可给多个薄膜或 film-setup --seeds 的种子文件夹：各种子的均值 ± 标准差 |
 | `--resname` |  |  | 残基名 (默认：数量最多的残基) |
 | `--atoms` |  |  | 残基内用于定义分子轴的原子序号，如共轭核 1-24 (默认：重原子) |
 | `--frames` |  |  | 帧序号 (从 0 开始)，如 0,5,10 (默认：全部) |
@@ -3031,11 +3083,11 @@ MD 薄膜中分子偶极矩的分布 (构象展宽)，由 MD 坐标与分子的�
 
 由 MD 电荷计算蒸镀薄膜的自发取向极化与表面电势 (mV/nm)
 
-用法: `mobility_tool gsp [-h] [--film-dir FILM_DIR] [--charges [CHARGES ...]] [--eps EPS] [--trim TRIM] [--dz DZ] [--thickness THICKNESS] [--out OUT] [film]`
+用法: `mobility_tool gsp [-h] [--film-dir FILM_DIR] [--charges [CHARGES ...]] [--eps EPS] [--trim TRIM] [--dz DZ] [--thickness THICKNESS] [--out OUT] [film ...]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
-| `film` (必填) |  |  | 薄膜帧 (.gro；默认 --film-dir 中的 final_frames.gro) |
+| `film` (必填) |  |  | 薄膜帧 (.gro；默认 --film-dir 中的 final_frames.gro)；可给多个薄膜或 film-setup --seeds 的种子文件夹：均值 ± 标准差 |
 | `--film-dir` |  |  | film-setup 目录：从其中的 itp 读取电荷 |
 | `--charges` |  |  | NAME=文件：残基 NAME 的电荷 (itp、Gaussian 输出或每行一个值) |
 | `--eps` | 3.0 |  | 屏蔽电势的电子介电常数 (≈ n²，可由 refractive 得到) |
@@ -3173,6 +3225,35 @@ MD 薄膜中分子偶极矩的分布 (构象展宽)，由 MD 坐标与分子的�
 | `--no-ablation` |  |  | 不计算无关联位点能的对照 |
 | `--temperatures` |  |  | 在这些温度 / K 下计算最大网络的 μ(T)，按实验的做法拟合 (GDM σ、Arrhenius E_a)，不含薄膜有限尺寸的误差，例如 200 225 250 275 300 325 350 |
 | `--out` |  |  | JSON 与图的文件名前缀 |
+
+<a id="cmd-film-units"></a>
+
+### `film-units`
+
+分子内的跳跃单元：把由弱耦合单元组成的分子 (例如两个三芳胺半边) 拆成单元，计算单元能量、分子内与单元间耦合；输出 film-kmc 用的位点与近邻对 CSV
+
+用法: `mobility_tool film-units [-h] --gro GRO [GRO ...] --species SPECIES [SPECIES ...] --units RES=SPEC [RES=SPEC ...] --sites SITES --pairs PAIRS [--frames FRAMES] [--carriers {hole,electron} [{hole,electron} ...]] [--radius RADIUS] [--eps-scale EPS_SCALE] [--z-period {none,box}] [--induction] [--induction-inner INDUCTION_INNER] [--unit-lambda RES=SPEC [RES=SPEC ...]] [--lambda-json LAMBDA_JSON] [--export-fragments EXPORT_FRAGMENTS] [--no-loc] [--quiet] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--gro` (必填) |  |  | 与 site-disorder、film-couplings 相同的 .gro |
+| `--species` (必填) |  |  | as in site-disorder |
+| `--units` (必填) |  |  | 每种残基的单元：RES=auto (在 sp³ 碳处自动拆分) 或原子范围 RES=1-40;41-80 |
+| `--sites` (必填) |  |  | site-disorder 的 _sites.csv (分子级) |
+| `--pairs` (必填) |  |  | film-couplings 的 _pairs.csv (近邻表与周期像) |
+| `--frames` |  |  | 每个 .gro 的最后 N 帧 (0 = 全部；与 site-disorder 相同) |
+| `--carriers` | ['hole', 'electron'] | hole, electron | 要计算的载流子类型 |
+| `--radius` | 20.0 |  | 定域项的环境半径 / Å |
+| `--eps-scale` | 1.0 |  | EHT 单元能量差的缩放 (EHT 通常低估构象引起的能级变化) |
+| `--z-period` | none | none, box | box：三维周期的体相玻璃 |
+| `--induction` |  |  | 定域项加诱导能：每个单元的电荷放在可极化环境中计算 (Thole，同 site-disorder)，不只用永久电荷的电势 |
+| `--induction-inner` | 10.0 |  | --induction：此距离 (Å) 内的分子自洽极化，其余按一阶 |
+| `--unit-lambda` |  |  | 单元的重组能：RES=λ (eV，所有单元)、RES=λ1,λ2 (每个单元一个) 或 RES=中性freq输出,离子freq输出 (整分子 λ 的原子分解，按各单元上的离子电荷换算；需要 --lambda-json)。写出给 film-kmc 的 <前缀>_lambda.json |
+| `--lambda-json` |  |  | film-lambda 的 JSON (λ、λ_out、气相能级)：在副本 (<前缀>_lambda.json) 中用单元 λ 替换分子 λ |
+| `--export-fragments` |  |  | 把带氢封端 (切断的键上加 H) 的单元片段写到这个文件夹，用 reorg-gen 算每个单元的四点法 λ |
+| `--no-loc` |  |  | 不加静电定域项 (电荷变化集中在一个单元而不是整个分子)；作对照 |
+| `--quiet` |  |  | 减少输出 |
+| `--out` |  |  | 输出文件前缀 (默认 film_units) |
 
 <a id="cmd-film-kmc-mc"></a>
 
@@ -3324,6 +3405,446 @@ MD 薄膜中分子偶极矩的分布 (构象展宽)，由 MD 坐标与分子的�
 | `--quiet` |  |  | run：不显示各步骤的输出 |
 | `--reference` |  |  | compare：使用案例附带的参考结果 |
 | `--out` |  |  | compare：同时把结果写成 bench-ref 可读的 csv |
+
+<a id="cmd-exp-compare"></a>
+
+### `exp-compare`
+
+实测光学数据与预测对比：PL / 吸收 / PLE / 磷光光谱 (峰位、半峰宽、起始、Stokes 位移、线形重叠)，寿命衰减曲线 (单 / 双指数，结合 PLQY 得到速率常数) 与椭偏 n、k；直接读取仪器导出的文本文件
+
+用法: `mobility_tool exp-compare [-h] [--pl PL] [--abs ABS] [--ple PLE] [--phos PHOS] [--decay DECAY] [--irf IRF] [--nk NK] [--plqy PLQY] [--phi-prompt PHI_PROMPT] [--calc-spectrum CALC_SPECTRUM] [--calc-abs CALC_ABS] [--calc-pl CALC_PL] [--calc-phos CALC_PHOS] [--calc-td CALC_TD] [--td-fwhm TD_FWHM] [--td-shift TD_SHIFT] [--calc-rates CALC_RATES] [--temp TEMP] [--calc-nk CALC_NK] [--abs-band {lowest,max}] [--baseline {auto,edge,none}] [--time-unit {,ps,ns,us,ms,s}] [--nexp {1,2}] [--fit-start FIT_START] [--fit-end FIT_END] [--shift] [--unit {nm,eV}] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--pl` |  |  | 实测 PL (荧光) 光谱；文件@列号 或 文件@列名 选择列 |
+| `--abs` |  |  | 实测吸收光谱 (吸光度或透过率) |
+| `--ple` |  |  | 实测 PL 激发谱 (与计算吸收谱比较) |
+| `--phos` |  |  | 实测磷光光谱 (低温或延迟门控) |
+| `--decay` |  |  | 实测 PL 衰减曲线 (时间, 计数) |
+| `--irf` |  |  | 衰减曲线的仪器响应 (同一时间轴)：重卷积拟合 |
+| `--nk` |  |  | 实测 n、k (椭偏导出：波长或能量, n, k；或 n_o, k_o, n_e, k_e) |
+| `--plqy` |  |  | 实测 PLQY (0–1)：由衰减曲线得到速率常数 |
+| `--phi-prompt` |  |  | 实测 PLQY 中的瞬时部分 (默认由拟合的强度份额得到) |
+| `--calc-spectrum` |  |  | spectrum 命令输出的 CSV (E_eV、吸收、荧光、磷光) |
+| `--calc-abs` |  |  | 计算的吸收谱表格 (x, 强度) |
+| `--calc-pl` |  |  | 计算的发射谱表格 (x, 强度) |
+| `--calc-phos` |  |  | 计算的磷光谱表格 (x, 强度) |
+| `--calc-td` |  |  | Gaussian 或 ORCA 激发态输出：竖直激发展宽为吸收谱 |
+| `--td-fwhm` | 0.3 |  | --calc-td: 高斯半高全宽 / eV |
+| `--td-shift` |  |  | --calc-td：激发能平移 / eV |
+| `--calc-rates` |  |  | tadf、tvcf 或 emitter-report 的 JSON (k_r、k_ISC、k_RISC、τ、PLQY) |
+| `--temp` | 300.0 |  | 计算速率对应的温度 / K |
+| `--calc-nk` |  |  | refractive 的 JSON (带 --e0 或 --td) 或 n k 表 (--write-nk) |
+| `--abs-band` | lowest | lowest, max | 比较哪个吸收谱带：能量最低的谱带 (S0→S1) 或最强的谱带 |
+| `--baseline` | auto | auto, edge, none | 实测光谱的基线：auto (发射谱取最低点；吸收谱不扣)、edge (边缘)、none (不扣) |
+| `--time-unit` |  | , ps, ns, us, ms, s | 表头没有写明时，衰减曲线的时间单位 |
+| `--nexp` | 2 | 1, 2 | 拟合的最多指数项数 |
+| `--fit-start` |  |  | 拟合区间起点 / ns (默认取最大值处) |
+| `--fit-end` |  |  | 拟合区间终点 / ns |
+| `--shift` |  |  | 作图：把每条计算谱带移到实测峰位 |
+| `--unit` | nm | nm, eV | 光谱图的横轴 |
+| `--out` |  |  | 输出文件前缀 (默认 exp_compare) |
+
+<a id="cmd-solvato"></a>
+
+### `solvato`
+
+溶剂化显色与主体极性：由基态与激发态偶极 (球形空腔反应场) 预测溶剂或刚性主体中的吸收、发射峰、Stokes 位移与 ΔE_ST；拟合实测溶剂系列 (Lippert–Mataga)
+
+用法: `mobility_tool solvato [-h] [--s0 S0] [--s1 S1] [--mu-g MU_G] [--mu-e MU_E] [--td-s0 TD_S0] [--td-s1 TD_S1] [--e-abs E_ABS] [--e-em E_EM] [--e-t1 E_T1] [--t1-mode {none,le,ct}] [--mu-t MU_T] [--solvents SOLVENTS] [--host HOST] [--relax RELAX] [--electronic] [--radius RADIUS] [--mass MASS] [--density DENSITY] [--exp EXP] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--s0` |  |  | 基态输出 (Gaussian / ORCA)：偶极与几何 |
+| `--s1` |  |  | S1 弛豫密度的激发态输出 (TD 优化)：偶极与几何 |
+| `--mu-g` |  |  | 基态偶极 / D (\|μ\| 或 x,y,z)，代替 --s0 |
+| `--mu-e` |  |  | 激发态偶极 / D (\|μ\| 或 x,y,z)，代替 --s1 |
+| `--td-s0` |  |  | S0 几何的 TD 输出：S1 竖直吸收能 |
+| `--td-s1` |  |  | S1 几何的 TD 输出：竖直发射能 (及 T1) |
+| `--e-abs` |  |  | 气相竖直吸收能 / eV |
+| `--e-em` |  |  | 气相竖直发射能 / eV |
+| `--e-t1` |  |  | 气相 T1 能量 / eV (用于 ΔE_ST) |
+| `--t1-mode` | none | none, le, ct | T1 的偶极：le = 同基态 (局域激发)，ct = 同 S1 (电荷转移) |
+| `--mu-t` |  |  | T1 偶极 / D (\|μ\| 或 x,y,z)，优先于 --t1-mode |
+| `--solvents` |  |  | 溶剂列表，逗号分隔，或 名称:ε:n (默认环己烷到乙腈 8 种) |
+| `--host` |  |  | 刚性薄膜主体：zeonex、ps、pmma 或 名称:ε:n |
+| `--relax` | 1.0 |  | 激发态周围取向弛豫的比例 (溶液 1；刚性薄膜 < 1) |
+| `--electronic` |  |  | 计入电子极化项 ½(μ_e² − μ_g²)R(n²) (默认归入气相到溶液的常数偏移) |
+| `--radius` |  |  | 空腔半径 / Å (默认由摩尔体积估算) |
+| `--mass` |  |  | 摩尔质量 / g/mol (默认由几何计算) |
+| `--density` | 1.0 |  | 估算空腔体积用的密度 / g/cm³ |
+| `--exp` |  |  | 实测系列：CSV，列 solvent、abs、pl (nm 或 eV) [, eps, n] |
+| `--out` |  |  | 输出文件前缀 (默认 solvato) |
+
+<a id="cmd-pl-aniso"></a>
+
+### `pl-aniso`
+
+荧光偏振各向异性：由吸收与发射跃迁偶极夹角得到 r₀，溶液中的 Perrin 去偏振，掺杂膜中能量迁移去偏振随浓度的变化；与实测 r 比较
+
+用法: `mobility_tool pl-aniso [-h] [--abs-log ABS_LOG] [--em-log EM_LOG] [--abs-state ABS_STATE] [--beta BETA] [--tau TAU] [--solvents SOLVENTS] [--temp TEMP] [--volume VOLUME] [--mass MASS] [--mol-density MOL_DENSITY] [--wt WT] [--r0-homo R0_HOMO] [--film-density FILM_DENSITY] [--theta THETA] [--walks WALKS] [--seed SEED] [--exp-r EXP_R] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--abs-log` |  |  | S0 几何的 TD 输出 (吸收态) |
+| `--em-log` |  |  | S1 几何的 TD 输出 (发射态 S1) |
+| `--abs-state` | 1 |  | 吸收对应的激发态 (1 = S1，2 = S2 …) |
+| `--beta` |  |  | 两个偶极的夹角 / 度，代替输出文件 |
+| `--tau` |  |  | 荧光寿命 / ns (瞬时成分) |
+| `--solvents` |  |  | 溶剂列表，逗号分隔 (黏度取内置表)，或 名称:ε:n:黏度 |
+| `--temp` | 298.15 |  | 温度 / K |
+| `--volume` |  |  | 分子体积 / Å³ (默认 M/ρ) |
+| `--mass` |  |  | 摩尔质量 / g/mol (默认由几何计算) |
+| `--mol-density` | 1.1 |  | 估算分子体积用的密度 / g/cm³ |
+| `--wt` |  |  | 薄膜浓度系列 / wt%，逗号分隔 |
+| `--r0-homo` |  |  | 同种分子之间的 Förster 半径 / nm (可由 fret 计算) |
+| `--film-density` | 1.18 |  | 薄膜密度 / g/cm³ (PMMA 1.18) |
+| `--theta` |  |  | 薄膜水平偶极比例 Θ (默认各向同性) |
+| `--walks` | 2000 |  | 每个浓度的随机行走次数 |
+| `--seed` | 1 |  | 随机数种子 |
+| `--exp-r` |  |  | 实测各向异性：CSV，列 sample、r [, wt_percent, viscosity_cP, tau_ns] |
+| `--out` |  |  | 输出文件前缀 (默认 pl_aniso) |
+
+<a id="cmd-cif-substitute"></a>
+
+### `cif-substitute`
+
+同构替换：把实测晶体中的侧基换成新基团 (烷基、支化烷基、苯基、环己基、苯烷基… 或 xyz 片段)，用范德华力场搜索基团构象并弛豫基团、分子与晶胞，再用母体晶体做基线校正；得到同系列未合成分子的晶体结构，用于转移积分与迁移率
+
+用法: `mobility_tool cif-substitute [-h] [--ref REF] [--list] [--groups] [--cut CUT] [--group GROUP] [--out OUT] [--name NAME] [--seeds SEEDS] [--relax-seeds RELAX_SEEDS] [--keep KEEP] [--max-iter MAX_ITER] [--fixed-cell] [--no-angles] [--no-baseline] cif`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `cif` (必填) |  |  | 实测母体晶体的 CIF |
+| `--ref` | 1 |  | 参考分子序号 (从 1 开始)；与它对称等价的分子同样替换 |
+| `--list` |  |  | 列出可切断的侧基与原子编号后退出 |
+| `--groups` |  |  | 列出基团名称后退出 |
+| `--cut` | auto |  | 要切断的键 A-B (参考分子中的原子编号，见 --list；逗号分隔)，或 auto = 最大稠环体系上的侧基 |
+| `--group` |  |  | 新基团，逗号分隔：Cn、sec:a,b、br:a,b、tBu、Ph、PhCn、Cy6、ChxCn、4-Hep、2EH… 或含哑原子 X 的 .xyz 片段；每个基团给出一个结构 |
+| `--out` |  |  | 输出文件夹 (默认 <cif>_subst) |
+| `--name` |  |  | 输出文件名前缀 (默认用 CIF 文件名) |
+| `--seeds` | 40 |  | 尝试的随机基团构象数 (另加 30° 网格) |
+| `--relax-seeds` | 6 |  | 在固定晶胞中弛豫的最佳初始构象数 |
+| `--keep` | 3 |  | 带晶胞一起弛豫的构象数；能量在 1 kcal/mol 以内的备选结构也写出 |
+| `--max-iter` | 200 |  | 每次弛豫的最大步数 |
+| `--fixed-cell` |  |  | 保持母体晶胞 (只移动基团与分子) |
+| `--no-angles` |  |  | 只弛豫晶胞边长 |
+| `--no-baseline` |  |  | 不扣除母体晶体上的力场晶胞误差 |
+
+<a id="cmd-ml-calib"></a>
+
+### `ml-calib`
+
+计算迁移率对实测值的校准 (log μ 上的 Δ-学习：常数偏移、线性、描述符岭回归、高斯过程)，用留一交叉验证评分，新材料给出 jackknife+ 预测区间；物理基线可用瞬态局域化与跳跃结果按输运区间加权的共识值
+
+用法: `mobility_tool ml-calib [-h] [--baseline {auto,calc,consensus,tlt,hop}] [--features FEATURES] [--models MODELS] [--coverage COVERAGE] [--cv {loo,group}] [--monotone MONOTONE] [--apply APPLY] [--out OUT] table`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `table` (必填) |  |  | CSV：name、mu_exp (待预测的材料留空)、mu_calc 或 mu_tlt + mu_hop (+ p_tlt 或 j_over_lambda)，可加 mu_exp_sd 与描述符列 (J、sigma_J、lambda …) |
+| `--baseline` | auto | auto, calc, consensus, tlt, hop | 物理基线：auto = 优先 mu_calc，其次瞬态局域化/跳跃共识，再其次已有的一项 |
+| `--features` |  |  | 岭回归 / 高斯过程使用的描述符列 (逗号分隔；默认用全部非保留的数值列) |
+| `--models` |  |  | 要比较的模型 (默认全部五种：不校正、常数偏移、线性、岭回归、高斯过程；数据太少的模型自动跳过) |
+| `--coverage` | 0.8 |  | 预测区间的名义覆盖率 |
+| `--cv` | loo | loo, group | 选择模型用的交叉验证：loo (逐个材料留出) 或 group (按家族整组留出；group / family / scaffold 列) |
+| `--monotone` |  |  | 岭回归系数的符号约束，如 'D_eff:+,sigma_over_J:-' (描述符只能按给定方向起作用) |
+| `--apply` |  |  | 把以前保存的模型 (ml-calib 的 JSON) 用于该表格 |
+| `--out` |  |  | 输出文件前缀 (默认 <表格名>_mlcalib) |
+
+<a id="cmd-crystal-bench"></a>
+
+### `crystal-bench`
+
+分子晶体迁移率基准：CIF 文件夹 → 软件内 EHT 转移积分、由实测原子位移参数得到的动态无序、瞬态局域化与跳跃迁移率 → 与内置实测值对比的表格 → 机器学习校准
+
+用法: `mobility_tool crystal-bench [-h] [--list] [--checklist CHECKLIST] [--exp EXP] [--carrier {auto,hole,electron,both}] [--lambda-dir LAMBDA_DIR] [--lambda-table LAMBDA_TABLE] [--lam LAM] [--planes PLANES] [--temp TEMP] [--cutoff CUTOFF] [--eht-scale EHT_SCALE] [--sigma SIGMA] [--no-adp] [--htau HTAU] [--realizations REALIZATIONS] [--include-b] [--include-max] [--include-crosscheck] [--frontier {auto,pi,plain}] [--disorder {auto,major}] [--min-minor MIN_MINOR] [--cv {group,loo}] [--monotone MONOTONE] [--coverage COVERAGE] [--no-calib] [--out OUT] [folder]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `folder` (必填) |  |  | 每个晶体一个 <名称>.cif 的文件夹 (名称同 --list) |
+| `--list` |  |  | 列出内置实测值及来源 |
+| `--checklist` |  |  | 与 --list 一起用：写出结构下载清单 (CSV) |
+| `--exp` |  |  | 自己的实测值 (CSV：name、carrier、mu_exp、mu_exp_sd、kind、direction、method、T_K、source、level)，覆盖或补充内置值 |
+| `--carrier` | auto | auto, hole, electron, both | auto = 参考集中有实测值的载流子 |
+| `--lambda-dir` |  |  | 重组能步骤写出的 <名称>_lambda.json 所在文件夹 |
+| `--lambda-table` |  |  | CSV：name、lambda_hole、lambda_electron (eV) |
+| `--lam` |  |  | 没有重组能的晶体统一使用的值 (eV) |
+| `--planes` |  |  | 每个晶体的输运平面，如 'naphthalene=ab,rubrene=bc' (默认：投影耦合最强的平面) |
+| `--temp` | 300.0 |  | 温度 (K) |
+| `--cutoff` | 4.0 |  | 近邻搜索截断 (Å) |
+| `--eht-scale` | bench |  | 软件内 EHT 转移积分的缩放 (默认 bench) |
+| `--sigma` |  |  | 所有晶体统一使用的 σ_J/\|J\|，代替原子位移参数得到的值 |
+| `--no-adp` |  |  | 不用原子位移参数 (σ_J/J = 0.3) |
+| `--htau` | 5.0 |  | 瞬态局域化模型的 ħ/τ (meV) |
+| `--realizations` | 8 |  | 每次瞬态局域化计算的无序样本数 |
+| `--include-b` |  |  | 校准时也使用 B 级实测值 |
+| `--include-max` |  |  | 校准时也使用最佳器件值 (按 ×1.8 离散) |
+| `--include-crosscheck` |  |  | 校准时也使用以前论文中的交叉验证晶体 |
+| `--frontier` | auto | auto, pi, plain | 前线轨道：auto = 逐个分子检查 (孤对 σ 的 HOMO/LUMO 换成 π 轨道，近简并 π 轨道用有效耦合)；pi = 只用 π 轨道；plain = 与 v2.14 以前相同，直接用 HOMO/LUMO |
+| `--disorder` | auto | auto, major | 含无序的 CIF：auto = 无序变体系综 (跳跃用 ⟨J²⟩，静态涨落叠加到瞬态局域化的无序中)；major = 只取主组分 (与 v2.14 以前相同) |
+| `--min-minor` | 0.1 |  | 次要无序组分进入系综所需的最小占有率 (默认 0.10) |
+| `--cv` | group | group, loo | 机器学习校准的交叉验证：group = 按家族 (BQQDI、ADT、BTBT …) 整组留出 (默认)；loo = 逐个晶体留出 |
+| `--monotone` |  |  | 机器学习校准岭回归的符号约束，如 'D_eff:+' |
+| `--coverage` | 0.8 |  | 预测区间的名义覆盖率 |
+| `--no-calib` |  |  | 只写表格，不做机器学习校准 |
+| `--out` |  |  | 输出文件前缀 (默认 crystal_bench) |
+
+<a id="cmd-dep-scan"></a>
+
+### `dep-scan`
+
+蒸镀薄膜的基底温度扫描 (一个文件夹)：按相同 T/Tg 在多个基底温度、多个种子下做粗粒化沉积 → 回映射 → S_z、Δn、Θ、表面电势 (均值 ± 标准差) → 速率模型与一页报告图
+
+用法: `mobility_tool dep-scan [-h] [--cg-itp CG_ITP] [--mapping MAPPING] [--nonbond NONBOND] [--aa-itp AA_ITP] [--aa-geom AA_GEOM] [--library [LIBRARY ...]] [--ff-top FF_TOP] [--tg-exp TG_EXP] [--tg-aa TG_AA] [--tg-calib TG_CALIB] [--tg-cg TG_CG] [--T-sub T_SUB] [--seeds SEEDS] [--seed SEED] [--n N] [--box BOX] [--per-cycle PER_CYCLE] [--cycle-ps CYCLE_PS] [--final-ps FINAL_PS] [--T-mol T_MOL] [--new-cool-ps NEW_COOL_PS] [--v-dep V_DEP] [--grid GRID] [--speedup SPEEDUP] [--polar POLAR] [--td TD] [--e0 E0] [--wavelength WAVELENGTH] [--charges CHARGES] [--eps EPS] [--fit-atoms FIT_ATOMS] [--trim TRIM] [--max-mol MAX_MOL] [--exp EXP] [--only ONLY] [--stages STAGES] [--partial] [--force] [--gmx GMX] [--nt NT] [--out OUT] {setup,run,scripts,status,report} dir`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `action` (必填) |  | setup, run, scripts, status, report | setup：生成扫描；run：运行尚未完成的部分 (可续算)；scripts：集群作业脚本；status：进度；report：表格、速率模型与图 |
+| `dir` (必填) |  |  | scan directory |
+| `--cg-itp` |  |  | cg-bonded 的粗粒化 itp (或 cg-lj 的 _lj.itp) |
+| `--mapping` |  |  | cg-map 输出的 _mapping.json |
+| `--nonbond` |  |  | cg-lj 或 cg-ibi 的 nonbond_params.itp |
+| `--aa-itp` |  |  | 分子的全原子 itp (回映射，以及表面电势用的电荷) |
+| `--aa-geom` |  |  | 全原子结构 (原子顺序与 itp 相同) |
+| `--library` |  |  | 全原子 MD 帧作回映射的构象库 (柔性分子推荐给出) |
+| `--ff-top` |  |  | itp 中没有 [ defaults ] / [ atomtypes ] 时，给出含这些段的全原子 topol.top |
+| `--tg-exp` |  |  | 实测 Tg (K, suffix C for °C) |
+| `--tg-aa` |  |  | 新分子代替 --tg-exp：全原子 Tg (K 或 tg-fit JSON)，经 --tg-calib 校准 |
+| `--tg-calib` |  |  | tg-calib JSON for --tg-aa |
+| `--tg-cg` |  |  | Tg of the CG model (K or tg-fit JSON) |
+| `--T-sub` |  |  | experimental substrate 温度 / K, e.g. 280,300,320, or fractions of Tg, e.g. 0.75Tg,0.85Tg (default 0.75–0.95 Tg in five steps) |
+| `--seeds` | 3 |  | 每个温度的独立薄膜数 |
+| `--seed` | 1 |  | first 随机数种子 |
+| `--n` | 600 |  | 每张膜的分子数 |
+| `--box` | 10 |  | 横向盒子 / nm (一个值：正方形) |
+| `--per-cycle` | 4 |  | 每批分子数 |
+| `--cycle-ps` | 2000.0 |  | 每批分子的粗粒化时间 / ps (表面弛豫时间；请确认 S_z 不再随它变化) |
+| `--final-ps` | 2000.0 |  | 沉积结束后的弛豫时间 / ps |
+| `--T-mol` |  |  | 新分子的温度 / K (默认粗粒化模型 Tg 的 1.25 倍) |
+| `--new-cool-ps` |  |  | 每批新分子的冷却时间 / ps (默认 --cycle-ps) |
+| `--v-dep` | 0.1 |  | approach velocity / nm ps⁻¹ |
+| `--grid` | 4 |  | 插入格点 (每边格子数) |
+| `--speedup` |  |  | cg-speedup 的粗粒化时间标度因子 (只用于报告) |
+| `--polar` |  |  | Gaussian polar output: Δn with per-分子 Thole polarizabilities |
+| `--td` |  |  | Gaussian TD 输出：S1 跃迁偶极的 Θ，以及 --wavelength 处的 Δn |
+| `--e0` |  |  | 代替 --td：极化率的振子能量 / eV，用于 --wavelength 处的 Δn |
+| `--wavelength` | 620.0 |  | wavelength of Δn / nm |
+| `--charges` |  |  | charges，对应 surface potential (default: --aa-itp) |
+| `--eps` | 3.0 |  | 屏蔽表面电势的电子介电常数 |
+| `--fit-atoms` |  |  | Θ 叠合用的刚性核心 (原子编号，如 1-24) |
+| `--trim` | 1.0 |  | 去掉薄膜上下表面层的厚度 / nm |
+| `--max-mol` |  |  | Δn：每帧最多取这么多分子 (0：全部) |
+| `--exp` |  |  | 实测值：CSV，含 T_sub_K 及 S_z、dn、gsp_mV_nm、theta 中任意几列 (可加 source 列) |
+| `--only` |  |  | run：只运行一个温度或一张膜，如 T300 或 T300/seed_01 |
+| `--stages` | deposit,backmap,analyse |  | run：运行的步骤，逗号分隔 |
+| `--partial` |  |  | run：部分薄膜回映射完成就先分析该温度 |
+| `--force` |  |  | run：重新分析 |
+| `--gmx` | gmx |  | GROMACS command |
+| `--nt` | 8 |  | mdrun 线程数 |
+| `--out` |  |  | report：报告文件前缀 (默认 DIR/depscan_report) |
+
+<a id="cmd-orca-read"></a>
+
+### `orca-read`
+
+检查 ORCA 文件：激发态 (TDA、双杂化加 (D) 校正)、基态能量、自旋–轨道耦合，以及供 spectrum / tadf 使用的 .hess
+
+用法: `mobility_tool orca-read [-h] [--out OUT] files [files ...]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `files` (必填) |  |  | ORCA 输出和/或 .hess 文件 |
+| `--out` |  |  | 把第一个输出的竖直激发能写成 energies.json (tadf --energies；绝热能量用 dh-energies) |
+
+<a id="cmd-orca-soc"></a>
+
+### `orca-soc`
+
+ORCA DOSOC 输出 → tadf --soc-file 用的 SOC 表 (各分量平方和开根号，保留分量)
+
+用法: `mobility_tool orca-soc [-h] [--map MAP] [--out OUT] output`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `output` (必填) |  |  | 含自旋轨道耦合矩阵元的 ORCA 输出（TDA，打开 DOSOC） |
+| `--map` |  |  | state-match 的 JSON：把这个计算的态标签换成参考计算的标签 |
+| `--out` |  |  | 写出的表格 (默认 <output>_soc.csv) |
+
+<a id="cmd-dh-energies"></a>
+
+### `dh-energies`
+
+由 S0、S1、T1 三个结构上的单点 (双杂化 TDA 加 (D)，或其他激发态方法) 组合 S1、T1、T2、T3 绝热能量 → energies.json
+
+用法: `mobility_tool dh-energies [-h] --at-s0 AT_S0 [--at-s1 AT_S1] [--at-t1 AT_T1] [--definition {B,A}] [--zpe-s0 ZPE_S0] [--zpe-s1 ZPE_S1] [--zpe-t1 ZPE_T1] [--write-zpe] [--n-triplets N_TRIPLETS] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--at-s0` (必填) |  |  | S0 结构上的单点 (ORCA / Gaussian 输出，或表格 'E0 <Eh>'、'S1 <eV>'、'T1 <eV>') |
+| `--at-s1` |  |  | S1 结构上的单点 |
+| `--at-t1` |  |  | T1 结构上的单点 |
+| `--definition` | B | B, A | B：S1、T1 两个结构中的最低值；A：各态取自己的极小点 |
+| `--zpe-s0` |  |  | S0 的 Hessian (.hess、fchk 或 freq 输出) → 零点能 |
+| `--zpe-s1` |  |  | S1 的 Hessian |
+| `--zpe-t1` |  |  | T1 的 Hessian |
+| `--write-zpe` |  |  | 把含 ZPE 的 E00 写成 E_S1、E_T1 … (用于与 0–0 带比较；速率计算需要电子能量) |
+| `--n-triplets` | 3 |  | 输出的三重态数 (T1 … Tn) |
+| `--out` | energies.json |  | 输出文件 |
+
+<a id="cmd-state-match"></a>
+
+### `state-match`
+
+由带符号的波函数重叠匹配两个计算 (不同结构、程序或方法) 的激发态：CIS 型行列式重叠、跃迁密度重叠或 NTO 重叠
+
+用法: `mobility_tool state-match [-h] --a-wfn A_WFN --a-states A_STATES --b-wfn B_WFN --b-states B_STATES [--method {wf,tden,nto}] [--min-overlap MIN_OVERLAP] [--no-align] [--figure] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--a-wfn` (必填) |  |  | 参考计算：Gaussian fchk 或 Molden 文件 (ORCA：orca_2mkl 名称 -molden) |
+| `--a-states` (必填) |  |  | 参考计算：Gaussian TD 输出或 ORCA TDA 输出 |
+| `--b-wfn` (必填) |  |  | 第二个计算：fchk 或 Molden 文件 |
+| `--b-states` (必填) |  |  | 第二个计算：TD / TDA 输出 |
+| `--method` | wf | wf, tden, nto | wf：行列式重叠 (带符号)；tden：跃迁密度重叠 (带符号)；nto：主 NTO 对 (无符号) |
+| `--min-overlap` | 0.5 |  | \|重叠\| 低于此值的配对标为弱 |
+| `--no-align` |  |  | 不把 B 叠合到 A (同一取向) |
+| `--figure` |  |  | 画 \|重叠\| 热图 |
+| `--out` |  |  | 写出的 JSON (默认 state_match.json) |
+
+<a id="cmd-calib"></a>
+
+### `calib`
+
+校准中心：每个预测性质与实验的对应地图 (预测命令、内置实测值、误差目标、缺少的数据)；给出项目文件夹时，从 crystal-bench、ml-calib、theta-calib、tg-calib、bench-ref、bench-run、risc-rank、exp-compare 的输出中汇总校准状态
+
+用法: `mobility_tool calib [-h] [--list] [--area {,transport,film,optics,device}] [--out OUT] [folder]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `folder` (必填) |  |  | 要扫描校准结果的项目文件夹 (不给时只打印校准地图) |
+| `--list` |  |  | 扫描文件夹时也打印校准地图 |
+| `--area` |  | , transport, film, optics, device | 只看这一领域 |
+| `--out` |  |  | JSON、CSV 与 Markdown 报告的前缀 (默认 <folder>/calib_status) |
+
+<a id="cmd-tadf-snap"></a>
+
+### `tadf-snap`
+
+主客体薄膜 MD 快照上发光分子的激发态：每个分子每一帧的嵌入 TDA + SOC 作业 (环境点电荷)，再得到 S1、T1、T2、SOC 表供 tadf-ens 使用
+
+用法: `mobility_tool tadf-snap [-h] [--gro GRO [GRO ...]] [--species SPECIES [SPECIES ...]] [--res RES] [--frames FRAMES] [--every EVERY] [--n-mol N_MOL] [--program {orca,gaussian}] [--level LEVEL] [--nroots NROOTS] [--embed EMBED] [--gas] [--z-period Z_PERIOD] [--nproc NPROC] [--maxcore MAXCORE] [--mem MEM] [--export EXPORT] [--read READ] [--out OUT] [--json JSON]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--gro` |  |  | 掺杂薄膜的 MD 帧 (多帧 .gro) |
+| `--species` |  |  | 每种残基 RES=文件夹 (与 site-disorder 相同：几何与中性 ESP 电荷) |
+| `--res` |  |  | 发光分子的残基名 |
+| `--frames` |  |  | 使用最后 N 帧 (0：全部) |
+| `--every` | 1 |  | 每隔 n 帧 |
+| `--n-mol` |  |  | 发光分子数 (随机，各帧相同；0：全部) |
+| `--program` | orca | orca, gaussian | 作业程序 (orca：TDA + DOSOC；gaussian：只有能量) |
+| `--level` | wB97X-D3 def2-SVP RIJCOSX def2/J |  | 作业的方法行 |
+| `--nroots` | 6 |  | 单重态与三重态根数 |
+| `--embed` | 15.0 |  | 点电荷环境半径 / Å (0：只算气相) |
+| `--gas` |  |  | 另写同一几何、不带点电荷的作业 (区分构象部分与环境部分) |
+| `--z-period` |  |  | 薄膜 z 方向周期，与 site-disorder 相同 |
+| `--nproc` | 8 |  | 每个作业的处理器数 |
+| `--maxcore` | 3000 |  | ORCA 每核内存 / MB |
+| `--mem` | 8GB |  | Gaussian 内存 |
+| `--export` |  |  | 作业文件夹 (默认 tadf_snap) |
+| `--read` |  |  | 读取该文件夹中已完成的作业 → 表格 |
+| `--out` |  |  | --read 写出的表格 (默认 <文件夹>/snapshots_states.csv) |
+| `--json` |  |  | 统计结果写成 JSON (与 --read 一起) |
+
+<a id="cmd-tadf-ens"></a>
+
+### `tadf-ens`
+
+无序薄膜中发光分子的速率：在 ΔE_ST 与 SOC 分布上平均的 k_RISC (不是平均能隙处的速率)、系综瞬态 PL、延迟荧光的拉伸指数、与实测 TRPL 对比
+
+用法: `mobility_tool tadf-ens [-h] [--nominal NOMINAL] [--gap-mean GAP_MEAN] [--lam LAM] [--soc SOC] [--soc-scale SOC_SCALE] [--kr KR] [--k-ic K_IC] [--k-t K_T] [--temp TEMP] [--frames-as {auto,static,dynamic}] [--excitation {optical,electrical}] [--samples SAMPLES] [--res RES] [--exp-trpl EXP_TRPL] [--time-unit TIME_UNIT] [--out OUT] table`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `table` (必填) |  |  | tadf-snap 的表格 (site、frame、S1、T1、T2、soc_s1t1、soc_s1t2、fosc)、带 dEST (+ soc) 列的任意表格、film-sites JSON，或 sigma:mean=0.12,gap=0.03,soc=0.5,soc_rel=0.3 |
+| `--nominal` |  |  | 同一分子的 tadf JSON：逐构型缩放它的速率 (保留完整振动计算)；否则用 Marcus 速率 |
+| `--gap-mean` |  |  | 把平均 ΔE_ST 换成此值 / eV (如 dh-energies 的绝热值)，保留分布宽度 |
+| `--lam` |  |  | S1↔T1 重组能 / eV (默认取 --nominal，否则 0.15) |
+| `--soc` |  |  | 表格没有 SOC 列时的 S1–T1 SOC / cm⁻¹ |
+| `--soc-scale` | 1.0 |  | 所有 SOC 乘以此因子 (如理论级别校正) |
+| `--kr` | 100000000.0 |  | S1 辐射速率 / s⁻¹ (表格有 fosc 时按 f·E² 逐分子缩放) |
+| `--k-ic` |  |  | S1 非辐射速率 / s⁻¹ |
+| `--k-t` |  |  | T1 到 S0 的衰减 (磷光 + 非辐射) / s⁻¹ |
+| `--temp` | 300.0 |  | 温度 / K |
+| `--frames-as` | auto | auto, static, dynamic | auto：同一分子的各帧先平均 (快交换)，分子之间构成静态系综；static：每行都是独立分子；dynamic：全部平均 |
+| `--excitation` | optical | optical, electrical | optical (S1) 或 electrical (25% S1、75% T1) |
+| `--samples` | 2000 |  | sigma: 抽取的分子数 |
+| `--res` |  |  | film-sites JSON 中发光分子的残基名 |
+| `--exp-trpl` |  |  | 用于对比的实测瞬态 PL (时间、计数) |
+| `--time-unit` |  |  | --exp-trpl 表头未注明时的时间单位 (ns、us、ms) |
+| `--out` |  |  | 输出前缀 (默认 tadf_ens) |
+
+<a id="cmd-photo-bench"></a>
+
+### `photo-bench`
+
+MR-TADF 与倒置能隙发光分子的实测光物理 (峰位、FWHM、k_r、k_RISC、延迟寿命，附文献、主体、温度与等级)；计算对实验，以及 k_RISC 校准与新分子的预测区间
+
+用法: `mobility_tool photo-bench [-h] [--list] [--write WRITE] [--class {all,MR,INVEST}] [--grades GRADES] [--calc CALC] [--calibrate] [--predict PREDICT] [--features FEATURES] [--soc SOC] [--lam LAM] [--temp TEMP] [--coverage COVERAGE] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--list` |  |  | 列出参考值及来源 |
+| `--write` |  |  | 把参考集写成 CSV |
+| `--class` | all | all, MR, INVEST | 发光分子类别 |
+| `--grades` | AB |  | 使用的等级 (A、AB) |
+| `--calc` |  |  | 计算值：CSV name[,host],k_risc,k_r,tau_d_us,peak_nm,fwhm_nm,dEST_eV |
+| `--calibrate` |  |  | 学习 k_RISC 的系统偏差 (留一法，预测区间)；没有 --calc 时用由实测 ΔE_ST 的 Marcus 基线 |
+| `--predict` |  |  | 新分子：CSV name,k_risc (计算值) 或 dEST_eV、medium、host_heavy |
+| `--features` |  |  | 描述符 (默认 dEST_eV,film,host_heavy) |
+| `--soc` | 0.5 |  | Marcus 基线的 SOC / cm⁻¹ |
+| `--lam` | 0.15 |  | Marcus 基线的 λ / eV |
+| `--temp` | 300.0 |  | 行中没有温度时 Marcus 基线的温度 / K |
+| `--coverage` | 0.8 |  | 预测区间的名义覆盖率 |
+| `--out` |  |  | 输出前缀 (默认 photo_bench) |
+
+<a id="cmd-cif-audit"></a>
+
+### `cif-audit`
+
+迁移率计算前的晶体结构体检：无序变体组成的二聚体系综 (⟨J⟩、√⟨J²⟩、静态涨落)，前线轨道 (孤对 σ 的 HOMO/LUMO、近简并 π 轨道、元素权重)，有效耦合近邻数 D_eff 与建议；可为 eht-scale-fit 写出最强二聚体的 Gaussian 作业
+
+用法: `mobility_tool cif-audit [-h] [--cutoff CUTOFF] [--eht-scale EHT_SCALE] [--min-minor MIN_MINOR] [--export-calib EXPORT_CALIB] [--n-top N_TOP] [--method METHOD] [--basis BASIS] [--out OUT] cif`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `cif` (必填) |  |  | CIF 文件或放有多个 CIF 的文件夹 |
+| `--cutoff` | 4.0 |  | 近邻搜索截断 (Å) |
+| `--eht-scale` | bench |  | 软件内 EHT 转移积分的缩放 (默认 bench) |
+| `--min-minor` | 0.1 |  | 次要无序组分进入系综所需的最小占有率 |
+| `--export-calib` |  |  | 耦合最强的二聚体的 Gaussian 投影法作业所在文件夹 (每个晶体一个子文件夹，含 calib.json)，作为 eht-scale-fit 的输入 |
+| `--n-top` | 4 |  | 配合 --export-calib：每个晶体导出的二聚体个数 |
+| `--method` | B3LYP |  | 配合 --export-calib：DFT 泛函 |
+| `--basis` | 6-31G(d) |  | 配合 --export-calib：基组 |
+| `--out` |  |  | 输出前缀 (默认 <名称>_audit 或 cif_audit) |
+
+<a id="cmd-eht-scale-fit"></a>
+
+### `eht-scale-fit`
+
+按 DFT 二聚体耦合拟合自适应 EHT 缩放 ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) (ρ_E：前线 π 轨道的元素权重，d_min：最短接触距离)，给出按晶体留出的误差并与单一常数比较
+
+用法: `mobility_tool eht-scale-fit [-h] [--table TABLE] [--builtin] [--ridge RIDGE] [--no-distance] [--name NAME] [--out OUT] [folder]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `folder` (必填) |  |  | cif-audit --export-calib 的作业文件夹，Gaussian 已算完 (有 fchk 文件) |
+| `--table` |  |  | CSV：name、xyz (二聚体，A 在前)、n_a、J_hole、J_electron (DFT，meV) |
+| `--builtin` |  |  | 加入软件论文中的四个稠环芳烃基准 |
+| `--ridge` | 1.0 |  | 元素系数向 0 收缩的岭回归强度 |
+| `--no-distance` |  |  | 不拟合接触距离项 (b = 0) |
+| `--name` |  |  | 写入模型的名称 |
+| `--out` |  |  | 模型 JSON (默认 eht_scale_model.json) |
 
 <a id="cmd-gui"></a>
 

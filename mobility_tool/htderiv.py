@@ -102,23 +102,47 @@ def select_modes(fchk, kind, modes="auto", top=40, fmin=0.0, fmax=None, T=300.0)
     return sorted(int(k) + 1 for k in idx), freq
 
 
+ORCA_ROUTE = "! B3LYP D3BJ def2-SVP RIJCOSX def2/J TightSCF"
+
+
 def write_jobs(fchk, outdir, kind="soc", modes="auto", top=40, step=None, route=None, nproc=16, mem="48GB",
-               charge=0, mult=1, fmin=0.0, fmax=None, T=300.0, prefix=None):
-    """Gaussian inputs for the reference geometry and ±δ along the selected modes; returns the manifest."""
+               charge=0, mult=1, fmin=0.0, fmax=None, T=300.0, prefix=None, program="gaussian", overlap=False,
+               nroots=10):
+    """Inputs (Gaussian or ORCA) for the reference geometry and ±δ along the selected modes; returns the manifest.
+    overlap: also keep what state-overlap phases need (Gaussian: more CI coefficients printed, fchk files; ORCA:
+    TDA amplitudes down to 1e-4 and Molden files)."""
     if kind not in ROUTES:
         raise ValueError("kind: dipole or soc")
+    if program not in ("gaussian", "orca"):
+        raise ValueError("program: gaussian or orca")
+    if program == "orca" and kind != "soc":
+        raise ValueError("ORCA displaced jobs are written for --kind soc (dipole derivatives: Gaussian)")
     d, freq, L = _modes(fchk)
     sel, _ = select_modes(fchk, kind, modes, top, fmin, fmax, T)
     step = step or 1.0        # Gaussian prints dipoles and excitation energies with 4 decimals
     os.makedirs(outdir, exist_ok=True)
     prefix = prefix or os.path.splitext(os.path.basename(fchk))[0]
-    route = route or ROUTES[kind]
+    route = route or (ORCA_ROUTE if program == "orca" else ROUTES[kind])
+    if program == "gaussian" and overlap and "9/40" not in route:
+        route += " iop(9/40=3)"
     sym, x0 = d["symbols"], np.asarray(d["coords"], float)
     nat = len(sym)
     sm = np.sqrt(np.asarray(d["masses"], float) * AMU_ME)              # √m_e
     jobs = []
 
     def gjf(name, x, title):
+        if program == "orca":
+            mem_mb = int(re.sub(r"\D", "", str(mem)) or 48) * (1000 if "GB" in str(mem).upper() else 1)
+            tdd = [f"%tddft nroots {nroots}", "  tda true"]
+            if kind == "soc":
+                tdd += ["  triplets true", "  dosoc true"]
+            tdd += ["  tprint 1e-4" if overlap else "  tprint 0.01", "end"]
+            lines = [route, f"%pal nprocs {nproc} end", f"%maxcore {max(500, mem_mb // max(nproc, 1) * 3 // 4)}"] + \
+                tdd + [f"# {title}", f"* xyz {charge} {mult}"]
+            lines += [f" {s:<2s} {a:14.8f} {b:14.8f} {c:14.8f}" for s, (a, b, c) in zip(sym, x)] + ["*"]
+            with open(os.path.join(outdir, name + ".inp"), "w", newline="\n") as fh:
+                fh.write("\n".join(lines) + "\n")
+            return
         lines = [f"%chk={name}.chk", f"%nprocshared={nproc}", f"%mem={mem}"]
         if kind == "soc":
             lines.append(f"%rwf={name}.rwf")
@@ -145,14 +169,35 @@ def write_jobs(fchk, outdir, kind="soc", modes="auto", top=40, step=None, route=
         jobs.append({"mode": k, "freq_cm": float(freq[k - 1]), "dQ_amu": dq / math.sqrt(AMU_ME),
                      "plus": names[0], "minus": names[1]})
     man = {"fchk": os.path.abspath(fchk), "kind": kind, "route": route, "n_modes": int(len(freq)),
-           "reference": ref, "jobs": jobs, "step_dimensionless": step}
+           "reference": ref, "jobs": jobs, "step_dimensionless": step, "program": program, "overlap": bool(overlap)}
     with open(os.path.join(outdir, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(man, fh, indent=1)
-    _write_bat(outdir, [ref] + [n for j in jobs for n in (j["plus"], j["minus"])], kind)
+    names = [ref] + [n for j in jobs for n in (j["plus"], j["minus"])]
+    if program == "orca":
+        _write_orca_scripts(outdir, names, overlap)
+    else:
+        _write_bat(outdir, names, kind, overlap)
     return man
 
 
-def _write_bat(outdir, names, kind):
+def _write_orca_scripts(outdir, names, overlap):
+    sh = ["#!/bin/bash", "# ORCA: set ORCA to the full path of the orca executable (needed for parallel runs)",
+          'ORCA=${ORCA:-$(which orca)}', 'cd "$(dirname "$0")"']
+    bat = ["@echo off", "rem ORCA: set ORCADIR to the ORCA folder", "if not defined ORCADIR set ORCADIR=C:\\ORCA",
+           "cd /d %~dp0"]
+    for n in names:
+        sh.append(f'grep -q "ORCA TERMINATED NORMALLY" {n}.out 2>/dev/null || "$ORCA" {n}.inp > {n}.out')
+        bat.append(f'findstr /c:"ORCA TERMINATED NORMALLY" {n}.out >nul 2>nul || "%ORCADIR%\\orca.exe" {n}.inp > {n}.out')
+        if overlap:
+            sh.append(f"[ -f {n}.molden.input ] || $(dirname \"$ORCA\")/orca_2mkl {n} -molden")
+            bat.append(f'if not exist {n}.molden.input "%ORCADIR%\\orca_2mkl.exe" {n} -molden')
+    with open(os.path.join(outdir, "run_ht.sh"), "w", newline="\n") as fh:
+        fh.write("\n".join(sh) + "\n")
+    with open(os.path.join(outdir, "run_ht.bat"), "wb") as fh:
+        fh.write(("\r\n".join(bat + ["pause", ""])).encode("gbk"))
+
+
+def _write_bat(outdir, names, kind, overlap=False):
     soc = kind == "soc"
     body = ["@echo off", "setlocal enabledelayedexpansion",
             "rem ===== 请把高斯安装目录填到下面，或修改 G16DIR =====",
@@ -166,6 +211,8 @@ def _write_bat(outdir, names, kind):
     for n in names:
         body += [f'findstr /c:"Normal termination" {n}.out >nul 2>nul && (echo ---- 跳过 {n} ----) || (',
                  f"    echo ---- 计算 {n}.gjf ----", f"    g16 {n}.gjf {n}.out", ")"]
+        if overlap:
+            body.append(f"if not exist {n}.fchk formchk {n}.chk {n}.fchk")
         if soc:
             body += [f"if not exist {n}_soc.csv %PYSOC% {n}.out -c > {n}_soc.csv",
                      f"if exist {n}.rwf del {n}.rwf"]
@@ -212,7 +259,7 @@ def _find(outdir, name, exts):
     raise FileNotFoundError(f"{name}: none of {', '.join(name + e for e in exts)} in {outdir}")
 
 
-def read_jobs(outdir, state=1, pair=("S1", "T1")):
+def read_jobs(outdir, state=1, pair=("S1", "T1"), overlap=False, method="wf"):
     """Finite-difference derivatives from the finished jobs; returns {"modes", "values" (N×3 or N), "v0", "table"}."""
     man = json.load(open(os.path.join(outdir, "manifest.json"), encoding="utf-8"))
     kind = man["kind"]
@@ -267,14 +314,65 @@ def read_jobs(outdir, state=1, pair=("S1", "T1")):
         out["magnetic_values"] = mvals
     if kind == "soc":
         out.update(_spin_vibronic(outdir, man, pair))
+        if overlap and out.get("lambda_T1T2") is not None:
+            out.update(_sv_phases(outdir, man, pair, out, method))
+    return out
+
+
+def _sv_phases(outdir, man, pair, res, method="wf"):
+    """Signs of the T1–T2 vibronic couplings from wavefunction overlaps of every displaced job with the reference
+    (statematch.lambda_from_overlaps), and the split of the second-order coupling into the part parallel to
+    ⟨S1|H_SO|T1⟩ and the perpendicular part (ORCA: complex SOC components; magnitude-only SOC tables (Gaussian path), then
+    only the relative signs between the modes are fixed)."""
+    from . import statematch as SM
+    from .socnac import read_soc
+    ref = man["reference"]
+    wr = SM.load(_wfn_file(outdir, ref))
+    sr = SM.read_states(_find(outdir, ref, (".out", ".log")))
+    d0 = res["T1T2_gap_eV"]
+    n = man["n_modes"]
+    lam = np.zeros(n)
+    rows, bad = [], []
+    for j in man["jobs"]:
+        try:
+            pl, mi = [(SM.load(_wfn_file(outdir, nm), calib=wr), SM.read_states(_find(outdir, nm, (".out", ".log"))))
+                      for nm in (j["plus"], j["minus"])]
+        except FileNotFoundError as e:
+            bad.append(str(e))
+            continue
+        lk, c = SM.lambda_from_overlaps((wr, sr), pl, mi, j["dQ_amu"], d0, method, "T1", "T2")
+        lam[j["mode"] - 1] = lk
+        e_lk = res["lambda_T1T2"][j["mode"] - 1]
+        rows.append({"mode": j["mode"], "freq_cm": j["freq_cm"], "lambda_signed": lk, "lambda_energy": e_lk,
+                     "c_plus": c[0], "c_minus": c[1]})
+    table = read_soc(_find(outdir, ref, ("_soc.csv", "_soc.txt", ".soc", ".out", ".log")))
+    from .orcaio import soc_vector
+    from .socnac import _norm_state
+    r1 = table.get((_norm_state(pair[0]), _norm_state(pair[1])))
+    r2 = table.get((_norm_state(pair[0]), "T2"))
+    v1 = soc_vector(r1) if r1 else None
+    v2 = soc_vector(r2) if r2 else None
+    par, perp, coh = SM.sv_signed_table(v1, v2, lam, d0)
+    out = {"lambda_signed": lam, "phase_rows": rows, "phase_missing": bad, "coherence": coh}
+    if par is not None:
+        out["sv_par"], out["sv_perp"] = par, perp
+    elif r2 is not None:
+        out["sv_par"], out["sv_perp"] = -float(r2["rss"]) * lam / d0, None
     return out
 
 
 def _triplets(path, n=2):
-    from .photophys import parse_excitations
-    st = parse_excitations(open(path, encoding="utf-8", errors="ignore").read())
-    t = sorted(x["E_eV"] for x in st if x["mult"].lower().startswith("trip"))
+    from .hlenergy import read_states
+    t = sorted(read_states(path)["T"])
     return t[:n] if len(t) >= n else None
+
+
+def _wfn_file(outdir, name):
+    for e in (".fchk", ".fch", ".molden.input", ".molden"):
+        p = os.path.join(outdir, name + e)
+        if os.path.exists(p):
+            return p
+    raise FileNotFoundError(f"{name}: no wavefunction file ({name}.fchk or {name}.molden.input) in {outdir}")
 
 
 def _spin_vibronic(outdir, man, pair):
@@ -345,6 +443,18 @@ def write_magnetic_table(res, path):
 
 
 def write_sv_table(res, path):
+    if res.get("sv_par") is not None:
+        coh = res.get("coherence")
+        perp = res.get("sv_perp")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("mode,dV_sv,lambda_T1T2,dV_sv_perp  # signs=fixed "
+                     + (f"coherence={coh:.4f}" if coh is not None else "coherence=unknown")
+                     + f" ; spin-vibronic S1-T1 coupling -V(S1,T2)*lambda/gap from state overlaps, cm-1 per "
+                       f"sqrt(amu)*bohr; T2-T1 gap {res['T1T2_gap_eV']:.4f} eV\n")
+            for k in range(len(res["sv_par"])):
+                fh.write(f"{k + 1},{res['sv_par'][k]:.8e},{res['lambda_signed'][k]:.8e},"
+                         f"{(perp[k] if perp is not None else 0.0):.8e}\n")
+        return
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(f"mode,dV_sv,lambda_T1T2  # spin-vibronic S1-T1 coupling V(S1,T2)*lambda/gap, cm-1 per sqrt(amu)*bohr; "
                  f"lambda in eV per sqrt(amu)*bohr; T2-T1 gap {res['T1T2_gap_eV']:.4f} eV\n")

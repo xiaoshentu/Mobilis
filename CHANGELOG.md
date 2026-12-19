@@ -2,6 +2,298 @@
 
 Newest first. The complete history (all versions, in Chinese) is in [CHANGELOG_zh.md](CHANGELOG_zh.md).
 
+## Changes in 2.14.2 (crystal graph: dimers of symmetry-inequivalent molecules)
+
+- Fix: `kmc.graph_from_crystal` matched every dimer of the cell to the coupling groups of molecule 0 and dropped dimers
+  that matched none without notice. In crystals with symmetry-inequivalent molecules this removed pathways: pentacene
+  (CCDC 114447, two molecules) kept 18 of 24 dimers, the B–B chain along a was missing. Affected: kmc, tlt, the
+  dispersion / FGR / isotope commands with --cif, crystal-bench, the ADP-TLT lattice command, the flow editor and the GUI.
+  Crystals with one kind of molecule (naphthalene, anthracene, α-perylene, phenanthrene, rubrene, C8-BTBT) are unchanged.
+- `workflow.eht_couplings_for_crystal(all_refs=True)` (new) also computes the dimer groups of the other molecules that
+  match no group of the reference molecule, from their own geometry, under keys `m<molecule>-<group>` with their
+  fingerprint; the graph then equals one built dimer by dimer from the geometry, signs included (monomer orbitals are
+  cached per geometry, so all periodic images of a molecule share one phase). kmc, tlt and the other commands above use it.
+- Dimers that still match no group are counted (`unmatched_dimers`) and reported with a warning (Python warning, GUI log,
+  crystal-bench warnings); the flow editor no longer uses an incomplete graph for the exact tensor.
+- Pentacene (CCDC 114447, k_h 2.27, σ_J/|J| 0.3, ħ/τ 5 meV): exact hopping 12.0 / 8.1 cm² V⁻¹ s⁻¹ (before 11.3 / 7.2 with
+  tlt / kmc graphs), TLT 7.7 / 2.9 (before 11.0 / 3.4), ZINDO TLT 7.5 / 3.7 (before 10.9 / 3.6).
+- crystal-bench: groups of other molecules enter with their main-component coupling (no disorder ensemble, default σ for
+  ADP); a warning gives their number. Bond-to-group maps accept string group ids; D_eff counts the reference molecule only.
+- Tests: test_v177.
+
+## Changes in 2.14.1 (one EHT coupling scale for all commands, recalibrated on 19 crystals)
+
+- New default EHT scale factors k_h = 2.27, k_e = 2.67 (before 2.87 / 2.14). Fit through the origin, weighted by
+  J_DFT², of B3LYP/6-31G(d) dimer projection against the built-in EHT couplings over 19 crystals: the 45 calibration
+  dimers of the 15-crystal benchmark and the 26 dimer groups of naphthalene, anthracene, α-perylene and phenanthrene.
+  Leave-one-crystal-out error factor for |J_DFT| ≥ 20 meV: holes 2.10 → 2.11 (84 % within ×2), electrons 2.38 → 2.18;
+  the old factors overestimated hole couplings of sulfur-containing crystals and underestimated electron couplings by
+  about ×0.64 (hopping mobility ∝ J²).
+- One source (ehtscale.K_EHT_DEFAULT) for diagnose, crystal-bench, cif-audit, the tlt --lam regime check and
+  `--eht-scale bench` of tlt, kmc and ceds. `--eht-scale hc4` reproduces the factors of 2.14.0 and earlier.
+- `diagnose --eht-scale` (new): bench (default), hc4, one number, 'k_h,k_e' or a model JSON / adaptive (its
+  hydrocarbon factor exp(a0)). The recommended kmc and tlt commands carry the same --eht-scale. The --uq error model of
+  J_max is re-estimated on the 19 crystals (ln error +0.14 ± 0.32 for holes, +0.14 ± 0.29 for electrons; before
+  −0.06 ± 0.09 and −0.06 ± 0.30 on four hydrocarbons) and shifted by ln(k / k_bench) for another k. Holes are therefore
+  assigned with less confidence near 2|J|/λ = 1 than before.
+- `--eht-scale adaptive` uses a model fitted on the same 19 crystals (element and distance terms; not better than the
+  constants in leave-one-crystal-out validation, so the constants stay the default).
+- tlt: with --lam the regime check uses the k of the run (the default k for an unscaled run).
+- Interface: coupling scale field in the diagnosis window (bench / hc4 / adaptive / own values), --eht-scale in the
+  diagnose command window (marked new) with field hint, news entries; English for all new texts.
+- Tests: test_v176, test_gui_v2141; updated for the new factors: test_v38, test_v112, test_v113, test_v123, test_v175.
+
+## Changes in 2.14.0 (crystal benchmark: frontier-orbital check, disorder ensemble, adaptive coupling scale, family cross-validation)
+
+- Frontier-orbital check: a built-in HOMO/LUMO that is not a π orbital (N/O lone-pair σ orbitals of aza-acenes and
+  diimides such as BQQDI) is replaced by the π orbital and flagged; near-degenerate π orbitals (0.1 eV) give the
+  effective coupling √(Σ J_ij² / n²). In the 15 benchmark crystals the HOMO of all five BQQDIs is a lone-pair σ
+  orbital (π orbital HOMO−2), PDIF-CN2 HOMO−1; all LUMOs are π orbitals.
+- CIF disorder ensemble (cifdisorder.py): disordered CIFs are no longer reduced to the main component; each molecule
+  takes every variant with its refined occupancy, each dimer group is computed for all pairs of variants (⟨J⟩,
+  √⟨J²⟩, static spread σ_st), orbital signs aligned with the main component; minor components below 0.10 ignored.
+- `crystal-bench`: `--frontier auto` and `--disorder auto` by default (hopping √⟨J²⟩, transient localization ⟨J⟩
+  with σ_st added to the thermal spread); `--frontier plain --disorder major` reproduces earlier versions. New
+  columns `D_eff` ((ΣJ²)²/ΣJ⁴: 2 for a 1D stack, 4–6 for a layer) and `group` (core family); ml-calib step with
+  `--cv group` by default.
+- `ml-calib`: `--cv group` (leave whole families out for model judgement and choice), `--monotone` sign constraints
+  of ridge coefficients; a linear model with slope ≤ 0 is not selected.
+- `cif-audit` (new): structure check before a mobility calculation (disorder variants and ensemble couplings,
+  frontier orbitals of both carriers, D_eff, advice); `--export-calib` writes Gaussian jobs of the strongest dimers.
+- `eht-scale-fit` (new) and the adaptive coupling scale ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å),
+  cross-validated by leaving whole crystals out against one constant; `--eht-scale adaptive` or a model JSON in
+  every command (the built-in model equals bench until heteroatom dimers are added).
+- Interface: both commands in the menus (cif-audit main path ★), new options, result tables; English for all texts.
+- 15 benchmark crystals (defaults, ADP disorder, transient localization only): core set error factor 4.5 (2.6
+  without BTBT, whose measured value is probably a thin-film value), 60 % within ×3; cross-check crystals 2.0. With
+  families left out no correction beats the uncorrected model; the core-set ranking needs reorganization energies
+  and a DFT calibration of the heteroatom couplings.
+- Tests: test_v175, test_gui_v2140.
+
+## Changes in 2.13.1 (command tiers and merges)
+
+- `mobility2d` and `mobility3d` merged into `mobility --table` (2D for d, theta columns, 3D for x, y, z; same options,
+  300 K default without --temp; identical numbers). The old names still run and print the replacement.
+- `morph` is superseded by site-disorder → film-couplings → film-lambda → film-kmc (or film-workflow); it still runs.
+- hl-gen / hl-energies grouped with dh-energies; 45 main-path commands marked ★ in the menus and the module overview;
+  superseded commands hidden by default (View → Show superseded commands). Full list (Chinese): docs/命令分层总表.md.
+
+## Changes in 2.13.0 (rates averaged over the ΔE_ST distribution of a film; MR-TADF / inverted-gap reference set and k_RISC calibration)
+
+- `tadf-snap` (new): emitter molecules of a host–guest MD film (the same molecules in several frames) with the neutral ESP
+  charges of the surrounding molecules as point charges → ORCA TDA + DOSOC jobs; `--gas` adds the same geometries without
+  charges (conformational vs environment part); `--read` collects S1, T1, T2, ⟨S1|H_SO|T1⟩, ⟨S1|H_SO|T2⟩ and f(S1).
+- `tadf-ens` (new): k_RISC averaged over the ΔE_ST / SOC distribution instead of the rate at the mean gap. Frames of one
+  molecule are averaged (fast exchange), molecules form a static ensemble; ensemble transient PL analysed as in
+  experiments, stretched exponent β of the delayed part, analytic Gaussian average, Marcus or `--nominal` (scaled tadf
+  rates), `--gap-mean`, electrical excitation, and `--exp-trpl` for measured TRPL (β, ⟨τ⟩, rms log error).
+- `tadf --disorder`: optional SOC column per site; stretched exponent of the delayed part; transient curve written.
+- `photo-bench` (new): 43 measured rows for MR-TADF and inverted-gap emitters (33 molecules, 15 articles, 32 k_RISC):
+  peak, FWHM, PLQY, ΔE_ST, lifetimes, k_r, k_ISC, k_RISC with DOI, medium, host, concentration, temperature, grade and
+  role; computed-vs-measured statistics; leave-one-out calibration of log10 k_RISC with jackknife+ intervals for new
+  emitters (semi-empirical Marcus baseline when no calculations exist: error factor 12.8 → 3.9 on 27 values).
+- Interface: optics group "Film disorder and delayed fluorescence" (tadf-snap, tadf-ens); photo-bench in the calibration centre (calib recognises its outputs); result views. Tests: test_v173, test_gui_v2121.
+
+## Changes in 2.12.0 (calibration phase: calibration centre)
+
+- New command `calib`: calibration map of 14 predicted properties (crystal / film mobility, σ, solid-state IE/EA, Tg,
+  orientation, Δn, GSP, S1/T1/ΔE_ST, rates, spectra, PLQY, devices) with the commands that predict and calibrate each,
+  the measured values already built in, the error target and the missing data. With a project folder all JSON results
+  of crystal-bench, ml-calib, theta-calib, tg-calib, bench-ref, bench-run, risc-rank and exp-compare are collected
+  into a status per property and the next command; calib_status.json / .csv / .md are written.
+- Interface: new compare group "Calibration centre" (calib, crystal-bench, ml-calib, bench-ref) with a status view.
+- Document (Chinese): docs/Mobilis_校准路线图与整合方案_2026-12-13.md.
+
+## Changes in 2.11.1 (fixes from real ORCA 6.1 outputs)
+
+- ORCA 6 numbers triplet roots after the singlets: states are now T1, T2, … (ORCA number kept).
+- Double hybrids with dcorr: ORCA's "Contributions to the SCS/SOS-CIS(D) correction(s)" table is read; the state list
+  already holds corrected energies in TDA-root order, states are relabelled by corrected energy with a note.
+- Ground-state energy: FINAL SINGLE POINT ENERGY of a TD-DFT run is the energy of root 1; DE(CIS) is now removed, and
+  for double hybrids MP2 TOTAL ENERGY is used. DOSOC runs keep FINAL. dh-energies now combines the right ΔE_SCF.
+- SOC values near the two-decimal print resolution of the SOCME table are flagged (upper bound when printed as 0).
+
+## Changes in 2.11.0 (ORCA as a full data source, inverted singlet–triplet gaps, cross-geometry state matching)
+
+- `orca-read` (new): checks ORCA outputs and .hess files: signed TDA amplitudes, double-hybrid TDA energies with the
+  (D) correction (each row verified as TDA + correction = corrected, eV or Eh), ground-state energy (excitation of the
+  followed root removed), SOC, Hessian modes / imaginary frequencies / ZPE. `--out` writes the vertical energies as
+  energies.json. Clear warning when no (D) correction is recognised.
+- `orca-soc` (new): DOSOC → `tadf --soc-file` table (root-sum-square of the six components, components kept); `--map`
+  relabels states from a state-match result. ORCA .hess files work for spectrum / tadf / tvcf `--s0/--s1/--t1`.
+- tadf: detailed balance for inverted gaps (RISC from the correlation function, ISC from k_ISC·P_S = k_RISC·P_T with
+  vibrational partition functions); `--balance auto|on|off`; triplet manifold ordered by energy with detailed balance
+  between neighbours; new inverted-gap delayed-fluorescence diagnostics (regime, K_eq, yields after optical and
+  electrical excitation, triplet harvesting, pre-equilibrium, Marcus activation energies, level-of-theory note).
+- `dh-energies` (new): adiabatic energies by definition B (minimum over the S1/T1 geometries of ΔE_SCF + excitation
+  energy) with the three-geometry comparison, optional ZPE → E00, writes energies.json.
+- `state-match` (new): matches excited states between geometries by CIS determinant overlaps (default), transition
+  densities or NTOs, with automatic alignment and mixed/weak flags (Gaussian fchk or ORCA Molden).
+- `ht-gen --overlap` / `--program orca`, `ht-read --overlap`: signed T1–T2 vibronic couplings from state overlaps;
+  the second-order coupling via T2 is split into parts parallel and perpendicular to ⟨S1|H_SO|T1⟩ and tadf gives a
+  definite value instead of a random-sign range.
+- GUI: optics group "ORCA results and adiabatic levels" with result views; tutorial 07 sections 6 and 6b updated.
+
+## Changes in 2.10.0 (deposition protocol, per-molecule polarizable refractive index, substrate-temperature scan)
+
+- film-setup (all-atom and `--cg`): `--insert grid` places new molecules above the least-filled cells of a
+  `--grid`×`--grid` grid; `--thermostats 2` keeps deposited molecules at T_sub and cools new molecules from `--T-mol`
+  to T_sub within `--new-cool-ps` (first cycle uses deposit_first.mdp; OLD/NEW index groups); `--seeds N` writes N
+  independent seeds plus run_seeds.sh/.bat. CG insertion minimum distance is now 5 Å.
+- order and gsp accept a seeds folder or several films and report mean ± sample standard deviation.
+- refractive `--thole`: Thole-damped atomic polarizabilities per molecule, calibrated to DFT static polarizability
+  (`--thole-fit full|iso`), tensor Clausius–Mossotti over the film interior (`--trim`), n_o, n_e, Δn (Vuks for
+  comparison), dispersion to `--wavelength` (620 nm) from `--td` or `--e0`, depth profile, several films.
+- dep-scan (new): substrate-temperature scan from Tg (default 0.75–0.95 Tg) with multi-seed CG deposition,
+  backmapping, order, Thole Δn, GSP and optional Θ; resumable, job scripts (per job, run_all, SLURM array, PBS),
+  one-page report with rate-model fit and optional comparison with experimental CSV.
+- Interface: "substrate-temperature scan" in the film domain, result views for dep-scan, refractive --thole and
+  multi-seed order/gsp; fixed the gsp/tsl/cg-speedup result views.
+
+## Changes in 2.9.0 (crystal-bench reference set grouped by role)
+
+- crystal-bench reference set (19 rows): 13 core crystals for the calibration (TES-ADT, diF-TES-ADT, TIPS-pentacene,
+  BTBT, Ph-BTBT-C10, C10-DNTT, C10-DNBDT-NW, PDIF-CN2 electrons, five BQQDI electron transporters; new: Ph-BTBT-C10,
+  C10-DNTT, PDIF-CN2); four cross-check crystals of earlier Mobilis papers (rubrene, C8-BTBT, DNTT, pentacene) with
+  harmonized literature ranges, computed and summarized separately and kept out of the calibration unless
+  `--include-crosscheck`; naphthalene computed only. New value kind "range" (geometric mean, half the log range as
+  spread); user tables may give lo, hi and role. Interface: role column, cross-check banner, new option.
+
+## Changes in 2.8.0 (molecular-crystal mobility benchmark)
+
+- crystal-bench (new command): a folder of `<name>.cif` files → per crystal built-in EHT couplings (benchmark scale),
+  dynamic disorder σ_J/J of every dimer group from the measured atomic displacement parameters (geometric mean of the
+  independent-molecule and libration-only bounds; 0.3 with a warning when the CIF has none), transient-localization
+  mobility in the transport plane, and with a reorganization energy the zero-field hopping mobility (exact
+  homogenization formula) and 2|J|/λ. The plane is the pair of lattice axes with the largest projected Σ J² r∥²
+  (or `--planes name=ab`). λ from `--lambda-dir` (`<name>_lambda.json`), `--lambda-table` or `--lam`.
+  Built-in measured mobilities (15 rows: rubrene, C8-BTBT, diF-TES-ADT, TES-ADT, TIPS-pentacene, BTBT, naphthalene
+  hole/electron, DNTT, C10-DNBDT-NW, five BQQDI electron transporters) with method, direction, temperature, source
+  and check level; `--list`, `--checklist` (structure download list), `--exp` (own values). Error factor, bias and
+  share within ×3 for TLT, hopping and the regime-weighted consensus; level-A averages go to ml-calib automatically
+  (`--include-b`, `--include-max` add quoted and best-device values). Example examples/crystal_bench_demo.
+- Interface: Results and experiment → Benchmarks and literature → Molecular-crystal mobility benchmark, with folder
+  choosers, a per-crystal result table and the calibration summary. Tests test_v168, test_gui_v280.
+
+## Changes in 2.7.0 (machine-learning calibration of computed mobilities against experiment)
+
+- ml-calib (new command): physics baseline from mu_calc or a regime-weighted consensus of transient-localization
+  and hopping mobilities (weight = TLT regime probability from diagnose --uq or a logistic in 2|J|/λ). Δ-learning on
+  log10 μ with raw, offset, linear, ridge (descriptors, penalty chosen inside each fold) and Gaussian-process (ARD,
+  measured scatter as noise) models; models with too many parameters for the data are skipped. Leave-one-out
+  cross-validation of everything incl. hyperparameters (MAE, RMSE, Spearman, within ×2/×3/×10), simplest model within
+  one standard error kept, worst materials listed. Jackknife+ prediction intervals for new materials with their LOO
+  coverage, GP σ with its coverage. JSON with the saved model (--apply for new tables), CSV, parity figure. Example in
+  examples/ml_calib_demo. Interface entry in compare → benchmarks. Tests test_v167, test_gui_v270.
+
+## Changes in 2.6.0 (isostructural substitution: crystal structures of new members of a series)
+
+- cif-substitute (new command): side groups of a measured parent crystal are replaced by new groups to obtain the
+  crystal structure of a molecule of the same series that has not been made or solved yet, assuming the same packing;
+  the result goes straight into crystal, transfer integrals and mobility. Cuts by atom numbers (`--cut A-B`, listed by
+  `--list` together with the hydrogen positions) or `auto` (side groups on the largest ring system); symmetry-equivalent
+  groups of a molecule on a symmetry element are replaced by symmetry. Group library: n-alkyl Cn, sec:a,b, br:a,b
+  (2EH, 2BO, 2HD, 2OD), tBu, Ph, PhCn, Cy6, ChxCn or an xyz fragment with a dummy atom X. Conformer search over the
+  attachment rotation and every rotatable bond, then relaxation of group torsions, small bending of the new bond, rigid
+  molecule and the cell parameters allowed by the space group, with a Lennard-Jones force field (UFF parameters) and an
+  alkane torsion term. The force-field cell error found on the parent is removed from the new cell; X-ray hydrogens
+  are moved to neutron bond lengths first. Checks (volume against the additive estimate, axis changes, contacts,
+  crowding, group growth, Z' > 1, close second conformer) give a confidence high / medium / low. Outputs: corrected and
+  uncorrected CIFs, alternative conformers, JSON and CSV summary. Round trip on rubrene (phenyl → phenyl): volume
+  +2.0 %, cell lengths within ±2.4 %.
+- Interface: new entry in structure → crystal structure and dimers, with hints, CIF filter and a result table with
+  confidence and baseline banners. Missing Chinese texts of some 2.5 messages added. Tests test_v166, test_gui_v260.
+
+## Changes in 2.5.0 (solvatochromism, host polarity and fluorescence anisotropy)
+
+- solvato (new command): absorption and emission peaks, Stokes shift and ΔE_ST in solvents and rigid hosts from the
+  ground- and excited-state dipoles (point dipole in a spherical cavity; dipoles read from Gaussian / ORCA outputs and
+  superposed on the heavy atoms, so non-parallel dipoles are handled). Stokes shift = 2|Δμ|²/a³·Δf; the electronic
+  term goes into the constant gas → solution offset unless `--electronic`. T1 as locally excited (`--t1-mode le`),
+  charge transfer (`ct`) or with its own dipole (`--mu-t`) gives ΔE_ST against polarity. 22 solvents and three
+  polymer hosts built in, any medium as name:eps:n; `--relax` for incomplete relaxation in rigid films. A measured
+  series (`--exp`) is fitted (Lippert–Mataga) to |Δμ| with its standard error and compared with the calculation;
+  per-medium errors are given after removing the constant offset.
+- pl-aniso (new command): fundamental anisotropy r₀ = (3cos²β − 1)/5 from the absorbing (S0 geometry, any state) and
+  emitting (S1 geometry) transition dipoles; Perrin depolarization in solvents (viscosity table); energy-migration
+  depolarization in doped films against the weight fraction (random walk with Förster rates, static orientations,
+  optional Θ); measured r gives r₀, β and the homo-transfer Förster radius.
+- Interface: new group "solvent effects and polarized fluorescence" in the emission domain with hints, file filters,
+  result tables and banners. Tests test_v165, test_gui_v250.
+
+## Changes in 2.4.0 (measured spectra, lifetimes and n,k against the predictions)
+
+- exp-compare (new command): measured optical data against the predictions in one run. Reads PL, absorption
+  (absorbance or transmittance), PLE and phosphorescence spectra, decay curves (optionally with the instrument
+  response) and ellipsometry n,k directly from instrument text exports (any delimiter, decimal comma, header lines,
+  several columns chosen with FILE@N or FILE@name; x in nm, eV or cm⁻¹ and time units recognised). Calculated side:
+  the spectrum CSV, Gaussian / ORCA excited-state outputs broadened into absorption, any two-column table, tadf /
+  tvcf / emitter-report JSON, refractive JSON or n k table. Metrics: peak, FWHM (mirrored half width at a
+  neighbouring band), 10 % onset, lowest absorption band, peak and width differences, shape overlap and RMS error
+  (as calculated and aligned), Stokes shift, 0-0 crossing; suggested excitation-energy shift and inhomogeneous
+  broadening. Decays: one / two exponentials, tail fit or reconvolution, Poisson weights, BIC choice; with the PLQY
+  k_r, k_ISC (upper bound), k_RISC compared with the calculated rates (log10 ratio). n,k: mean / RMS Δn (all and
+  transparent range), n at 550 / 633 nm, k maximum, birefringence. Outputs JSON, metrics CSV and overlay figures.
+- Interface: new group in the emission domain, main options, hints, file filters, result table and banners, news.
+- Tests tests/test_v164.py, tests/test_gui_v240.py.
+
+## Changes in 2.3.0 (reorganization and induction energy of hopping units)
+
+- film-units --unit-lambda (new): λ per hopping unit, given directly (RES=λ or RES=λ1,λ2) or from the atom
+  decomposition of the molecular λ (neutral and ion frequency outputs): λ_u = λ_mol · (share_u / λ_harm) / p_u²,
+  p_u the ion-charge fraction on unit u in that calculation (harmonic response ∝ charge²). The factors scale the
+  film-lambda λ (quantum and classical parts); `<out>_lambda.json` is written for film-kmc; units of one species
+  with different λ get labels RES_u1, RES_u2 (gas-phase levels copied). Needs `--lambda-json`.
+- film-units --export-fragments (new): capped unit fragments (H on the cut bonds) for a four-point λ per unit.
+- film-units --induction (new): the localization term of the unit site energies is the full energy difference of the
+  unit charge and the spread charge in the polarizable environment (Thole, as site-disorder), one cluster
+  calculation per molecule and frame (`--induction-inner`, default 10 Å).
+- TAPC, 400-molecule glass, one frame (default charges, demonstration): induction part −122 meV on average, σ 32 meV;
+  B3LYP cation 54 % / 46 % on the two units → unit λ 0.228 / 0.211 eV (2.05 / 1.90 × 0.111 eV); unit-network μ
+  2.1–2.4e-4 → 1.8–2.4e-4 (induction) → 0.95–1.2e-4 cm²/Vs (unit λ), far below experiment (8.5e-3).
+- Interface: new main options, hints, induction / unit-λ banners; the unit λ file is filled in for film-kmc.
+- Fix: intramolecular hop count shown as 0 after relabelling.
+- Tests: tests/test_v163.py, tests/test_gui_v230.py.
+
+## Changes in 2.2.0 (conformational term: partial relaxation, conformer-specific polarization, sample size)
+
+- site-conf --relax (new): the conformer export also writes a partial relaxation: the neutral molecule is optimized
+  with the torsions of the rotatable bonds frozen at the MD values (opt=modredundant), the ions are computed at that
+  geometry (geom=check). Read with `--conf-source relax`; static / dynamic σ at the MD and relaxed geometries
+  (JSON key `relax`).
+- site-conf --conf-polarize (new): each conformer uses its own charge change of the ion (ESP charges, else Mulliken)
+  instead of the species mean, recomputed in the polarizable environment of the same molecule and frame (Thole, as
+  site-disorder); gas and relax sources add electrostatics + induction, env adds the induction part only. Reference
+  `--pol-ref mean|species`, `--pol-radius`, `--pol-inner` (default 14 Å, within 10 meV of the fully self-consistent
+  result, 8× faster). JSON key `polarize`. All new single points request `pop=chelpg`.
+- Sample-size check (new): bootstrap over molecules of the static conformational σ (68 % interval, standard error),
+  interval of the map R², and the number of molecules a standard error of `--sampling-target` (10 meV) needs
+  (JSON key `sampling`).
+- site-conf --extend-molecules N (new): adds N new molecules per species to an existing export where the
+  frame-averaged EHT HOMO distribution has its largest gaps.
+- TAPC (48 ωB97X-D conformers, 12 molecules × 4 frames): static σ 66 meV, 68 % interval 31–81 meV, standard error
+  26 meV, about 80 molecules needed for 10 meV; the conformer-specific polarization correction varies by 55 meV
+  between conformers (mostly dynamic), static σ after it 50 meV.
+- Interface: new main options of site-conf, hints, sample-size / polarization / relaxation banners, three news items.
+- Tests: tests/test_v162.py, tests/test_gui_v220.py.
+
+## Changes in 2.1.0 (hopping units inside molecules, ion multipoles, calibration check)
+
+- film-units (new): molecules built from weakly coupled units (e.g. the two triarylamine halves of TAPC) are split into
+  hopping units (`--units RES=auto` at sp³ carbons, or atom ranges). The frontier orbitals of every molecule are
+  rotated among themselves onto the units (Pipek–Mezey with unit populations), which gives the unit energies and the
+  intramolecular coupling; intermolecular unit couplings from the same unit orbitals. Unit site energies = molecular
+  site energy + unit energy deviation (`--eps-scale`) + electrostatic localization term (`--no-loc`). Sites and pairs
+  CSV for film-kmc (intramolecular hops included) and a diagnosis (localized fraction; unit network recommended at ≥ 50%).
+- site-disorder / film-sites --ion-multipoles (new): distributed multipoles of the ions; Δq from the two punch files
+  (same charge model as the neutral multipoles, required), Δμ and ΔΘ in the permanent field (−Δμ·F − ⅓ΔΘ:∇F).
+- film-couplings: quality of the calibration (good / fair / poor), median-ratio k, dimers off by more than 3×, k and R²
+  without them, and advice (JSON `calibration.advice`).
+- Large films: C(r) of site-disorder uses a periodic k-d tree above 1500 sites per frame (linear memory; same result).
+- Interface: film-units in the film mobility group with a result view; --ion-multipoles among the main options;
+  calibration table after film-couplings; news entries.
+- Tests tests/test_v160.py, tests/test_v161.py, tests/test_gui_v210.py.
+
 ## Changes in 2.0.0 (Mobilis 2: mobility ranges, conformational term in the environment)
 
 2.0 is a major version: the amorphous-film workflow built up in 1.69–1.98 (molecule, force field, bulk glass, site

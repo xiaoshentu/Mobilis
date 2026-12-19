@@ -207,6 +207,160 @@ def _print_network_mu_t(res, T0):
         print("    compare a measured σ from μ(T) with the fitted σ, and a σ from TSL with the DOS width")
 
 
+# ---------------------------------------------------------------------------------------------- film-units (v2.1)
+UNITS_RECOMMEND_SPLIT = ("  → the carrier is localized on one unit in {p:.0f}% of the molecules: use the unit network "
+                         "(film-kmc --sites {o}_sites.csv --pairs {o}_pairs.csv)")
+UNITS_RECOMMEND_KEEP = ("  → the carrier is shared by the units in most molecules ({p:.0f}% localized): the molecule as "
+                        "one site (the usual network) is the better model")
+
+
+def cmd_film_units(a):
+    from . import filmcoupling as FC
+    from . import filmkmc as K
+    from . import filmunits as FU
+    from .cli import _parse_species
+    from .morphology import read_gro
+    species = _parse_species(a.species)
+    units = {}
+    for it in a.units:
+        if "=" not in it:
+            raise ValueError(FU.UNITS_SYNTAX.format(it=it))
+        res, spec = (x.strip() for x in it.split("=", 1))
+        if res not in species:
+            raise ValueError(f"--units {it}: residue {res} is not among --species")
+        sp = species[res]
+        try:
+            us = FU.auto_units(sp["symbols"], sp["Y"]) if spec.lower() == "auto" else FU.parse_units(spec, len(sp["symbols"]))
+        except ValueError as e:
+            raise ValueError(f"--units {it}: {e}")
+        if len(us) < 2:
+            raise ValueError(FU.UNITS_ONE.format(res=res))
+        units[res] = us
+        print(f"{res}: {len(us)} units, " + ", ".join(
+            f"unit {u + 1} atoms {_ranges(idx)} ({sum(sp['symbols'][k] != 'H' for k in idx)} heavy)" for u, idx in enumerate(us)))
+    frames = []
+    for g in a.gro:
+        fr = read_gro(g)
+        frames += fr[-a.frames:] if a.frames else fr
+    sites = K.read_sites(a.sites)
+    pairs = FC.read_pairs_csv(a.pairs)
+    if any(p["n_orb"] > 1 for p in pairs):
+        print("[note] the pairs CSV was computed with several orbitals; only its neighbour list and images are used")
+
+    def box_fn(f, fr, mols):
+        b = np.asarray(fr["box"], float)[:3]
+        return np.vstack([b, b[2]]) if a.z_period == "box" else b
+    out = a.out or "film_units"
+    if getattr(a, "export_fragments", ""):
+        fl = FU.export_fragments(a.export_fragments, species, units)
+        print(UNITS_FRAG_TXT.format(n=len(fl), d=a.export_fragments))
+    per_unit, ulam_notes = _unit_lambda_args(a, species, units)
+    if getattr(a, "induction", False) and a.no_loc:
+        raise ValueError(UNITS_IND_NOLOC)
+    if getattr(a, "induction", False):
+        print(UNITS_IND_TXT.format(r=a.induction_inner))
+    us_, up_, rep = FU.build(frames, species, units, sites, pairs, a.carriers, a.radius, a.eps_scale, box_fn,
+                             None if a.quiet else (lambda m_: print("  " + m_, flush=True)), not a.no_loc,
+                             getattr(a, "induction", False), getattr(a, "induction_inner", 10.0))
+    if not us_:
+        raise ValueError("no sites: use the same --gro, --frames and --species as site-disorder and film-couplings")
+    lam_out_json = None
+    if per_unit:
+        LJ = json.load(open(a.lambda_json, encoding="utf-8")) if getattr(a, "lambda_json", "") else None
+        LJ2 = FU.apply_unit_lambda(us_, up_, LJ, per_unit, units, a.carriers)
+        lam_out_json = out + "_lambda.json"
+        _dump(LJ2, lam_out_json)
+        for res, d in LJ2["unit_lambda"]["lambda_eV"].items():
+            for car, vv in d.items():
+                print(f"  {res} {car}: unit λ " + ", ".join(f"unit {u + 1} {v:.3f}" for u, v in enumerate(vv)) + " eV")
+        for res, labs in LJ2["unit_lambda"]["labels"].items():
+            print(f"  {res}: units with different λ get their own labels {', '.join(labs)} in the sites and pairs")
+        for n_ in ulam_notes:
+            print("  [note] " + n_)
+    FU.write_sites_csv(out + "_sites.csv", us_)
+    FC.write_pairs_csv(out + "_pairs.csv", up_)
+    par_ = {s["mol"]: s["parent"] for s in us_}
+    n_intra = sum(1 for p in up_ if p["image"] == (0, 0, 0) and par_.get(p["i"], -1) == par_.get(p["j"], -2))
+    print(f"\n{len({s['mol'] for s in us_})} unit sites, {len(up_)} unit pairs over {len(frames)} frames "
+          f"({n_intra} intramolecular)")
+    for key, d in rep.items():
+        res, car = key.split(":")
+        print(f"  {res} {car}: unit orbitals on their unit {100 * d['population_mean']:.0f}% on average "
+              f"(lowest {100 * d['population_min']:.0f}%)")
+        if "rms_J_intra_meV" in d:
+            print(f"    intramolecular coupling rms {d['rms_J_intra_meV']:.1f} meV; unit energy difference median "
+                  f"{d['median_gap_meV']:.0f} meV; σ of the unit orbital energies {d['sigma_eps_meV']:.0f} meV"
+                  + (f"; localization term σ {d['sigma_E_loc_meV']:.0f} meV" if "sigma_E_loc_meV" in d else ""))
+            pc = 100 * d["frac_localized"]
+            print((UNITS_RECOMMEND_SPLIT if pc >= 50 else UNITS_RECOMMEND_KEEP).format(p=pc, o=out))
+        if "mean_E_ind_meV" in d:
+            print(f"    induction of the localized charge: mean {d['mean_E_ind_meV']:.0f} meV, σ {d['sigma_E_ind_meV']:.0f} meV "
+                  f"(static part σ {d['sigma_E_loc_static_meV']:.0f} meV)")
+        if d["population_mean"] < 0.7:
+            print("    [note] the frontier orbitals do not separate well into the units (population < 70%): check "
+                  "the unit definition")
+    _dump({"units": {r: [list(map(int, u)) for u in v] for r, v in units.items()}, "report": rep,
+           "sites_csv": out + "_sites.csv", "pairs_csv": out + "_pairs.csv", "eps_scale": a.eps_scale,
+           "induction": bool(getattr(a, "induction", False)), "lambda_json": lam_out_json,
+           "unit_lambda": None if not per_unit else LJ2["unit_lambda"]}, out + ".json")
+    print(f"Written: {out}_sites.csv, {out}_pairs.csv, {out}.json" + (f", {lam_out_json}" if lam_out_json else ""))
+    if lam_out_json:
+        print(f"  next: film-kmc --sites {out}_sites.csv --pairs {out}_pairs.csv --lambda-json {lam_out_json}")
+    else:
+        print(f"  next: film-kmc --sites {out}_sites.csv --pairs {out}_pairs.csv --lambda-json … (λ per species as before)")
+
+
+UNITS_FRAG_TXT = "wrote {n} capped unit fragments (H on the cut bonds) to {d}: four-point λ of each unit with reorg-gen"
+UNITS_IND_TXT = ("localization term with induction: each unit's charge in the polarizable environment (self-consistent "
+                 "within {r:g} Å), one cluster calculation per molecule and frame")
+UNITS_IND_NOLOC = "--induction needs the localization term (remove --no-loc)"
+
+
+def _unit_lambda_args(a, species, units):
+    """--unit-lambda RES=λ | RES=λ1,λ2 | RES=neutral_freq,ion_freq → {res: {"values"|"factors": [...]}}."""
+    import os
+    from . import filmunits as FU
+    out, notes = {}, []
+    for it in getattr(a, "unit_lambda", None) or []:
+        if "=" not in it:
+            raise ValueError(FU.ULAM_SYNTAX.format(it=it))
+        res, spec = (x.strip() for x in it.split("=", 1))
+        if res not in units:
+            raise ValueError(f"--unit-lambda {it}: residue {res} is not split (--units)")
+        parts = [x.strip() for x in spec.split(",") if x.strip()]
+        try:
+            vals = [float(x) for x in parts]
+        except ValueError:
+            vals = None
+        if vals is not None:
+            if len(vals) not in (1, len(units[res])):
+                raise ValueError(FU.ULAM_COUNT.format(res=res, n=len(vals), m=len(units[res])))
+            out[res] = {"values": vals}
+            continue
+        if len(parts) != 2 or not all(os.path.exists(x) for x in parts):
+            raise ValueError(FU.ULAM_SYNTAX.format(it=it))
+        if not getattr(a, "lambda_json", ""):
+            raise ValueError(FU.ULAM_NEED_PARENT.format(res=res))
+        st = "cation" if "hole" in a.carriers else "anion"
+        d = FU.unit_lambda_decomp(species[res], units[res], parts[0], parts[1], st, res=res)
+        print(f"  {res}: λ decomposition (harmonic {d['lambda_harm_meV']:.0f} meV): ion charge on the units "
+              + ", ".join(f"{100 * p_:.0f}%" for p_ in d["p"]) + "; λ share " + ", ".join(f"{100 * x:.0f}%" for x in d["share"])
+              + " → λ_unit / λ_molecule " + ", ".join(f"{x:.2f}" for x in d["factors"]))
+        notes += d["notes"]
+        out[res] = d
+    return out, notes
+
+
+def _ranges(idx):
+    idx = sorted(int(i) + 1 for i in idx)
+    out, start = [], idx[0]
+    for a_, b_ in zip(idx, idx[1:] + [None]):
+        if b_ != a_ + 1:
+            out.append(f"{start}" if start == a_ else f"{start}-{a_}")
+            start = b_
+    return ",".join(out)
+
+
 # ---------------------------------------------------------------------------------------------- film-kmc-mc
 def cmd_film_kmc_mc(a):
     from . import filmcoupling as FC
@@ -425,6 +579,44 @@ def add_parsers(sub):
                    "Arrhenius E_a) without the finite-size error of the film, e.g. 200 225 250 275 300 325 350")
     p.add_argument("--out", default="", help="prefix of the JSON and figures")
     p.set_defaults(func=cmd_film_network)
+
+    p = sub.add_parser("film-units", help="Hopping units inside molecules: split molecules of weakly coupled units "
+                       "(e.g. two triarylamine halves) into units with unit energies, intramolecular and intermolecular "
+                       "unit couplings; sites and pairs CSV for film-kmc")
+    p.add_argument("--gro", nargs="+", required=True, help="same .gro as site-disorder and film-couplings")
+    p.add_argument("--species", nargs="+", required=True, help="as in site-disorder")
+    p.add_argument("--units", nargs="+", required=True, metavar="RES=SPEC",
+                   help="units per residue: RES=auto (split at sp³ carbons) or atom ranges RES=1-40;41-80")
+    p.add_argument("--sites", required=True, help="_sites.csv of site-disorder (molecule level)")
+    p.add_argument("--pairs", required=True, help="_pairs.csv of film-couplings (neighbour list and images)")
+    p.add_argument("--frames", type=int, default=0, help="last N frames of each .gro (0 = all; as site-disorder)")
+    p.add_argument("--carriers", nargs="+", choices=("hole", "electron"), default=["hole", "electron"],
+                   help="carrier types to compute")
+    p.add_argument("--radius", type=float, default=20.0, help="environment radius / Å of the localization term")
+    p.add_argument("--eps-scale", type=float, default=1.0,
+                   help="scale of the EHT unit-energy differences (EHT usually underestimates conformational shifts)")
+    p.add_argument("--z-period", choices=("none", "box"), default="none", help="box: 3D-periodic bulk glass")
+    p.add_argument("--induction", action="store_true",
+                   help="localization term with induction: the charge of each unit in the polarizable environment "
+                   "(Thole, as site-disorder) instead of the permanent-charge potential only")
+    p.add_argument("--induction-inner", type=float, default=10.0,
+                   help="--induction: molecules within this distance / Å are polarized self-consistently, the others "
+                   "to first order")
+    p.add_argument("--unit-lambda", nargs="+", metavar="RES=SPEC",
+                   help="reorganization energy of the units: RES=λ (eV, all units), RES=λ1,λ2 (one per unit) or "
+                   "RES=neutral_freq,ion_freq (frequency outputs of the molecule: atom decomposition of λ scaled by "
+                   "the ion charge on each unit; needs --lambda-json). Writes <out>_lambda.json for film-kmc")
+    p.add_argument("--lambda-json", default="", help="JSON of film-lambda (λ, λ_out, gas-phase levels): the unit λ "
+                   "replace the molecular λ in a copy (<out>_lambda.json)")
+    p.add_argument("--export-fragments", default="",
+                   help="write capped unit fragments (H on the cut bonds) to this folder, for a four-point λ of each "
+                   "unit (reorg-gen)")
+    p.add_argument("--no-loc", action="store_true",
+                   help="leave out the electrostatic localization term (charge change on one unit instead of the whole "
+                   "molecule); for comparison")
+    p.add_argument("--quiet", action="store_true")
+    p.add_argument("--out", default="", help="prefix of the outputs (default film_units)")
+    p.set_defaults(func=cmd_film_units)
 
     p = sub.add_parser("film-kmc-mc", help="Many carriers at once on the computed film: explicit carriers with site "
                        "exclusion and Coulomb repulsion, μ versus carrier density compared with the mean-field result "

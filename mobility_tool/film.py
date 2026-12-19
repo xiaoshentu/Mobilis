@@ -182,14 +182,19 @@ def composition(n_total, guest_M, host_M, wt_guest, host_ratio=None):
 
 def setup(outdir, guest, hosts, wt=0.03, n_total=400, box_xy=(8.0, 8.0), per_cycle=4, cycle_ps=100.0,
           T_sub=300.0, T_mol=500.0, v_dep=0.1, final_ps=1000.0, host_ratio=None, rc=1.2, seed=1, T_final=None,
-          cool_ps=1000.0, cg=False, nonbond=None, dt=None, speedup=None):
+          cool_ps=1000.0, cg=False, nonbond=None, dt=None, speedup=None, insert_mode="random", grid=4,
+          thermostats=1, new_cool_ps=None):
     """guest / hosts: (itp, geometry) pairs. Writes the recipe and the force field into outdir.
     T_final: deposit at T_sub, then cool linearly to T_final in cool_ps and relax final_ps at T_final (frames for
     theta etc. only from the part at T_final). MD vapour deposition works best near 0.85 Tg of the force field
     (bulk-run gives Tg), well above room temperature because of the MD time scale.
     cg: coarse-grained film — itp = CG itp (cg-bonded), geometry = _mapping.json (cg-map); nonbond = an itp with
     [ nonbond_params ] (cg-ibi) included after [ atomtypes ]; dt = time step / ps (default 0.002, CG 0.01);
-    speedup = CG time-scale factor (cg-speedup), stored to report effective times."""
+    speedup = CG time-scale factor (cg-speedup), stored to report effective times.
+    insert_mode: "random" (anywhere in x, y) or "grid" (the box split into grid × grid columns; each molecule of a
+    batch goes to one of the columns with the fewest film atoms, so the film grows evenly).
+    thermostats: 1 (whole film at T_sub) or 2 (molecules already in the film at T_sub; the batch inserted in this
+    cycle starts at T_mol and is cooled linearly to T_sub in new_cool_ps, default the cycle length)."""
     os.makedirs(outdir, exist_ok=True)
     if cg:
         from .cgfilm import cg_molecule as build
@@ -225,7 +230,15 @@ def setup(outdir, guest, hosts, wt=0.03, n_total=400, box_xy=(8.0, 8.0), per_cyc
            "cool_ps": 0.0 if T_final is None or T_final == T_sub else cool_ps,
            "n_sub": len(S), "done": 0, "cycle": 0, "status": "setup", "resname_fixed": renamed,
            "removed": 0, "requeued": 0, "cg": bool(cg), "dt": float(dt or (0.01 if cg else 0.002)),
-           "speedup": float(speedup) if speedup else None}
+           "speedup": float(speedup) if speedup else None, "insert": insert_mode, "grid": int(grid),
+           "thermostats": int(thermostats),
+           "new_cool_ps": float(new_cool_ps if new_cool_ps is not None else cycle_ps)}
+    if insert_mode not in ("random", "grid"):
+        raise ValueError("insert mode must be random or grid")
+    if thermostats not in (1, 2):
+        raise ValueError("thermostats must be 1 or 2")
+    if grid < 1:
+        raise ValueError("grid must be at least 1")
     _write_ff(outdir, mols)
     if nonbond:
         from .cgfilm import include_nonbond
@@ -248,6 +261,31 @@ def _write_ff(outdir, mols):
     _ = split_sections
 
 
+def tc_block(rec, tau):
+    """Thermostat lines of a deposition cycle. Two thermostats: OLD (substrate and film) at T_sub, NEW (the batch
+    of this cycle) annealed linearly from T_mol to T_sub in new_cool_ps."""
+    if rec.get("thermostats", 1) != 2:
+        return f"tcoupl = V-rescale\ntc-grps = System\ntau-t = {tau:g}\nref-t = {rec['T_sub']:g}\n"
+    Ts, Tm, tc = rec["T_sub"], rec["T_mol"], max(rec.get("new_cool_ps") or rec["cycle_ps"], 1e-3)
+    return (f"tcoupl = V-rescale\ntc-grps = OLD NEW\ntau-t = {tau:g} {tau:g}\nref-t = {Ts:g} {Ts:g}\n"
+            f"annealing = no single\nannealing-npoints = 0 2\nannealing-time = 0 {tc:g}\n"
+            f"annealing-temp = {Tm:g} {Ts:g}\n")
+
+
+def write_first_mdp(outdir, rec, text):
+    """With two thermostats the first cycle has no film molecules yet (OLD = the frozen substrate, no degrees of
+    freedom): deposit_first.mdp anneals the whole system instead."""
+    if rec.get("thermostats", 1) != 2:
+        return
+    Ts, Tm, tc = rec["T_sub"], rec["T_mol"], max(rec.get("new_cool_ps") or rec["cycle_ps"], 1e-3)
+    lines = [ln for ln in text.splitlines() if not ln.startswith(("tc-grps", "tau-t", "ref-t", "annealing"))]
+    tau = 1.0 if rec.get("cg") else 0.5
+    lines.append(f"tc-grps = System\ntau-t = {tau:g}\nref-t = {Ts:g}\nannealing = single\nannealing-npoints = 2\n"
+                 f"annealing-time = 0 {tc:g}\nannealing-temp = {Tm:g} {Ts:g}")
+    with open(os.path.join(outdir, "deposit_first.mdp"), "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
 def write_mdp(outdir, rec):
     if rec.get("cg"):
         from .cgfilm import write_cg_mdp
@@ -257,9 +295,9 @@ def write_mdp(outdir, rec):
               f"rcoulomb = {rc}\nrvdw = {rc}\nDispCorr = no\nconstraints = h-bonds\nfreezegrps = SUB\n"
               "freezedim = Y Y Y\ncomm-mode = None\n")
     dep = (f"; Mobilis film-run: one deposition cycle\nintegrator = md\ndt = 0.002\n"
-           f"nsteps = {int(rec['cycle_ps'] / 0.002)}\ncontinuation = yes\ngen-vel = no\n"
-           f"tcoupl = V-rescale\ntc-grps = System\ntau-t = 0.5\nref-t = {rec['T_sub']:g}\n"
+           f"nsteps = {int(rec['cycle_ps'] / 0.002)}\ncontinuation = yes\ngen-vel = no\n" + tc_block(rec, 0.5) +
            "nstxout-compressed = 0\nnstenergy = 5000\nnstlog = 5000\n" + common)
+    write_first_mdp(outdir, rec, dep)
     cool, Tf = rec.get("cool_ps", 0.0), rec.get("T_final", rec["T_sub"])
     ann = (f"annealing = single\nannealing-npoints = 2\nannealing-time = 0 {cool:g}\n"
            f"annealing-temp = {rec['T_sub']:g} {Tf:g}\n") if cool > 0 else ""
@@ -411,20 +449,47 @@ def fit_box(st, mols):
         st["box"][2, 2] = need + 40.0
 
 
-def insert(st, rec, mols, kinds, rng, min_d=3.0):
-    """Add molecules of `kinds` above the film with random orientation; velocities: COM drift −v_dep ẑ + thermal."""
+def grid_cells(st, grid, n, rng):
+    """The n columns (ix, iy) of a grid × grid split of the box with the fewest atoms of landed film molecules
+    (ties broken at random); more molecules than columns: the order is repeated."""
+    Lx, Ly = st["box"][0, 0], st["box"][1, 1]
+    count = np.zeros((grid, grid))
+    landed, _ = film_split(st)
+    for _, idx, _ in landed:
+        xy = st["X"][idx, :2]
+        ix = np.floor((xy[:, 0] % Lx) / Lx * grid).astype(int) % grid
+        iy = np.floor((xy[:, 1] % Ly) / Ly * grid).astype(int) % grid
+        np.add.at(count, (ix, iy), 1)
+    order = np.lexsort((rng.random(grid * grid), count.ravel()))
+    cells = [divmod(int(k), grid) for k in order]
+    return [cells[k % len(cells)] for k in range(n)], count
+
+
+def insert(st, rec, mols, kinds, rng, min_d=None):
+    """Add molecules of `kinds` above the film with random orientation; velocities: COM drift −v_dep ẑ + thermal.
+    rec["insert"] == "grid": each molecule above one of the least filled columns (grid_cells)."""
     from scipy.spatial import cKDTree
+    if min_d is None:                      # CG beads are larger than atoms (σ ≈ 0.5 nm): keep them further apart
+        min_d = 5.0 if rec.get("cg") else 3.0
     top = film_top(st)
     Lx, Ly = st["box"][0, 0], st["box"][1, 1]
     fit_box(st, mols)
+    cells = None
+    if rec.get("insert") == "grid":
+        g = int(rec.get("grid", 4))
+        cells, _ = grid_cells(st, g, len(kinds), rng)
     placed = []
     nres = max(st["resid"]) if st["resid"] else 0
-    for kind in kinds:
+    for kk, kind in enumerate(kinds):
         m = mols[kind]
-        for _ in range(200):
+        for tr in range(200):
             Y = m["X"] @ _rot(rng).T
-            c = np.array([rng.uniform(0, Lx), rng.uniform(0, Ly), top + 12.0 + np.abs(Y[:, 2]).max() +
-                          rng.uniform(0, 8.0)])
+            if cells is not None and tr < 100:                    # stay in the chosen column first
+                ix, iy = cells[kk]
+                x, y = (ix + rng.random()) * Lx / g, (iy + rng.random()) * Ly / g
+            else:
+                x, y = rng.uniform(0, Lx), rng.uniform(0, Ly)
+            c = np.array([x, y, top + 12.0 + np.abs(Y[:, 2]).max() + rng.uniform(0, 8.0)])
             Z = Y + c
             allX = np.concatenate([st["X"]] + [p for p in placed]) if placed else st["X"]
             img = np.concatenate([allX + [i * Lx, j * Ly, 0] for i in (-1, 0, 1) for j in (-1, 0, 1)])
@@ -465,11 +530,15 @@ def write_top(outdir, st, moltype=None):
         fh.write(head + "[ molecules ]\n" + "".join(f"{rn:<12s}{c:6d}\n" for rn, c in runs))
 
 
-def write_index(outdir, st):
+def write_index(outdir, st, n_new=0):
+    """System, SUB, FILM; with n_new > 0 also NEW (the last n_new atoms: the batch of this cycle) and OLD (the
+    rest) for two thermostats."""
     sub = [k + 1 for k, rn in enumerate(st["resname"]) if rn == "SUB"]
     allx = list(range(1, len(st["X"]) + 1))
     film = [k + 1 for k, rn in enumerate(st["resname"]) if rn != "SUB"]
     groups = (("System", allx), ("SUB", sub)) + ((("FILM", film),) if sub and film else ())
+    if n_new:
+        groups += (("OLD", allx[:-n_new]), ("NEW", allx[-n_new:]))
     with open(os.path.join(outdir, "index.ndx"), "w") as fh:
         for name, idx in groups:
             fh.write(f"[ {name} ]\n")
@@ -584,13 +653,18 @@ def run(outdir, gmx="gmx", nt=8, max_cycles=None, dry=False, echo=print, mdrun_a
             break
         k0 = rec["done"]
         kinds = rec["sequence"][k0:k0 + rec["per_cycle"]]
+        n_before = len(st["X"])
+        had_film = any(rn != "SUB" for rn in st["resname"])
         st = insert(st, rec, mols, kinds, rng)
         tag = f"cyc{rec['cycle']:04d}"
         write_state(os.path.join(outdir, f"{tag}_in.gro"), st, f"Mobilis film cycle {rec['cycle']}")
         write_top(outdir, st, moltype)
-        write_index(outdir, st)
+        two = rec.get("thermostats", 1) == 2
+        write_index(outdir, st, len(st["X"]) - n_before if two else 0)
+        mdp = "deposit.mdp" if (not two or had_film or not os.path.exists(os.path.join(outdir, "deposit_first.mdp"))) \
+            else "deposit_first.mdp"
         if not dry:
-            _gmx(gmx, ["grompp", "-f", "deposit.mdp", "-c", f"{tag}_in.gro", "-p", "topol.top", "-n", "index.ndx",
+            _gmx(gmx, ["grompp", "-f", mdp, "-c", f"{tag}_in.gro", "-p", "topol.top", "-n", "index.ndx",
                        "-o", f"{tag}.tpr", "-maxwarn", "2"], "film_gmx.log", outdir)
             used = mdrun(gmx, tag, nt, mdrun_args, "film_gmx.log", outdir, echo)
             if used:                                   # keep the rank count that works for the next cycles
@@ -637,3 +711,26 @@ def run(outdir, gmx="gmx", nt=8, max_cycles=None, dry=False, echo=print, mdrun_a
         else:
             echo("deposition finished: theta --film final_frames.gro --resname " + names[0])
     return rec
+
+
+# ------------------------------------------------------------------------------------------------ several seeds
+def setup_seeds(outdir, n_seeds, seed=1, **kw):
+    """n_seeds independent films (seed, seed + 1, …) in outdir/seed_01 … with the same recipe; seeds.json lists
+    them and run_seeds.sh / .bat runs them one after another (or give each directory to a cluster job)."""
+    os.makedirs(outdir, exist_ok=True)
+    dirs, recs = [], []
+    for k in range(int(n_seeds)):
+        d = os.path.join(outdir, f"seed_{k + 1:02d}")
+        recs.append(setup(d, seed=seed + k, **kw))
+        dirs.append(os.path.basename(d))
+    info = {"seeds": [seed + k for k in range(int(n_seeds))], "dirs": dirs, "kind": "film-setup"}
+    with open(os.path.join(outdir, "seeds.json"), "w") as fh:
+        json.dump(info, fh, indent=1)
+    with open(os.path.join(outdir, "run_seeds.sh"), "w", newline="\n") as fh:
+        fh.write("#!/bin/bash\ncd \"$(dirname \"$0\")\"\n" + "".join(
+            f"python -m mobility_tool film-run {d} --gmx ${{GMX:-gmx}} --nt ${{NT:-8}}\n" for d in dirs))
+    bat = ["@echo off", "cd /d %~dp0", "if not defined GMX set GMX=gmx", "if not defined NT set NT=8"] + \
+          [f"python -m mobility_tool film-run {d} --gmx %GMX% --nt %NT%" for d in dirs] + ["pause"]
+    with open(os.path.join(outdir, "run_seeds.bat"), "wb") as fh:
+        fh.write(("\r\n".join(bat) + "\r\n").encode("utf-8"))
+    return recs, info

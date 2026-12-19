@@ -113,11 +113,11 @@ def check(**kw):
     return st, buf.getvalue()
 
 
-st, out = check(lam=0.2, jraw=9.15)              # 2·9.15·2.87/200 = 0.26: hopping, TLT unsuitable
+st, out = check(lam=0.2, jraw=9.15)              # 2·9.15·2.27/200 = 0.21: hopping, TLT unsuitable (k_h 2.27 since v2.14.1)
 assert st == MG.UNSUITABLE and "TLT" in out, out
-st, out = check(lam=0.1, jraw=40.0)              # 2·40·2.87/100 = 2.3: TLT fine
+st, out = check(lam=0.1, jraw=40.0)              # 2·40·2.27/100 = 1.8: TLT fine
 assert st == MG.OK, out
-st, out = check(lam=0.2, jraw=25.0)              # 0.72: boundary
+st, out = check(lam=0.2, jraw=30.0)              # 2·30·2.27/200 = 0.68: boundary
 assert st == MG.CAUTION, out
 st, out = check()                                # no λ: note only
 assert st is None and "--lam" in out

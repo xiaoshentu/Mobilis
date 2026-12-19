@@ -55,9 +55,10 @@ def _static_energy(mols, species, I, box, R, states):
     if mps is not None:
         from .polar import multipole_field_potential
         phi = phi + multipole_field_potential(mols[I]["X"], np.zeros(len(mols[I]["X"]), int), *mps, field=False)[1]
+    ion = FE.ion_multipole_energy(mols[I], sp, X, q, mps) if sp.get("mp_ion") else {}
     for st in states:
         if st in sp["dq"]:
-            e = COUL * float(sp["dq"][st] @ phi)
+            e = COUL * float(sp["dq"][st] @ phi) + ion.get(st, 0.0)
             out[st] = {"static": e, "total": e}
     return out
 
@@ -248,6 +249,33 @@ def _min_image_xy(d, box):
     return out
 
 
+TREE_MIN = 1500          # films with more sites per frame use the k-d tree for C(r) (memory O(N) instead of O(N²))
+
+
+def _pair_tree(pos, box):
+    """Periodic k-d tree of the centroids for an orthorhombic cell (x, y periodic; z too for a 4-row box), with the
+    coordinates wrapped into the cell; None for a non-orthogonal cell."""
+    from scipy.spatial import cKDTree
+    B = np.asarray(box, float)
+    lx, ly = B[0][0], B[1][1]
+    if abs(B[0][1]) > 1e-6 or abs(B[1][0]) > 1e-6 or lx <= 0 or ly <= 0:
+        return None
+    P = np.asarray(pos, float).copy()
+    P[:, 0] %= lx
+    P[:, 1] %= ly
+    if len(B) == 4 and abs(B[3][0]) < 1e-6 and abs(B[3][1]) < 1e-6:
+        lz = B[3][2]
+        P[:, 2] %= lz
+        size = [lx, ly, lz]
+    else:
+        P[:, 2] -= P[:, 2].min()
+        size = [lx, ly, 10 * (P[:, 2].max() + 100.0)]
+    try:
+        return cKDTree(P, boxsize=size), P
+    except ValueError:
+        return None
+
+
 def spatial_correlation(recs, boxes, state, res=None, r_max=30.0, dr=1.0, r_nn=None, average_frames=False):
     """C(r) = ⟨δ_i δ_j⟩/σ² binned by centroid distance (pairs within each frame, minimum image in x, y).
     average_frames: correlate the frame-averaged (static) site energies instead of the instantaneous ones.
@@ -276,19 +304,29 @@ def spatial_correlation(recs, boxes, state, res=None, r_max=30.0, dr=1.0, r_nn=N
     for pos, val, box in sets:
         if len(pos) < 2:
             continue
-        d = _min_image_xy(pos[:, None, :] - pos[None, :, :], box)
-        r = np.linalg.norm(d, axis=-1)
-        iu = np.triu_indices(len(pos), 1)
-        rv = r[iu]
-        prod = val[iu[0]] * val[iu[1]]
-        diff = val[iu[0]] - val[iu[1]]
+        tree = _pair_tree(pos, box) if len(pos) > TREE_MIN else None
+        if tree is not None:                     # large films (v2.1): pairs within r_max from a periodic k-d tree
+            t, P_ = tree
+            ij = t.query_pairs(r_max, output_type="ndarray")
+            d = _min_image_xy(P_[ij[:, 1]] - P_[ij[:, 0]], box)
+            rv = np.linalg.norm(d, axis=-1)
+            prod = val[ij[:, 0]] * val[ij[:, 1]]
+            diff = val[ij[:, 0]] - val[ij[:, 1]]
+            nn_d.append(t.query(P_, k=2)[0][:, 1])
+        else:
+            d = _min_image_xy(pos[:, None, :] - pos[None, :, :], box)
+            r = np.linalg.norm(d, axis=-1)
+            iu = np.triu_indices(len(pos), 1)
+            rv = r[iu]
+            prod = val[iu[0]] * val[iu[1]]
+            diff = val[iu[0]] - val[iu[1]]
+            rr_ = r + np.eye(len(pos)) * 1e9
+            nn_d.append(rr_.min(1))
         ok = rv < r_max
         b = (rv[ok] / dr).astype(int)
         np.add.at(num, b, prod[ok])
         np.add.at(cnt, b, 1)
-        rr_ = r + np.eye(len(pos)) * 1e9
-        nn_d.append(rr_.min(1))
-        pairs.append((rv, diff))
+        pairs.append((rv[ok], diff[ok]))
     r_c = (np.arange(nb) + 0.5) * dr
     with np.errstate(invalid="ignore", divide="ignore"):
         C = np.where(cnt > 0, num / np.maximum(cnt, 1) / var, np.nan)

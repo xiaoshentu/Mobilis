@@ -40,15 +40,16 @@ def test_threshold_is_half_and_width_follows_calibration():
         u = regime_probabilities([j_for_ratio(1.0, 0.15, car)], 0.15, 0.4, car, n=200000, seed=1)
         assert abs(u["probabilities"]["hopping"] - 0.5) < 0.01 and not u["decided"]
         assert abs(u["two_J_over_lambda_median"] - 1.0) < 0.01
-    # at 2|J|/λ = 0.8 holes (EHT error 9 %) are decided, electrons (30 %) are not
-    h = regime_probabilities([j_for_ratio(0.8, 0.15, "hole")], 0.15, 0.4, "hole", n=50000, lam_rel=0.05)
-    e = regime_probabilities([j_for_ratio(0.8, 0.15, "electron")], 0.15, 0.4, "electron", n=50000, lam_rel=0.05)
-    assert h["decided"] and h["probabilities"]["hopping"] > 0.95
-    assert not e["decided"] and 0.6 < e["probabilities"]["hopping"] < 0.9
-    assert e["dominant"].startswith("coupling")
-    # holes with a 10 % uncertainty of λ: λ dominates; with 1 %: the coupling
-    assert regime_probabilities([50.0], 0.15, 0.4, "hole", lam_rel=0.10)["dominant"] == "reorganization energy"
-    assert regime_probabilities([50.0], 0.15, 0.4, "hole", lam_rel=0.01)["dominant"].startswith("coupling")
+    # v2.14.1 error model (19 crystals, ln error ≈ 0.3 for both carriers): decided at 2|J|/λ = 0.6, not at 0.8
+    for car in ("hole", "electron"):
+        u6 = regime_probabilities([j_for_ratio(0.6, 0.15, car)], 0.15, 0.4, car, n=50000, lam_rel=0.05)
+        u8 = regime_probabilities([j_for_ratio(0.8, 0.15, car)], 0.15, 0.4, car, n=50000, lam_rel=0.05)
+        assert u6["decided"] and u6["probabilities"]["hopping"] > 0.9
+        assert not u8["decided"] and 0.6 < u8["probabilities"]["hopping"] < 0.9
+        assert u8["dominant"].startswith("coupling")
+    # a 50 % uncertainty of λ dominates; with 10 % the coupling does
+    assert regime_probabilities([50.0], 0.15, 0.4, "hole", lam_rel=0.50)["dominant"] == "reorganization energy"
+    assert regime_probabilities([50.0], 0.15, 0.4, "hole", lam_rel=0.10)["dominant"].startswith("coupling")
 
 
 def test_reproducible_with_seed():

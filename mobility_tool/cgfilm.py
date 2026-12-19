@@ -55,15 +55,16 @@ def include_nonbond(top_path, nonbond_path):
 
 def write_cg_mdp(outdir, rec):
     """deposit.mdp / final.mdp for a CG film: no charges (plain cut-off), no constraints, larger time step."""
+    from .film import tc_block, write_first_mdp
     dt, rc = rec.get("dt", 0.01), rec["rc"]
     common = (f"cutoff-scheme = Verlet\nnstlist = 20\npbc = xyz\ncoulombtype = Cut-off\nrcoulomb = {rc}\n"
               f"vdwtype = Cut-off\nvdw-modifier = Potential-shift\nrvdw = {rc}\nDispCorr = no\n"
               "constraints = none\nfreezegrps = SUB\nfreezedim = Y Y Y\ncomm-mode = None\n")
     nout = max(1, int(round(10.0 / dt)))
     dep = (f"; Mobilis film-run (coarse-grained): one deposition cycle\nintegrator = md\ndt = {dt:g}\n"
-           f"nsteps = {int(round(rec['cycle_ps'] / dt))}\ncontinuation = yes\ngen-vel = no\n"
-           f"tcoupl = V-rescale\ntc-grps = System\ntau-t = 1.0\nref-t = {rec['T_sub']:g}\n"
+           f"nsteps = {int(round(rec['cycle_ps'] / dt))}\ncontinuation = yes\ngen-vel = no\n" + tc_block(rec, 1.0) +
            f"nstxout-compressed = 0\nnstenergy = {nout}\nnstlog = {nout}\n" + common)
+    write_first_mdp(outdir, rec, dep)
     cool, Tf = rec.get("cool_ps", 0.0), rec.get("T_final", rec["T_sub"])
     ann = (f"annealing = single\nannealing-npoints = 2\nannealing-time = 0 {cool:g}\n"
            f"annealing-temp = {rec['T_sub']:g} {Tf:g}\n") if cool > 0 else ""
