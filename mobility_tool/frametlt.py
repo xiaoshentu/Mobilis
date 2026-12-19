@@ -89,10 +89,15 @@ def _dist(q, q0):
 
 def keep_axes(ceds, v0):
     """The two lattice directions that carry the couplings. v0: {gid: |V| at the crystal geometry}."""
-    w = np.zeros(3)
-    for (i, j, v, t, gid) in ceds.edges:
-        w += (np.array(t) != 0) * float(v0.get(gid, 0.0)) ** 2
-    return tuple(sorted(int(i) for i in np.argsort(w)[::-1][:2]))
+    from .periodic_layer import select_axes
+    return select_axes(_layer_graph(ceds, v0))
+
+
+def _layer_graph(ceds, v0):
+    from .periodic_layer import crystal_reference
+    return {**crystal_reference(getattr(ceds, "crys", None), getattr(ceds, "mols", None)),
+            "edges": [(i, j, v, v0[gid], 1, t)
+                      for i, j, v, t, gid in ceds.edges if gid in v0]}
 
 
 def crystal_v0(ceds, surfaces):
@@ -116,15 +121,18 @@ def bond_types(ceds, surfaces, axes, tol_len=0.08, tol_ang=2.0):
     whole = [np.array(OPS[o], float) for o in ceds.ops]
     selfs = [("E", np.ones(3))] + [(o, np.array(OPS[o], float)) for o in PROPER if o in ceds.ops]
     out = []
-    for (i, j, v, t, gid) in ceds.edges:
+    from .periodic_layer import layer_edges
+    available = {}
+    for gid, p in by_gid.items():
+        s = surfaces(gid, p["center"]) if callable(surfaces) else surfaces.get(gid)
+        if s is not None:
+            available[gid] = s
+    edges = [e for e in ceds.edges if e[4] in available]
+    for k, _reduced in layer_edges(_layer_graph(ceds, available), axes):
+        # The MD arrays and molecule frames still use the original images.
+        i, j, v, t, gid = edges[k]
         t = tuple(int(x) for x in t)
-        if any(t[a] != 0 for a in range(3) if a not in axes):
-            continue
-        if not ((i, j) < (j, i) or (i == j and t > (0, 0, 0))):
-            continue
-        s = surfaces(gid, by_gid[gid]["center"]) if callable(surfaces) else surfaces.get(gid)
-        if s is None:
-            continue
+        s = available[gid]
         axA, cA = ceds.frames[i]
         axB, cB = ceds.frames[j]
         R = np.asarray(axA, float).T @ np.asarray(axB, float)

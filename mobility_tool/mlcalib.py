@@ -273,14 +273,22 @@ def metrics(y, yhat):
                 se_rmse=float(np.std(e ** 2) / max(1, math.sqrt(len(e))) / max(2 * math.sqrt(np.mean(e ** 2)), 1e-9)))
 
 
+def _impute(train, *others):
+    """Fit descriptor means on this fold only, never on its validation rows."""
+    count = np.isfinite(train).sum(axis=0)
+    means = np.nansum(train, axis=0) / np.maximum(count, 1)
+    return tuple(np.where(np.isnan(values), means, values) for values in (train, *others))
+
+
 def group_cv(kind, z, X, y, s, groups, mono=None):
     """leave-one-group-out predictions (every material of a group predicted by a model trained on the other groups)."""
     g = np.asarray(groups)
     pred = np.zeros(len(y))
     for u in sorted(set(g.tolist())):
         m = g != u
-        f = Fit(kind, mono).fit(z[m], X[m], y[m], s[m])
-        pred[~m] = f.predict(z[~m], X[~m])[0]
+        train, valid = _impute(X[m], X[~m])
+        f = Fit(kind, mono).fit(z[m], train, y[m], s[m])
+        pred[~m] = f.predict(z[~m], valid)[0]
     return pred
 
 
@@ -293,13 +301,14 @@ def loo(kind, z, X, y, s, z_new, X_new, mono=None):
     for i in range(n):
         m = np.ones(n, bool)
         m[i] = False
-        f = Fit(kind, mono).fit(z[m], X[m], y[m], s[m])
-        p, sd = f.predict(z[i:i + 1], X[i:i + 1])
+        train, valid, future = _impute(X[m], X[i:i + 1], X_new)
+        f = Fit(kind, mono).fit(z[m], train, y[m], s[m])
+        p, sd = f.predict(z[i:i + 1], valid)
         pred[i] = p[0]
         if sd is not None:
             sig[i] = sd[0]
         if len(z_new):
-            new[i] = f.predict(z_new, X_new)[0]
+            new[i] = f.predict(z_new, future)[0]
     return pred, sig, new
 
 
@@ -366,7 +375,7 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
     rows, cols, name_col = read_table(table)
     zb, how = physics_baseline(rows, baseline)
     log(_t(W_BASE).format(b=how))
-    feats = feature_columns(rows, cols, name_col, features)
+
     train, new = [], []
     for i, r in enumerate(rows):
         if zb[i] is None:
@@ -375,6 +384,8 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
         (train if (y is not None and y > 0) else new).append(i)
     if len(train) < 2:
         raise ValueError("need at least two materials with both a measured and a computed mobility")
+
+    feats = feature_columns([rows[i] for i in train], cols, name_col, features)
 
     def xmat(idx):
         X = []
@@ -386,13 +397,8 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
             X.append(row)
         X = np.array(X, float).reshape(len(idx), 1 + len(feats))
         return X
-    Xt, Xn = xmat(train), xmat(new)
-    # missing descriptor values: column mean of the training set
-    for j in range(Xt.shape[1]):
-        m = np.nanmean(Xt[:, j]) if np.any(~np.isnan(Xt[:, j])) else 0.0
-        Xt[np.isnan(Xt[:, j]), j] = m
-        if len(Xn):
-            Xn[np.isnan(Xn[:, j]), j] = m
+    Xraw, Xfuture = xmat(train), xmat(new)
+    Xt, Xn = _impute(Xraw, Xfuture)
     zt = Xt[:, 0].copy()
     zn = Xn[:, 0].copy() if len(Xn) else np.zeros(0)
     yt = np.array([math.log10(_num(rows[i]["mu_exp"])) for i in train])
@@ -403,6 +409,8 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
     st = np.array(st)
     n = len(train)
     wanted = list(models or MODELS)
+    if set(wanted) - set(MODELS):
+        raise ValueError(f"ml-calib: {wanted}")
     allowed = [k for k in wanted if n >= MIN_N[k]]
     if len(allowed) < len(wanted):
         log(_t(W_FEW).format(n=n))
@@ -420,14 +428,14 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
         cnt = Counter(groups)
         log(_t(W_GROUPS).format(n=len(cnt), g=", ".join(f"{k} {v}" for k, v in cnt.most_common())))
     res = {}
-    for k in allowed:
-        pred, sig, newp = loo(k, zt, Xt, yt, st, zn, Xn, mono)
+    for k in dict.fromkeys(["raw", *allowed]):
+        pred, sig, newp = loo(k, zt, Xraw, yt, st, zn, Xfuture, mono)
         full = Fit(k, mono).fit(zt, Xt, yt, st)
         m = metrics(yt, pred)
         r = dict(loo=m, formula=full.describe(feats), params=_jsonable(full.p), loo_pred=pred.tolist(),
                  loo_coverage=loo_coverage(pred, yt, alpha))
         if cv == "group":
-            gp_ = group_cv(k, zt, Xt, yt, st, groups, mono)
+            gp_ = group_cv(k, zt, Xraw, yt, st, groups, mono)
             r["group_cv"] = metrics(yt, gp_)
             r["group_pred"] = gp_.tolist()
         if k == "gp":
@@ -441,16 +449,17 @@ def run(table, features=None, baseline="auto", models=None, coverage=0.8, log=pr
                             gp_sd=(sd_full.tolist() if sd_full is not None else None))
         r["_fit"] = full
         res[k] = r
-    order = [k for k in MODELS if k in res]
+    order = [k for k in MODELS if k in allowed]
     if "linear" in res and res["linear"]["params"].get("a", 1.0) <= 0:      # v2.14: a slope ≤ 0 inverts the ranking
         res["linear"]["unphysical"] = True
         log(_t(W_SLOPE).format(a=res["linear"]["params"]["a"]))
         order = [k for k in order if k != "linear"]
+    order = order or ["raw"]
     sel = select({k: res[k] for k in order}, order, "group_cv" if cv == "group" else "loo")
     fitsel = res[sel].pop("_fit")
     for v in res.values():
         v.pop("_fit", None)
-    rep = dict(table=str(table), baseline=how, features=feats, n_train=n, n_new=len(new), coverage=coverage,
+    rep = dict(table=str(table), interval_method="jackknife+", baseline=how, features=feats, n_train=n, n_new=len(new), coverage=coverage,
                models=res, selected=sel, cv=cv, monotone=monotone or "",
                groups=groups if cv == "group" else None,
                train=[dict(name=rows[i][name_col], mu_exp=10 ** yt[k], mu_phys=10 ** zt[k],
@@ -512,7 +521,7 @@ def apply_model(model, table):
                         (model["mu_x"][j + 1] if model.get("mu_x") else 0.0)) for j, c in enumerate(model["features"])]
         X = np.array([x])
         mean, sd = f.predict(X[:, 0], X)
-        out.append(dict(name=r[name_col], mu_phys=10 ** zb[i], mu_pred=10 ** mean[0], lo=10 ** (mean[0] - q),
+        out.append(dict(name=r[name_col], interval_method="loo_residual_quantile", mu_phys=10 ** zb[i], mu_pred=10 ** mean[0], lo=10 ** (mean[0] - q),
                         hi=10 ** (mean[0] + q), gp_factor=(10 ** sd[0] if sd is not None else None)))
     return out, how, q
 

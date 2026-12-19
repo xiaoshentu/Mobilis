@@ -123,7 +123,9 @@ def mobility_table(net, lam, lam_out, T, fracs, fields, model="mlj", hw=0.2, axi
         Fv[axis] = sgn * F                                   # carriers drift towards +axis
         e = K.edge_rates(net, lam, lam_out, T, model, hw, tuple(Fv))
         for a_, fr in enumerate(fracs):
-            mu, _ = mean_field_mobility(net, e, fr, Fv, T)
+            mu, status = mean_field_mobility(net, e, fr, Fv, T)
+            if not status["converged"] or not np.isfinite(mu):
+                raise RuntimeError(f"SCLC: unconverged mobility, F={F}, n/N={fr}")
             tab[a_, b] = abs(mu)
             if on_progress:
                 on_progress(f"μ(F = {F:.1e} V/cm, n/N = {fr:.1e}) = {tab[a_, b]:.2e}")
@@ -201,6 +203,9 @@ def jv_curve(model, L_nm, voltages, n_contact, eps_r=3.0, T=300.0, nodes=201, ma
     ohmic contacts n = n_contact at both electrodes, voltage continuation from 0. Returns J (A/cm²) per voltage.
     profiles: a dict that receives, per voltage, the profiles at the cell centres (x / nm, n / cm⁻³, F / V cm⁻¹,
     μ(F, n) / cm² V⁻¹ s⁻¹)."""
+    voltages = list(voltages)
+    if not voltages or not np.isfinite(voltages).all() or min(voltages) < 0:
+        raise ValueError("SCLC: finite voltages >= 0 V")
     L = L_nm * 1e-7
     x = L * (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, nodes)))       # finer near the contacts
     h = np.diff(x)

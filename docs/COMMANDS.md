@@ -6,6 +6,8 @@ Generated from the command-line parser by `tools/gen_cli_docs.py` — do not edi
 
 | | |
 |---|---|
+| [`validate-uq`](#cmd-validate-uq) | Benchmark validation and uncertainty quantification |
+| [`qc`](#cmd-qc) | Scientific quality checks and run records |
 | [`reorg-gen`](#cmd-reorg-gen) | Generate Gaussian inputs for four-point reorganization energies |
 | [`reorg-analyze`](#cmd-reorg-analyze) | Read Gaussian outputs and compute the reorganization energy |
 | [`ti-gen`](#cmd-ti-gen) | Generate Gaussian inputs for transfer integrals (A, B, AB) |
@@ -165,6 +167,40 @@ Generated from the command-line parser by `tools/gen_cli_docs.py` — do not edi
 | [`eht-scale-fit`](#cmd-eht-scale-fit) | Fit the adaptive EHT scale ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) to DFT dimer couplings (element weights ρ_E of the frontier π orbital, shortest contact d_min), leave-one-crystal-out error against one constant factor |
 | [`gui`](#cmd-gui) | Start the graphical interface |
 
+<a id="cmd-validate-uq"></a>
+
+### `validate-uq`
+
+Benchmark validation and uncertainty quantification
+
+Usage: `mobility_tool validate-uq [-h] [--table TABLE] [--config CONFIG] [--omega-eff OMEGA_EFF] [--j-cv J_CV] [--lam-cv LAM_CV] [--temp-cv TEMP_CV] [--samples SAMPLES] [--seed SEED] [--out OUT]`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `--table` |  |  | CSV of measured and predicted mobilities |
+| `--config` |  |  | Mobility JSON for input propagation |
+| `--omega-eff` |  |  | Effective frequency for additional Marcus-LZ calculation (cm⁻¹) |
+| `--j-cv` |  |  | Relative SD of coupling (default 0.1) |
+| `--lam-cv` |  |  | Relative SD of reorganization energy (default 0.1) |
+| `--temp-cv` |  |  | Relative SD of temperature (default 0) |
+| `--samples` | 2000 |  | Draws per bootstrap or propagation |
+| `--seed` | 11 |  | Validation random seed |
+| `--out` | validation |  | Output prefix for validation |
+
+<a id="cmd-qc"></a>
+
+### `qc`
+
+Scientific quality checks and run records
+
+Usage: `mobility_tool qc [-h] [--strict] [--qc-out QC_OUT] input`
+
+| Option | Default | Allowed values | Description |
+|---|---|---|---|
+| `input` (required) |  |  | Mobility configuration or result JSON file |
+| `--strict` |  |  | Exit with a nonzero status for review findings too |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
+
 <a id="cmd-reorg-gen"></a>
 
 ### `reorg-gen`
@@ -200,12 +236,13 @@ Usage: `mobility_tool reorg-gen [-h] [-o OUTDIR] [--name NAME] [--carrier {hole,
 
 Read Gaussian outputs and compute the reorganization energy
 
-Usage: `mobility_tool reorg-analyze [-h] [--json JSON] dir`
+Usage: `mobility_tool reorg-analyze [-h] [--json JSON] [--qc-out QC_OUT] dir`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
 | `dir` (required) |  |  | Folder written by reorg-gen (with the log files) |
 | `--json` |  |  | Save the results as json |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-ti-gen"></a>
 
@@ -255,7 +292,7 @@ Usage: `mobility_tool ti-calc [-h] [--prefix PREFIX] [-a A] [-b B] [-ab AB] [--o
 
 Mobility from Marcus theory
 
-Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
+Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON] [--qc-out QC_OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -263,7 +300,7 @@ Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] 
 | `--lam` |  |  | Reorganization energy / eV |
 | `--path` |  |  | Hopping pathway 'r(Å),J(meV)[,count]', repeatable |
 | `--temp` |  |  | temperature / K (default 298.15; 300 with --table) |
-| `--dim` | 3 |  | Dimensionality n in D = Σ k r² / 2n (default 3) |
+| `--dim` |  |  | Dimensionality n in D = Σ k r² / 2n (default 3) |
 | `--dimers` |  |  | Folder exported by the crystal subcommand (reads J of each group) |
 | `--table` |  |  | angle-resolved mobility from a CSV table: columns name, d, theta, Ve, Vh → 2D; name, x, y, z, Ve, Vh, count → 3D (replaces mobility2d / mobility3d) |
 | `--lam-e` |  |  | --table: electron reorganization energy / eV |
@@ -276,10 +313,11 @@ Usage: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] 
 | `--program` | gaussian | gaussian, adf | Program of the dimer results read with --dimers |
 | `--carrier` | hole | hole, electron | Charge carrier |
 | `--cif` |  |  | --dimers: take the crystal point group from this CIF to symmetrize the tensor (when an old dimers.json has no point group) |
-| `--rate` | marcus | marcus, marcus-lz | hopping rate: marcus (non-adiabatic) or marcus-lz (Landau–Zener transmission with the adiabatic barrier; non-adiabatic to adiabatic) |
+| `--rate` |  | marcus, marcus-lz | hopping rate: marcus (non-adiabatic) or marcus-lz (Landau–Zener transmission with the adiabatic barrier; non-adiabatic to adiabatic) |
 | `--omega-eff` |  |  | --rate marcus-lz: effective frequency of the reaction coordinate / cm⁻¹ |
 | `--modes` |  |  | --rate marcus-lz: reorg-decomp mode files; ω_eff = λ-weighted rms frequency |
 | `--json` |  |  | Write the results to this json file |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-reorg-decomp"></a>
 
@@ -678,7 +716,7 @@ Usage: `mobility_tool bench-summary [-h] [--files [FILES ...]] [--out OUT] folde
 
 CIF → EHT transfer integrals → crystal-graph KMC
 
-Usage: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {marcus,jortner,fgr,marcus-lz}] [--modes MODES [MODES ...]] [--omega-eff OMEGA_EFF] [--classical-below CLASSICAL_BELOW] [--lam-out LAM_OUT] [--hw HW] [--sigma SIGMA] [--supercell SUPERCELL] [--field FIELD] [--temp TEMP] [--cutoff CUTOFF] [--walkers WALKERS] [--steps STEPS] [--pi] [--eht-scale EHT_SCALE] cif`
+Usage: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {marcus,jortner,fgr,marcus-lz}] [--modes MODES [MODES ...]] [--omega-eff OMEGA_EFF] [--classical-below CLASSICAL_BELOW] [--lam-out LAM_OUT] [--hw HW] [--sigma SIGMA] [--supercell SUPERCELL] [--field FIELD] [--temp TEMP] [--cutoff CUTOFF] [--walkers WALKERS] [--steps STEPS] [--pi] [--eht-scale EHT_SCALE] [--seed SEED] [--json JSON] [--qc-out QC_OUT] cif`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -700,6 +738,9 @@ Usage: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {ma
 | `--steps` | 3000 |  | KMC hops per walker |
 | `--pi` |  |  | Use the highest occupied / lowest unoccupied π orbital instead of HOMO/LUMO (for aza-aromatics and other molecules with lone-pair σ orbitals near the HOMO) |
 | `--eht-scale` | 1 |  | scale of the built-in EHT couplings: 1 (default, unscaled), bench (k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration, as in diagnose), hc4 (2.87 / 2.14, the four-hydrocarbon factors before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, adaptive (element- and distance-aware factor per dimer) or a model JSON of eht-scale-fit |
+| `--seed` | 1 |  | KMC random seed |
+| `--json` |  |  | KMC result JSON file |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-tunneling"></a>
 
@@ -786,7 +827,7 @@ Usage: `mobility_tool tvcf [-h] [--initial INITIAL] [--final FINAL] [--modes MOD
 
 S1/T1 kinetics of an emitter (TADF or conventional) from three freq fchk files: k_r, k_IC, k_ISC, k_RISC and the T1 decay by TVCF, then lifetimes and quantum yields
 
-Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}]`
+Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}] [--qc-out QC_OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -842,6 +883,7 @@ Usage: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_
 | `--t2-shift` | none | none, t1, s1 | T2 shift with film-sites (no T2 charges): none (local MR state), or that of T1 / S1 |
 | `--disorder-center` |  |  | keep only the spread of the shifts (levels that already refer to the film, e.g. measured), not the mean film − gas shift |
 | `--balance` | auto | auto, on, off | detailed balance between ISC and RISC: the exothermic direction from the correlation function, the endothermic one from detailed balance (auto: only for an inverted gap S1 < T1; on: always; off: both from correlation functions) |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-spectrum"></a>
 
@@ -1423,7 +1465,7 @@ Usage: `mobility_tool film-couplings [-h] --gro GRO [GRO ...] --species SPECIES 
 
 Mobility of a film from computed site energies (site-disorder) and couplings (film-couplings): MLJ / Marcus / Miller–Abrahams rates, exact zero-field solution of the periodic network, ablations (no energetic disorder, no spatial correlation), KMC with field
 
-Usage: `mobility_tool film-kmc [-h] --sites SITES --pairs PAIRS [--lam LAM [LAM ...]] [--lambda-json LAMBDA_JSON] [--lam-out LAM_OUT] [--rate {mlj,mlj2,mlj0,marcus,miller}] [--lam-split [LAM_SPLIT ...]] [--hw HW] [--gas [GAS ...]] [--carriers {hole,electron} [{hole,electron} ...]] [--temperatures [TEMPERATURES ...]] [--nondispersive] [--nd-neff ND_NEFF] [--nd-temps ND_TEMPS [ND_TEMPS ...]] [--frame-mode {average,each}] [--trim TRIM] [--temperature TEMPERATURE] [--fields [FIELDS ...]] [--kmc] [--tof-thickness [TOF_THICKNESS ...]] [--tof-fields [TOF_FIELDS ...]] [--tof-depth TOF_DEPTH] [--tof-no-transient] [--sclc-thickness [SCLC_THICKNESS ...]] [--sclc-voltages [SCLC_VOLTAGES ...]] [--sclc-fracs [SCLC_FRACS ...]] [--eps-r EPS_R] [--sclc-barrier SCLC_BARRIER] [--trap-fraction TRAP_FRACTION] [--trap-conc TRAP_CONC] [--trap-depth TRAP_DEPTH] [--trap-width TRAP_WIDTH] [--trap-seed TRAP_SEED] [--rc RC] [--site-json SITE_JSON] [--verbose] [--walkers WALKERS] [--hops HOPS] [--seed SEED] [--no-auto-range] [--out OUT]`
+Usage: `mobility_tool film-kmc [-h] --sites SITES --pairs PAIRS [--lam LAM [LAM ...]] [--lambda-json LAMBDA_JSON] [--lam-out LAM_OUT] [--rate {mlj,mlj2,mlj0,marcus,miller}] [--lam-split [LAM_SPLIT ...]] [--hw HW] [--gas [GAS ...]] [--carriers {hole,electron} [{hole,electron} ...]] [--temperatures [TEMPERATURES ...]] [--nondispersive] [--nd-neff ND_NEFF] [--nd-temps ND_TEMPS [ND_TEMPS ...]] [--frame-mode {average,each}] [--trim TRIM] [--temperature TEMPERATURE] [--fields [FIELDS ...]] [--kmc] [--tof-thickness [TOF_THICKNESS ...]] [--tof-fields [TOF_FIELDS ...]] [--tof-depth TOF_DEPTH] [--tof-no-transient] [--sclc-thickness [SCLC_THICKNESS ...]] [--sclc-voltages [SCLC_VOLTAGES ...]] [--sclc-fracs [SCLC_FRACS ...]] [--eps-r EPS_R] [--sclc-barrier SCLC_BARRIER] [--trap-fraction TRAP_FRACTION] [--trap-conc TRAP_CONC] [--trap-depth TRAP_DEPTH] [--trap-width TRAP_WIDTH] [--trap-seed TRAP_SEED] [--rc RC] [--site-json SITE_JSON] [--verbose] [--walkers WALKERS] [--hops HOPS] [--seed SEED] [--no-auto-range] [--out OUT] [--qc-out QC_OUT]`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -1468,6 +1510,7 @@ Usage: `mobility_tool film-kmc [-h] --sites SITES --pairs PAIRS [--lam LAM [LAM 
 | `--seed` | 1 |  | random seed |
 | `--no-auto-range` |  |  | do not run the non-dispersive extrapolation automatically when fewer than 20 sites are effectively occupied (by default the result is then reported as a range, direct – extrapolated) |
 | `--out` |  |  | prefix of the JSON (default film_kmc) |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-film-lambda"></a>
 
@@ -2078,7 +2121,7 @@ Usage: `mobility_tool exciton [-h] --cif CIF [--cutoff CUTOFF] [--charges CHARGE
 
 Transport regime from a CIF: 2\|J\|/λ, phonon σ_J/\|J\|, interlayer coupling, π frontier orbitals -> recommended model and command (a few seconds)
 
-Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] cif`
+Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] [--qc-out QC_OUT] cif`
 
 | Option | Default | Allowed values | Description |
 |---|---|---|---|
@@ -2095,6 +2138,7 @@ Usage: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [-
 | `--seed` |  |  | Random seed of --uq |
 | `--eht-scale` | bench |  | scale of the built-in EHT couplings: bench (default: k_h = 2.27, k_e = 2.67 from the 19-crystal B3LYP calibration), hc4 (2.87 / 2.14, as before v2.14.1), one number or 'k_h,k_e' from your own DFT calibration, or an eht-scale-fit model JSON / adaptive (its hydrocarbon factor exp(a0) is used); the --uq error model is shifted by ln(k / k_bench) |
 | `--json` |  |  | Write the full result to this JSON file |
+| `--qc-out` |  |  | QC output prefix (.qc.json and .qc.html) |
 
 <a id="cmd-tlt"></a>
 

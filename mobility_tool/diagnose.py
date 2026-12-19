@@ -79,6 +79,11 @@ def _scale_arg(value, k):
 def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, phonons=True, uq=False, n_samples=20000,
              lam_rel=LAM_REL, seed=0, eht_scale=None):
     """eht_scale: --eht-scale value (None / 'bench' = ehtscale.K_EHT_DEFAULT) or a parsed {'hole', 'electron'} dict."""
+    from . import collective
+    if any(not math.isfinite(v) or v <= 0 for v in (T, cutoff, lam_h, lam_e)):
+        raise ValueError("positive finite T, cutoff and reorganization energies required")
+    if uq and (n_samples < 1 or not math.isfinite(lam_rel) or lam_rel < 0):
+        raise ValueError("invalid uncertainty inputs")
     from .ceds import CEDS, EHTSurface
     from .crystal import find_molecules, read_cif
     from .eht import monomer, pi_frontier
@@ -133,12 +138,19 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
             row[f"J_{c}_eht"] = abs(V0[g][c])
             row[f"sigma_{c}"] = kf[c] * sig[g][c] if g in sig else None
         pairs.append(row)
+    if not pairs:
+        raise ValueError("No dimers within cutoff")
     out["pairs"] = pairs
+    out["cutoff_A"] = float(cutoff)
+    out["periodic_edges"] = [[int(i), int(j), v.tolist(), list(map(int,t)), int(g)]
+                             for i,j,v,t,g in ce.edges]
     es = f" --eht-scale {_scale_arg(eht_scale, k)}"     # the recommended kmc / tlt use the same couplings
     vec = [r["vector"] for r in pairs]
     res = {}
     for car, lam in (("hole", lam_h), ("electron", lam_e)):
         J = np.array([r[f"J_{car}"] for r in pairs])
+        if not np.isfinite(J).all() or J.max() <= 0:
+            raise ValueError(f"No usable {car} coupling")
         k = int(np.argmax(J))
         jmax = float(J[k])
         ratio = 2 * jmax / 1000.0 / lam
@@ -174,7 +186,7 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
             warn.append(f"transport is two-dimensional (interlayer/in-plane {inter:.2f}): use --plane for the layer")
         kT = 8.617333e-5 * T * 1000.0
         if regime == "hopping" and jmax > 2 * kT:
-            warn.append(f"J_max = {jmax:.0f} meV exceeds 2k_BT = {2 * kT:.0f} meV: the carrier is not confined to one "
+            warn.append(f"J_max = {jmax:.0f} meV exceeds 2k_BT = {2 * kT:.0f} meV: check the assumption of confinement to one "
                         f"molecule between thermal fluctuations; compare with tlt {cif} --carrier {car} --sigma "
                         f"{s_rel if s_rel is not None else 0.3:.2f}")
         if not regime.startswith(("transient", "band")) and s_rel is not None and s_rel > 1.0:
@@ -187,6 +199,16 @@ def diagnose(cif, lam_h, lam_e, T=300.0, cutoff=4.0, supercell=None, pi=False, p
                         "use --pi if the π orbital is the frontier one")
         res[car] = {"J_max_meV": jmax, "pair_of_J_max": pairs[k]["gid"], "two_J_over_lambda": ratio,
                     "sigma_rel": s_rel, "interlayer_ratio": inter, "regime": regime, "command": cmd, "warnings": warn}
+        try:
+            network = collective.analyze(ce.edges, {r["gid"]: r[f"J_{car}"] for r in pairs},
+                                         len(mols), lam, T,
+                                         uq=(*err[car], lam_rel, n_samples, seed) if uq else None)
+        except ValueError as exc:
+            network = dict(status="invalid_graph",reason=str(exc),sites=[],review=False)
+            warn.append(f"Periodic graph unavailable: {exc}")
+        res[car]["collective"] = network
+        if network["status"] == "check_network":
+            warn.append("Several paths span a periodic network. Verify secondary couplings and compare hopping with TLT.")
         if uq:
             res[car]["uq"] = regime_probabilities(J, lam, s_rel, car, n_samples, lam_rel, seed, err=err)
     out["carriers"] = res
@@ -249,6 +271,15 @@ def format_report(d):
         L.append(f"[{car}] J_max = {c['J_max_meV']:.1f} meV (G{c['pair_of_J_max']}), λ = {d['lambda'][car]:.3f} eV, "
                  f"2|J|/λ = {c['two_J_over_lambda']:.2f}, σ_J/|J| = {s}, interlayer/in-plane = {it}")
         L.append(f"   regime: {c['regime']}")
+        if "collective" in c:
+            from .collective import summary
+            net = c["collective"]
+            L.append("   [network] " + summary(net))
+            if net.get("sites"):
+                L.append("   J^2 shares: " + ", ".join(f"G{x['gid']} {x['share']:.1%}" for x in net["group_shares"][:3]))
+                if net["rank_sensitive"]:
+                    L.append("   Periodic rank depends on the retained edges. Check weaker paths.")
+                L.append("   Screening only. Shared-scale sensitivity is not a probability of delocalization.")
         L.append(f"   command: python -m mobility_tool {c['command']}")
         for w in c["warnings"]:
             L.append(f"   [warning] {w}")

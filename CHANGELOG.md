@@ -1,6 +1,37 @@
 # Mobilis changelog
 
+## 2.17.2
+
+v2.17.2 adds network-audit for periodic rank, old and current layer selection, image shifts and optional CEDS MD replay. Run `python -m mobility_tool network-audit --help`.
+
+## 2.17.1
+
+v2.17.1 fixes TLT layer selection under periodic site translations. Run `python tests/test_periodic_layer.py` for an offline check. The TLT result includes `layer_audit`. Use `--plane auto` for automatic selection in the tlt command.
+
+## 2.17.0
+
+v2.17.0 adds site-resolved coupling moments, periodic connectivity, shared-scale sensitivity and offline HTML reports to diagnose. Use python -m mobility_tool.network_review --help for optional geometry-matched DFT substitutions. These exploratory flags leave model selection unchanged.
+
 Newest first. The complete history (all versions, in Chinese) is in [CHANGELOG_zh.md](CHANGELOG_zh.md).
+
+## Changes in 2.16.0 (mobility benchmarking and uncertainty)
+
+- validate-uq compares common observations with family-block bootstrap intervals and held-family log calibration. Export the crystal reference catalog and parity plot.
+- Propagate shared coupling, reorganization-energy and temperature factors through Marcus and optional Marcus-LZ. Report log elasticities and percentiles.
+- Generate 71 paired Gaussian and AMS/ADF jobs from ten bundled structures with tools/crystal_panel/build.py. Run tests/test_v180.py for analytical and integration checks.
+
+## Changes in 2.15.0 (scientific quality control)
+
+- Inspect mobility configurations and supported result JSON files with qc. Use --strict for batch acceptance.
+- Export offline HTML and machine-readable records with --qc-out. Crystal KMC now accepts --seed and --json.
+- Check inputs and export findings from the mobility panel. Run tests/test_v179.py for regression checks.
+
+## Changes in 2.14.3 (scientific reliability)
+
+- Align the last film KMC sample with the endpoint and reject incomplete fixed-time runs. Report actual events. Stabilize low-temperature MLJ and closed-cycle TADF yields.
+- Separate the GUI dimer view from complete periodic graphs. Validate counts and honor explicit mobility configuration overrides. Reject negative SCLC voltages and unconverged grid points.
+- Exclude failed reorganization steps. Stabilize mixed-film sampling. Impute descriptors within validation folds and retain the raw comparison for restricted candidate lists.
+- Run tests/test_v178.py for the targeted regression suite. See docs/RELEASE_2.14.3_zh.md for migration notes.
 
 ## Changes in 2.14.2 (crystal graph: dimers of symmetry-inequivalent molecules)
 

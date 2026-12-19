@@ -232,6 +232,8 @@ class FlowRunner:
             from .reorganization import analyze_reorg
             self.ctx["reorg_dir"], self.ctx["reorg_name"] = str(d), name
             r = analyze_reorg(d)
+            if r.get("invalid_steps"):
+                raise RuntimeError("Invalid SCF: " + ", ".join(r["invalid_steps"]))
             lam = {c: r["results"][c]["lambda_eV"] for c in ("hole", "electron") if c in r.get("results", {})}
             if not lam:
                 raise RuntimeError("没有读到重组能：" + "；".join(r.get("warnings", [])[:3]))

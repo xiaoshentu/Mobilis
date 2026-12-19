@@ -1,0 +1,81 @@
+Mobilis 2.17.1 | 2026-12-19 | Linux, Python 3.12
+Source regression scripts (exit 0)
+tests/test_route_audit.py
+tests/test_tlt_map.py
+tests/test_v06.py
+tests/test_v102.py
+tests/test_v168.py
+tests/test_v175.py
+tests/test_v176.py
+tests/test_v177.py
+tests/test_v18.py
+tests/test_v20.py
+tests/test_v21.py
+tests/test_v22.py
+tests/test_v40.py
+tests/test_v51.py
+
+Independent wheel install | SHA256 e0784c6a3922a5d47c841b58cbca8f6cc5a15d881ee7ee793fa902f7f34645e2
+Periodic graph tests plus 12 reference cases (meV, mu1, mu2).
+Mobilis 2.17.1
+DNTT hole (0, 1) 6 5 image shifts OK
+  5.000000 meV  16.975268  13.700010
+  6.197853 meV  16.748667  13.467936
+PASS
+Mobilis 2.17.1
+DNTT electron (0, 1) 6 5 image shifts OK
+  5.000000 meV  3.762507  2.041096
+  1.570537 meV  2.919179  1.632875
+PASS
+Mobilis 2.17.1
+C8-BTBT hole (0, 1) 6 5 image shifts OK
+  5.000000 meV  15.401745  3.139043
+  3.302619 meV  15.443699  3.072899
+PASS
+Mobilis 2.17.1
+C8-BTBT electron (0, 1) 6 5 image shifts OK
+  5.000000 meV  4.591989  2.254270
+  5.545172 meV  4.582181  2.255704
+PASS
+Mobilis 2.17.1
+rubrene hole (1, 2) 12 5 image shifts OK
+  5.000000 meV  84.658377  23.406625
+  7.748228 meV  73.929405  19.977101
+PASS
+Mobilis 2.17.1
+rubrene electron (1, 2) 12 5 image shifts OK
+  5.000000 meV  18.354809  3.609557
+  7.058573 meV  18.200043  3.554314
+PASS
+
+Original 2.17.0 DNTT reproduction
+2.17.0 DNTT electron 250 5 (0, 2) 4 [2.34605412 0.13001871] None
+2.17.0 DNTT hole 250 5 (0, 2) 4 [17.37935477  0.13576972] None
+
+Source 2.17.1 reconstructed from CIF and exported statistics
+2.17.1 C8-BTBT electron 300 5 (0, 1) 6 [4.5919888  2.25427007] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 C8-BTBT electron 300 5.545172341196293 (0, 1) 6 [4.58218055 2.2557044 ] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 C8-BTBT hole 300 5 (0, 1) 6 [15.40174536  3.13904341] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 C8-BTBT hole 300 3.3026189508278976 (0, 1) 6 [15.44369933  3.07289943] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 DNTT electron 250 5 (0, 1) 6 [3.7625066 2.041096 ] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 4}
+5 relabellings passed
+2.17.1 DNTT electron 250 1.5705367618706751 (0, 1) 6 [2.91917934 1.63287519] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 4}
+5 relabellings passed
+2.17.1 DNTT hole 250 5 (0, 1) 6 [16.97526774 13.7000097 ] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 4}
+5 relabellings passed
+2.17.1 DNTT hole 250 6.197852701506592 (0, 1) 6 [16.7486665  13.46793568] {'plane': 'ab', 'total': 6, 'retained': 6, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 4}
+5 relabellings passed
+2.17.1 rubrene electron 300 5 (1, 2) 12 [18.35480927  3.60955669] {'plane': 'bc', 'total': 12, 'retained': 12, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 rubrene electron 300 7.058573264343163 (1, 2) 12 [18.20004323  3.55431361] {'plane': 'bc', 'total': 12, 'retained': 12, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 rubrene hole 300 5 (1, 2) 12 [84.65837697 23.40662524] {'plane': 'bc', 'total': 12, 'retained': 12, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+2.17.1 rubrene hole 300 7.748227862271925 (1, 2) 12 [73.92940539 19.97710108] {'plane': 'bc', 'total': 12, 'retained': 12, 'excluded_indices': [], 'excluded_J2_fraction': 0.0, 'reindexed': 0}
+5 relabellings passed
+
+Windows bat and GUI display not tested here. The GUI plane selector was tested without a display.

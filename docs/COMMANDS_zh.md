@@ -6,6 +6,8 @@
 
 | | |
 |---|---|
+| [`validate-uq`](#cmd-validate-uq) | 基准验证与不确定性量化 |
+| [`qc`](#cmd-qc) | 科学计算质量检查与结果追踪 |
 | [`reorg-gen`](#cmd-reorg-gen) | 生成四点法重组能高斯输入 |
 | [`reorg-analyze`](#cmd-reorg-analyze) | 解析高斯输出得到重组能 |
 | [`ti-gen`](#cmd-ti-gen) | 生成转移积分高斯输入 (A, B, AB) |
@@ -165,6 +167,40 @@
 | [`eht-scale-fit`](#cmd-eht-scale-fit) | 按 DFT 二聚体耦合拟合自适应 EHT 缩放 ln(J_DFT/J_EHT) = a0 + Σ a_E ρ_E + b (d_min − 3.6 Å) (ρ_E：前线 π 轨道的元素权重，d_min：最短接触距离)，给出按晶体留出的误差并与单一常数比较 |
 | [`gui`](#cmd-gui) | 启动图形界面 |
 
+<a id="cmd-validate-uq"></a>
+
+### `validate-uq`
+
+基准验证与不确定性量化
+
+用法: `mobility_tool validate-uq [-h] [--table TABLE] [--config CONFIG] [--omega-eff OMEGA_EFF] [--j-cv J_CV] [--lam-cv LAM_CV] [--temp-cv TEMP_CV] [--samples SAMPLES] [--seed SEED] [--out OUT]`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `--table` |  |  | 实验与模型迁移率 CSV 表 |
+| `--config` |  |  | 用于参数传播的迁移率配置 JSON |
+| `--omega-eff` |  |  | 同时计算 Marcus-LZ 的有效频率（cm⁻¹） |
+| `--j-cv` |  |  | 耦合的相对标准差（默认 0.1） |
+| `--lam-cv` |  |  | 重组能的相对标准差（默认 0.1） |
+| `--temp-cv` |  |  | 温度的相对标准差（默认 0） |
+| `--samples` | 2000 |  | 每项重采样或传播次数 |
+| `--seed` | 11 |  | 验证随机种子 |
+| `--out` | validation |  | 验证报告输出前缀 |
+
+<a id="cmd-qc"></a>
+
+### `qc`
+
+科学计算质量检查与结果追踪
+
+用法: `mobility_tool qc [-h] [--strict] [--qc-out QC_OUT] input`
+
+| 选项 | 默认值 | 可选值 | 说明 |
+|---|---|---|---|
+| `input` (必填) |  |  | 迁移率配置或结果 JSON 文件 |
+| `--strict` |  |  | 发现复核项时也返回非零退出码 |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
+
 <a id="cmd-reorg-gen"></a>
 
 ### `reorg-gen`
@@ -200,12 +236,13 @@
 
 解析高斯输出得到重组能
 
-用法: `mobility_tool reorg-analyze [-h] [--json JSON] dir`
+用法: `mobility_tool reorg-analyze [-h] [--json JSON] [--qc-out QC_OUT] dir`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
 | `dir` (必填) |  |  | reorg-gen 生成的目录 (含 log 文件) |
 | `--json` |  |  | 把结果保存为 json |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-ti-gen"></a>
 
@@ -255,7 +292,7 @@
 
 Marcus 理论计算迁移率
 
-用法: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON]`
+用法: `mobility_tool mobility [-h] [--config CONFIG] [--lam LAM] [--path PATH] [--temp TEMP] [--dim DIM] [--dimers DIMERS] [--table TABLE] [--lam-e LAM_E] [--lam-h LAM_H] [--scale SCALE] [--model {tensor,wen}] [--plane PLANE] [--plot PLOT] [--label LABEL] [--program {gaussian,adf}] [--carrier {hole,electron}] [--cif CIF] [--rate {marcus,marcus-lz}] [--omega-eff OMEGA_EFF] [--modes MODES [MODES ...]] [--json JSON] [--qc-out QC_OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -263,7 +300,7 @@ Marcus 理论计算迁移率
 | `--lam` |  |  | 重组能 / eV |
 | `--path` |  |  | 跳跃路径 'r(Å),J(meV)[,数目]', 可重复 |
 | `--temp` |  |  | 温度 / K (默认 298.15；--table 时 300) |
-| `--dim` | 3 |  | D = Σ k r² / 2n 中的维数 n (默认 3) |
+| `--dim` |  |  | D = Σ k r² / 2n 中的维数 n (默认 3) |
 | `--dimers` |  |  | crystal 子命令导出的目录 (自动读取各组 J) |
 | `--table` |  |  | 由 CSV 表格计算角分辨迁移率：列 name、d、theta、Ve、Vh → 二维；name、x、y、z、Ve、Vh、count → 三维 (取代 mobility2d / mobility3d) |
 | `--lam-e` |  |  | --table：电子重组能 / eV |
@@ -276,10 +313,11 @@ Marcus 理论计算迁移率
 | `--program` | gaussian | gaussian, adf | --dimers 读入的二聚体结果所用的程序 |
 | `--carrier` | hole | hole, electron | 载流子 |
 | `--cif` |  |  | --dimers：从这个 CIF 取晶体点群对称化张量 (旧的 dimers.json 没有记录点群时) |
-| `--rate` | marcus | marcus, marcus-lz | 跳跃速率：marcus (非绝热) 或 marcus-lz (Landau–Zener 透射系数 + 绝热势垒，覆盖非绝热到绝热) |
+| `--rate` |  | marcus, marcus-lz | 跳跃速率：marcus (非绝热) 或 marcus-lz (Landau–Zener 透射系数 + 绝热势垒，覆盖非绝热到绝热) |
 | `--omega-eff` |  |  | --rate marcus-lz：反应坐标的有效频率 / cm⁻¹ |
 | `--modes` |  |  | --rate marcus-lz：reorg-decomp 的模式文件；ω_eff 取 λ 加权的均方根频率 |
 | `--json` |  |  | 把结果写入此 json 文件 |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-reorg-decomp"></a>
 
@@ -678,7 +716,7 @@ Marcus 理论计算迁移率
 
 CIF → EHT 转移积分 → 晶体近邻图 KMC
 
-用法: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {marcus,jortner,fgr,marcus-lz}] [--modes MODES [MODES ...]] [--omega-eff OMEGA_EFF] [--classical-below CLASSICAL_BELOW] [--lam-out LAM_OUT] [--hw HW] [--sigma SIGMA] [--supercell SUPERCELL] [--field FIELD] [--temp TEMP] [--cutoff CUTOFF] [--walkers WALKERS] [--steps STEPS] [--pi] [--eht-scale EHT_SCALE] cif`
+用法: `mobility_tool kmc [-h] --lam LAM [--carrier {hole,electron}] [--rate {marcus,jortner,fgr,marcus-lz}] [--modes MODES [MODES ...]] [--omega-eff OMEGA_EFF] [--classical-below CLASSICAL_BELOW] [--lam-out LAM_OUT] [--hw HW] [--sigma SIGMA] [--supercell SUPERCELL] [--field FIELD] [--temp TEMP] [--cutoff CUTOFF] [--walkers WALKERS] [--steps STEPS] [--pi] [--eht-scale EHT_SCALE] [--seed SEED] [--json JSON] [--qc-out QC_OUT] cif`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -700,6 +738,9 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--steps` | 3000 |  | 每个行走者的 KMC 跳跃次数 |
 | `--pi` |  |  | 用最高占据 / 最低空的 π 轨道代替 HOMO/LUMO (氮杂芳烃等孤对 σ 轨道落在 HOMO 附近时) |
 | `--eht-scale` | 1 |  | 内置 EHT 耦合的比例因子：1 (默认，不缩放)、bench (k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准，与 diagnose 相同)、hc4 (2.87 / 2.14，v2.14.1 以前的四个稠环芳烃因子)、一个数，或自己 DFT 校准得到的 'k_h,k_e'、adaptive (按元素与接触距离逐个二聚体给出因子) 或 eht-scale-fit 的模型 JSON |
+| `--seed` | 1 |  | KMC 随机种子 |
+| `--json` |  |  | KMC 结果 JSON 文件 |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-tunneling"></a>
 
@@ -786,7 +827,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 
 由三个 freq fchk 文件计算发光分子 (TADF 或常规) 的 S1/T1 动力学：TVCF 计算 k_r、k_IC、k_ISC、k_RISC 与 T1 衰减，再给出寿命与量子产率
 
-用法: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}]`
+用法: `mobility_tool tadf [-h] --s0 S0 --s1 S1 --t1 T1 [--e-s1 E_S1] [--e-t1 E_T1] [--fosc FOSC] [--e-vert E_VERT] [--mu-s1 MU_S1] [--mu-t1 MU_T1] [--mu-debye] [--soc SOC] [--soc-t1s0 SOC_T1S0] [--soc-file SOC_FILE] [--t2 T2] [--t3 T3] [--e-t2 E_T2] [--e-t3 E_T3] [--soc-t2 SOC_T2] [--soc-t3 SOC_T3] [--ht-dipole HT_DIPOLE] [--ht-soc HT_SOC] [--qm-atoms QM_ATOMS] [--unc-gap UNC_GAP] [--unc-soc UNC_SOC] [--unc-tn UNC_TN] [--unc-ktt UNC_KTT] [--unc-samples UNC_SAMPLES] [--freeze-below FREEZE_BELOW] [--curvilinear] [--duschinsky {full,none}] [--env-cage ENV_CAGE] [--env-modes ENV_MODES] [--env-below ENV_BELOW] [--energies ENERGIES] [--ht-sv HT_SV] [--sv-samples SV_SAMPLES] [--k-tt K_TT] [--nac NAC] [--temps TEMPS] [--n-refr N_REFR] [--floor-cm FLOOR_CM] [--damping-fs DAMPING_FS] [--out OUT] [--ablate] [--exp EXP] [--exp-temp EXP_TEMP] [--disorder DISORDER] [--disorder-samples DISORDER_SAMPLES] [--disorder-res DISORDER_RES] [--t2-shift {none,t1,s1}] [--disorder-center] [--balance {auto,on,off}] [--qc-out QC_OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -842,6 +883,7 @@ CIF → EHT 转移积分 → 晶体近邻图 KMC
 | `--t2-shift` | none | none, t1, s1 | 使用 film-sites 时 T2 的位移 (没有 T2 电荷)：none (局域 MR 态)，或与 T1 / S1 相同 |
 | `--disorder-center` |  |  | 只保留位移的涨落 (能级已对应薄膜，如实验值)，去掉薄膜 − 气相的平均位移 |
 | `--balance` | auto | auto, on, off | ISC 与 RISC 的细致平衡：放热方向取自关联函数，吸热方向按细致平衡 (auto：只在倒置能隙 S1 < T1 时；on：总是；off：两个方向都由关联函数计算) |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-spectrum"></a>
 
@@ -1423,7 +1465,7 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 
 由计算的位点能 (site-disorder) 与耦合 (film-couplings) 得到薄膜迁移率：MLJ / Marcus / Miller–Abrahams 速率，周期网络的零场精确解，对照 (无能量无序、无空间相关)，带电场的 KMC
 
-用法: `mobility_tool film-kmc [-h] --sites SITES --pairs PAIRS [--lam LAM [LAM ...]] [--lambda-json LAMBDA_JSON] [--lam-out LAM_OUT] [--rate {mlj,mlj2,mlj0,marcus,miller}] [--lam-split [LAM_SPLIT ...]] [--hw HW] [--gas [GAS ...]] [--carriers {hole,electron} [{hole,electron} ...]] [--temperatures [TEMPERATURES ...]] [--nondispersive] [--nd-neff ND_NEFF] [--nd-temps ND_TEMPS [ND_TEMPS ...]] [--frame-mode {average,each}] [--trim TRIM] [--temperature TEMPERATURE] [--fields [FIELDS ...]] [--kmc] [--tof-thickness [TOF_THICKNESS ...]] [--tof-fields [TOF_FIELDS ...]] [--tof-depth TOF_DEPTH] [--tof-no-transient] [--sclc-thickness [SCLC_THICKNESS ...]] [--sclc-voltages [SCLC_VOLTAGES ...]] [--sclc-fracs [SCLC_FRACS ...]] [--eps-r EPS_R] [--sclc-barrier SCLC_BARRIER] [--trap-fraction TRAP_FRACTION] [--trap-conc TRAP_CONC] [--trap-depth TRAP_DEPTH] [--trap-width TRAP_WIDTH] [--trap-seed TRAP_SEED] [--rc RC] [--site-json SITE_JSON] [--verbose] [--walkers WALKERS] [--hops HOPS] [--seed SEED] [--no-auto-range] [--out OUT]`
+用法: `mobility_tool film-kmc [-h] --sites SITES --pairs PAIRS [--lam LAM [LAM ...]] [--lambda-json LAMBDA_JSON] [--lam-out LAM_OUT] [--rate {mlj,mlj2,mlj0,marcus,miller}] [--lam-split [LAM_SPLIT ...]] [--hw HW] [--gas [GAS ...]] [--carriers {hole,electron} [{hole,electron} ...]] [--temperatures [TEMPERATURES ...]] [--nondispersive] [--nd-neff ND_NEFF] [--nd-temps ND_TEMPS [ND_TEMPS ...]] [--frame-mode {average,each}] [--trim TRIM] [--temperature TEMPERATURE] [--fields [FIELDS ...]] [--kmc] [--tof-thickness [TOF_THICKNESS ...]] [--tof-fields [TOF_FIELDS ...]] [--tof-depth TOF_DEPTH] [--tof-no-transient] [--sclc-thickness [SCLC_THICKNESS ...]] [--sclc-voltages [SCLC_VOLTAGES ...]] [--sclc-fracs [SCLC_FRACS ...]] [--eps-r EPS_R] [--sclc-barrier SCLC_BARRIER] [--trap-fraction TRAP_FRACTION] [--trap-conc TRAP_CONC] [--trap-depth TRAP_DEPTH] [--trap-width TRAP_WIDTH] [--trap-seed TRAP_SEED] [--rc RC] [--site-json SITE_JSON] [--verbose] [--walkers WALKERS] [--hops HOPS] [--seed SEED] [--no-auto-range] [--out OUT] [--qc-out QC_OUT]`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -1468,6 +1510,7 @@ Gaussian fchk 的分布多极分析 (Stone 的 GDMA 2.3 算法，已与其参考
 | `--seed` | 1 |  | 随机数种子 |
 | `--no-auto-range` |  |  | 有效占据位点数 < 20 时不自动做非色散区外推 (默认会自动外推，并把结果报告为区间：直接解 – 外推值) |
 | `--out` |  |  | JSON 文件前缀 (默认 film_kmc) |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-film-lambda"></a>
 
@@ -2078,7 +2121,7 @@ TADF OLED 的效率滚降：含 TTA 与 STA 的稳态单重态 / 三重态密度
 
 由 CIF 判断输运区间：2\|J\|/λ、声子 σ_J/\|J\|、层间耦合、π 前线轨道 → 推荐的模型与命令 (几秒钟)
 
-用法: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] cif`
+用法: `mobility_tool diagnose [-h] --lam-h LAM_H --lam-e LAM_E [--temp TEMP] [--cutoff CUTOFF] [--supercell SUPERCELL] [--no-phonons] [--uq] [--uq-samples UQ_SAMPLES] [--lam-rel LAM_REL] [--seed SEED] [--eht-scale EHT_SCALE] [--json JSON] [--qc-out QC_OUT] cif`
 
 | 选项 | 默认值 | 可选值 | 说明 |
 |---|---|---|---|
@@ -2095,6 +2138,7 @@ TADF OLED 的效率滚降：含 TTA 与 STA 的稳态单重态 / 三重态密度
 | `--seed` |  |  | --uq 的随机数种子 |
 | `--eht-scale` | bench |  | 内置 EHT 耦合的比例因子：bench (默认：k_h = 2.27、k_e = 2.67，来自 19 个晶体的 B3LYP 校准)、hc4 (2.87 / 2.14，与 v2.14.1 以前相同)、一个数，或自己 DFT 校准得到的 'k_h,k_e'，或 eht-scale-fit 的模型 JSON / adaptive (使用其碳氢因子 exp(a0))；--uq 的误差模型按 ln(k / k_bench) 平移 |
 | `--json` |  |  | 把完整结果写入此 JSON 文件 |
+| `--qc-out` |  |  | 质控报告前缀（生成 .qc.json 和 .qc.html） |
 
 <a id="cmd-tlt"></a>
 

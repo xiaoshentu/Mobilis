@@ -162,7 +162,7 @@ from .photophys import (absorption_spectrum, analyze_excited, decay_rates, emiss
 from .plots import (draw_angular, draw_duschinsky, draw_energy_levels, draw_overlay, draw_spectra,  # noqa
                     figure_angular, figure_hr_duschinsky, figure_reorg_decomposition, figure_three_panel)
 from .gaussian_io import BOHR2ANG, HARTREE2EV, read_geometry, write_xyz  # noqa: E402
-from .mobility import angular_mobility, angular_mobility_2d, compute_mobility, plane_angles  # noqa: E402
+from .mobility import pathway_count, angular_mobility, angular_mobility_2d, compute_mobility, plane_angles  # noqa: E402
 from .reorganization import BASIS_SETS, FUNCTIONALS, analyze_reorg, generate_reorg_inputs  # noqa: E402
 from .transfer_integral import calc_transfer_integrals, generate_ti_inputs  # noqa: E402
 from .theme import (FONT_SCALES, PALETTE, ScrollPanel, SectionPanel, apply_theme, enable_hidpi, set_scale, stripe,  # noqa: E402
@@ -170,6 +170,12 @@ from .theme import (FONT_SCALES, PALETTE, ScrollPanel, SectionPanel, apply_theme
 from .viewer import draw_structure  # noqa: E402
 from .jobs import JobQueue, find_gaussian, path_problems  # noqa: E402
 from . import __affiliation__, __author__, __version__  # noqa: E402
+
+
+def _require_complete_graph(graph):
+    if graph.get("missing_groups") or graph.get("unmatched_dimers"):
+        raise ValueError("晶格图不完整，请重新计算 EHT")
+
 
 APP_NAME = "Mobilis"
 APP_CN = "迁跃"
@@ -894,6 +900,8 @@ class StructureTab(ttk.Frame):
 
     def open_path(self, p):
         record_recent(p)
+        self.app.data.pop("crystal_couplings", None)
+        self._lattice_cache = None
         self.atoms = self.crys = self.mols = self.dimer_res = None
         self.tree.delete(*self.tree.get_children())
         self.solvent_ids = set()
@@ -1107,6 +1115,8 @@ class StructureTab(ttk.Frame):
             raise ValueError("请先打开 CIF 晶体文件")
         sc = [1 + float(self.strain[a].get() or 0) / 100 for a in "abc"]
         self.crys, self.mols = strain_structure(self.crys0, self.mols0, sc)
+        self.app.data.pop("crystal_couplings", None)
+        self._lattice_cache = None
         self.dimer_res = None
         self.tree.delete(*self.tree.get_children())
         a, b, c = self.crys["cell"][:3]
@@ -1119,6 +1129,16 @@ class StructureTab(ttk.Frame):
             self.strain[a].set("0")
         self.apply_strain()
 
+    def lattice_couplings(self):
+        """Only reuse a complete graph for the exact structure and cutoff used by EHT."""
+        cache = getattr(self, "_lattice_cache", None)
+        criterion = "atom" if self.crit.get().startswith("最短") else "centroid"
+        if (not cache or cache[0] is not self.crys or cache[1] is not self.mols
+                or cache[2:4] != (float(self.cut.get()), criterion)
+                or cache[4] is not self.app.data.get("crystal_couplings")):
+            raise ValueError("晶体或截断条件已变，请重新计算 EHT")
+        return cache[5]
+
     def eht_all(self):
         from .workflow import eht_couplings_for_crystal
         if self.mols is None:
@@ -1127,10 +1147,17 @@ class StructureTab(ttk.Frame):
         _a = (self.crys, self.mols, float(self.cut.get()), crit, int(self.ref.get()) - 1)
         _keep = self.dimer_res if (self.dimer_res and self.dimer_res.get("mode") == "paper") else None
         def _work():
-            return eht_couplings_for_crystal(*_a[:4], ref=_a[4], dimer_result=_keep)
+            # The periodic graph uses molecule 0 group ids. Keep the selected / paper
+            # view separate, even when a different reference molecule is displayed.
+            full_res, full = eht_couplings_for_crystal(*_a[:4], all_refs=True)
+            if _a[4] == 0 and _keep is None:
+                return full_res, {k: v for k, v in full.items() if not isinstance(k, str)}, full
+            res, selected = eht_couplings_for_crystal(*_a[:4], ref=_a[4], dimer_result=_keep)
+            return res, selected, full
 
         def _done(_v):
-            res, coup = _v
+            res, coup, full = _v
+            self._lattice_cache = (*_a[:4], coup, full)
             self.dimer_res = res
             self.tree.delete(*self.tree.get_children())
             for d in res["dimers"]:
@@ -3282,12 +3309,18 @@ class MobilityTab(ttk.Frame):
         super().__init__(parent, style="Bg.TFrame")
         self.app = app
         self.compare, self.last = [], None
+        self.qc_report = None
         S = safe(app)
         panel = SectionPanel(self, width=560)
         panel.pack(side="left", fill="y", padx=(10, 6), pady=10)
         left = panel.inner
         self.gate_lab = ttk.Label(left, text="", wraplength=540)     # 输运区间诊断的结论 (v1.69)
         self.gate_lab.pack(fill="x")
+        qcbar = ttk.Frame(left)
+        qcbar.pack(fill="x")
+        for label, action in (("计算前检查", self.check_inputs), ("导出质控报告…", self.export_qc),
+                              ("检查已有结果…", lambda: self.app.open_command("qc"))):
+            ttk.Button(qcbar, text=T(label), command=S(action)).pack(side="left", fill="x", expand=True)
         p = ttk.LabelFrame(left, text="参数")
         p.pack(fill="x")
         self.lam_e = field(p, 0, "电子重组能 λe / eV", 0.2)
@@ -3534,7 +3567,7 @@ class MobilityTab(ttk.Frame):
         out = []
         for row in self.tree.rows():
             name, x, y, z, r, th, ga, ve, vh, cnt = (str(v).strip() for v in row)
-            d = {"name": name, "count": int(float(cnt or 1))}
+            d = {"name": name, "count": pathway_count(cnt or 1)}
             if x and y and z:
                 vec = [float(x), float(y), float(z)]
                 d["vector"] = vec
@@ -3601,10 +3634,35 @@ class MobilityTab(ttk.Frame):
         self.app.log(f"配置已保存 {p}")
 
     # ---------------- 计算 ----------------
+    def check_inputs(self):
+        from .quality import preflight
+        self.qc_report = None
+        cfg = dict(lambda_h=float(self.lam_h.get()), lambda_e=float(self.lam_e.get()),
+                   temperatures=self._temps(), dimension=int(self.dim.get()), deltaG_eV=float(self.dg.get()),
+                   V_unit="eV", pathways=[dict(p, Ve=p["Ve_eV"], Vh=p["Vh_eV"]) for p in self._paths()])
+        self.qc_report = preflight(cfg)
+        self.qc_report.data["parameters"] = cfg
+        self.text.delete("1.0", "end")
+        self.text.insert("end", self.qc_report.summary(i18n.LANG, 100))
+        return self.qc_report
+
+    def export_qc(self):
+        if not self.qc_report:
+            raise ValueError("请先检查输入或运行计算")
+        p = filedialog.asksaveasfilename(defaultextension=".html", initialfile="mobilis.qc.html")
+        if p:
+            name = str(Path(p).with_suffix(""))
+            for dest in self.qc_report.export(name.removesuffix(".qc"), i18n.LANG):
+                self.app.log("QC → " + str(dest))
+
     def _model(self):
         return "wen" if self.m3_model.get() == self.M3D[1] else "tensor"
 
     def compute(self):
+        qc = self.check_inputs()
+        if qc.data["status"] == "error":
+            return
+        qc.data["kind"] = "mobility"
         paths, temps = self._paths(), self._temps()
         lam = {"e": float(self.lam_e.get()), "h": float(self.lam_h.get())}
         dg, dim = float(self.dg.get()), int(self.dim.get())
@@ -3616,6 +3674,7 @@ class MobilityTab(ttk.Frame):
                 if ps:
                     res[T][c] = angular_mobility_2d(lam[c], ps, T, "V", dg_ev=dg, model=self._model())
                     scal = compute_mobility(lam[c], [dict(p_, J_eV=p_["V"]) for p_ in ps], T, dim, dg)
+                    qc.result(scal, f"{c}/{T:g}K")
                     res[T][c]["scalar_mu"] = scal["mobility_cm2_Vs"]
                     res[T][c]["scalar_mu_dg"] = scal["mobility_DG_cm2_Vs"]
                     if "mobility_principal_cm2_Vs" in scal:
@@ -3651,6 +3710,7 @@ class MobilityTab(ttk.Frame):
             for T in temps:
                 t.insert("end", f"{T:8.1f}{res[T].get('e', {}).get('mu_max', float('nan')):14.5g}"
                                 f"{res[T].get('h', {}).get('mu_max', float('nan')):14.5g}\n")
+        t.insert("end", "\n" + qc.summary(i18n.LANG) + "\n")
         self.last = {"phi": (r0.get("e") or r0.get("h"))["phi"], "mu_e": r0["e"]["mu"] if "e" in r0 else None,
                      "mu_h": r0["h"]["mu"] if "h" in r0 else None, "lam_e": lam["e"] if "e" in r0 else None,
                      "lam_h": lam["h"] if "h" in r0 else None, "label": self.label.get()}
@@ -3674,7 +3734,17 @@ class MobilityTab(ttk.Frame):
         from .validation import format_rows, kmc_validation
         st = self.app.struct_tab
         coup = self.app.data.get("crystal_couplings")
-        cr = (st.crys, st.mols, coup, float(st.cut.get())) if (st.mols is not None and coup) else None
+        inputs = (st.crys, st.mols, float(st.cut.get()),
+                  "atom" if st.crit.get().startswith("最短") else "centroid") if (st.mols is not None and coup) else None
+
+        def check():
+            # The self-check is independent of the selected dimer view and its cached cutoff.
+            cr = None
+            if inputs:
+                from .workflow import eht_couplings_for_crystal
+                _, full = eht_couplings_for_crystal(*inputs, all_refs=True)
+                cr = (*inputs[:2], full, *inputs[2:])
+            return kmc_validation(quick=False, crystal=cr)
 
         def done(rows):
             from .validation import figure
@@ -3688,7 +3758,7 @@ class MobilityTab(ttk.Frame):
             figure(rows, ax=ax)
             ax.set_title("KMC 与精确解对照")
             self.plot.draw()
-        self.app.run_bg("KMC 精度自检", lambda: kmc_validation(quick=False, crystal=cr), done)
+        self.app.run_bg("KMC 精度自检", check, done)
 
     def export_selfcheck(self, path=None):
         from .validation import figure, write_csv
@@ -3703,6 +3773,7 @@ class MobilityTab(ttk.Frame):
         return p
 
     def run_kmc(self):
+        self.qc_report = None
         from .kmc import analytic_bravais, graph_from_crystal, graph_from_paths, run_kmc
         car = "electron" if self.k_car.get() == "电子" else "hole"
         lam = float(self.lam_e.get() if car == "electron" else self.lam_h.get())
@@ -3714,13 +3785,9 @@ class MobilityTab(ttk.Frame):
             coup = self.app.data.get("crystal_couplings")
             if st.mols is None or not coup:
                 raise ValueError("请先在“结构/晶体”页打开 CIF 并点击“软件内计算全部二聚体 J (EHT)”")
-            graph = graph_from_crystal(st.crys, st.mols, coup, float(st.cut.get()),
+            graph = graph_from_crystal(st.crys, st.mols, st.lattice_couplings(), float(st.cut.get()),
                                        "atom" if st.crit.get().startswith("最短") else "centroid", car)
-            if graph["missing_groups"]:
-                self.app.log(f"[警告] 有近邻没有对应的 J (组 {graph['missing_groups']})，已忽略")
-            if graph.get("unmatched_dimers"):
-                self.app.log(f"[警告] 晶胞中对称不等价分子的 {graph['unmatched_dimers']} 个二聚体没有对应的耦合组，已忽略；"
-                             "请用命令行 kmc / tlt (会计算全部分子的二聚体)")
+            _require_complete_graph(graph)
         else:
             key = "Ve_eV" if car == "electron" else "Vh_eV"
             graph = graph_from_paths(self._paths(), key)
@@ -3734,8 +3801,12 @@ class MobilityTab(ttk.Frame):
 
         def _done(_v):
             res = _v
+            from .quality import Report
+            self.qc_report = Report("kmc", dict(_kw, temperature_K=T, lambda_eV=lam, seed=1)).inspect(res)
+            self.qc_report.metric("actual_hops", res["hops"])
             t = self.text
             t.delete("1.0", "end")
+            t.insert("end", self.qc_report.summary(i18n.LANG) + "\n")
             t.insert("end", f"KMC ({'电子' if car == 'electron' else '空穴'}, {self.k_rate.get()}, T={T} K, λ={lam} eV, "
                             f"位点 {res['n_sites']}, 跳跃 {res['hops']:,}, 模拟时间 {res['sim_time_s']:.3e} s)\n")
             mu, err = res["mu_tensor_cm2_Vs"], res["mu_err"]
@@ -3919,6 +3990,7 @@ class AdvancedTab(ttk.Frame):
                   foreground=PALETTE["muted"], wraplength=440).pack(anchor="w")
         ttk.Button(t, text="计算 TLT 迁移率", style="Accent.TButton", command=S(self.run_tlt)).pack(fill="x")
 
+        ttk.Button(t, text="批量审计 CIF 输运网络", command=S(self.run_network_audit)).pack(fill="x")
         b = ttk.LabelFrame(left, text="紧束缚能带 / 有效质量 (参考 effmass)")
         b.pack(fill="x", pady=3)
         ttk.Button(b, text="计算能带与有效质量", command=S(self.run_band)).pack(fill="x")
@@ -3966,8 +4038,9 @@ class AdvancedTab(ttk.Frame):
             coup = self.app.data.get("crystal_couplings")
             if st.mols is None or not coup:
                 raise ValueError("请先在“结构/晶体”页打开 CIF 并点击“软件内计算全部二聚体 J (EHT)”")
-            g = graph_from_crystal(st.crys, st.mols, coup, float(st.cut.get()),
+            g = graph_from_crystal(st.crys, st.mols, st.lattice_couplings(), float(st.cut.get()),
                                    "atom" if st.crit.get().startswith("最短") else "centroid", car, signed=True)
+            _require_complete_graph(g)
             return g, st.crys["lattice"]
         mt = self.app.mob_tab
         key = "Ve_eV" if car == "electron" else "Vh_eV"
@@ -3977,11 +4050,8 @@ class AdvancedTab(ttk.Frame):
         pl = self.tplane.get()
         if pl != "自动":
             return tuple("abc".index(x) for x in pl)
-        w = np.zeros(3)
-        for e in g["edges"]:
-            if e[5] is not None:
-                w += (np.array(e[5]) != 0) * e[3] ** 2
-        return tuple(sorted(int(i) for i in np.argsort(w)[::-1][:2]))
+        from .periodic_layer import select_axes
+        return select_axes(g)
 
     def run_dyn(self):
         from .transport import dynamic_disorder
@@ -4019,6 +4089,27 @@ class AdvancedTab(ttk.Frame):
             self.plot.draw()
         self.app.run_bg("动态无序 σ_J (EHT 刚体热振动采样)", _work, _done)
 
+    def run_network_audit(self):
+        from .audit_batch import batch, save
+        from pathlib import Path
+        from datetime import datetime
+        import webbrowser
+        source = filedialog.askdirectory(title="选择 CIF 文件夹（含子目录）")
+        if not source:
+            return
+        folder = filedialog.askdirectory(title="选择审计报告保存位置")
+        if not folder:
+            return
+        dest = Path(folder) / datetime.now().strftime("Mobilis_Audit_%Y%m%d_%H%M%S")
+        def work():
+            data = batch(source)
+            return save(data, dest), len(data["networks"]), len(data["errors"])
+        def done(result):
+            report, ok, errors = result
+            self.app.log(f"网络审计完成，成功 {ok}，失败 {errors}。{report}")
+            webbrowser.open(report.resolve().as_uri())
+        self.app.run_bg("输运网络审计", work, done)
+
     def run_tlt(self):
         from .transport import tlt_mobility
         g, lat = self._graph()
@@ -4044,6 +4135,8 @@ class AdvancedTab(ttk.Frame):
             names = "".join(("abc" if lat is not None else "123")[a] for a in keep)
             t.insert("end", f"TLT ({'电子' if car == 'electron' else '空穴'}, T={T} K, σ/|J|={sigma:.2f}, "
                             f"ħ/τ={self.htau.get()} meV, 超胞 {sizes[0]}×{sizes[1]}×{sizes[2]}×{g['n_sites']} 位点, 平面 {names})\n")
+            audit = r["layer_audit"]
+            t.insert("end", f"周期键 {audit['retained']}/{audit['total']}，重标记 {audit['reindexed']}\n")
             t.insert("end", "迁移率主值 / cm²V⁻¹s⁻¹: " + ", ".join(f"{w:.4g}" for w in r["mu_principal"][:2]) +
                             f"\n瞬态局域化长度 L ≈ {r['L_A']:.1f} Å，τ_in = {r['tau_s']:.2e} s\n")
             hop = self.app.data.get("mobility")
@@ -4347,8 +4440,9 @@ class CompareTab(ttk.Frame):
             coup = self.app.data.get("crystal_couplings")
             if st.mols is None or not coup:
                 raise ValueError("请先在“结构/晶体”页打开 CIF 并计算全部二聚体 J")
-            g = graph_from_crystal(st.crys, st.mols, coup, float(st.cut.get()),
+            g = graph_from_crystal(st.crys, st.mols, st.lattice_couplings(), float(st.cut.get()),
                                    "atom" if st.crit.get().startswith("最短") else "centroid", car, signed=True)
+            _require_complete_graph(g)
             return g, float(self.sig_j.get()), st.crys["lattice"]
         key = "Ve_eV" if car == "electron" else "Vh_eV"
         return graph_from_paths(self.app.mob_tab._paths(), key), float(self.sig_j.get()), None
@@ -8361,7 +8455,7 @@ class CommandDialog(tk.Toplevel):
             kind = CommandTab._kind(a)
             flag = max(a.option_strings, key=len) if a.option_strings else ""
             label = _short_label(a) + (" *" if (a.required or not a.option_strings) else "")
-            if flag in new:
+            if (flag or a.dest) in new:
                 label += "  " + T("(新)")
             lab = ttk.Label(parent, text=label)
             lab.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
@@ -9448,6 +9542,8 @@ class CommandTab(ttk.Frame):
         if a.type in (int, float) or (isinstance(a.default, (int, float)) and not isinstance(a.default, bool)):
             return "text"                               # numbers, even when the help mentions a table or a file
         txt = f"{a.dest} {a.help or ''} {a.metavar or ''}".lower()
+        if a.dest == "qc_out":
+            return "text"
         if a.dest in ("out", "output", "outdir", "o") or "output" in txt.split()[:1]:
             return "dir" if "dir" in a.dest else "save"
         if any(h in txt for h in _DIR_HINT) or a.dest.endswith("dir"):

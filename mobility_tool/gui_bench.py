@@ -184,6 +184,7 @@ class DiagnoseDialog(tk.Toplevel):
         ttk.Checkbutton(b, text="仍然允许使用不适用的方法", variable=app.gate_override,
                         command=lambda: refresh(app)).pack(side="left", padx=12)
         ttk.Button(b, text="基准/诊断面板…", command=S(lambda: app.show_page("基准/诊断"))).pack(side="right")
+        ttk.Button(b, text=T("导出网络报告"), command=S(self.export_network)).pack(side="left")
         self.summary = ttk.Label(self, text="", padding=(8, 0), font=("", 10, "bold"))
         self.summary.pack(fill="x")
         pw = ttk.PanedWindow(self, orient="vertical")
@@ -258,6 +259,17 @@ class DiagnoseDialog(tk.Toplevel):
         set_diagnosis(self.app, d, p)
         self.show()
 
+    def export_network(self):
+        from .network_html import from_diagnosis, page
+        if not self.app.diag:
+            raise ValueError(T("请先运行新版诊断"))
+        content = page(from_diagnosis(self.app.diag))
+        filename = filedialog.asksaveasfilename(parent=self, defaultextension=".html",
+                       initialfile=Path(self.app.diag["cif"]).stem+"_network.html",
+                       filetypes=[("HTML","*.html")])
+        if filename:
+            Path(filename).write_text(content, encoding="utf-8")
+
     def apply_cars(self):
         self.app.gate_carriers = self.cars.get()
         recompute(self.app)
@@ -278,6 +290,12 @@ class DiagnoseDialog(tk.Toplevel):
             self.tree.insert("", "end", values=(f"{T(lab)} ({cmd})", T(fam), T(STATUS_ZH[st]), T(why)), tags=(st,))
         try:
             from .diagnose import format_report
+            from . import collective, i18n
+            zh = i18n.LANG == "zh"
+            for car, rec in app.diag.get("carriers", {}).items():
+                if "collective" in rec:
+                    label = {"hole":"空穴","electron":"电子"}.get(car,car) if zh else car
+                    self.text.insert("end", label + " | " + collective.summary(rec["collective"],zh) + "\n")
             self.text.insert("end", format_report(app.diag))
         except Exception:  # noqa: BLE001
             pass

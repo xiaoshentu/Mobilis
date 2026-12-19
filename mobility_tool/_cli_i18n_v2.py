@@ -3,6 +3,21 @@
 film-network --lambda-json / --temperatures (EN_ZH_V2: English source → Chinese; ZH_EN_V2: Chinese source → English)."""
 
 EN_ZH_V2 = {
+    "crystal graph: ": "晶格图：",
+    " dimer(s) of symmetry-inequivalent molecules ": " 个二聚体属于对称不等价分子 ",
+    " match no coupling group and are left out; compute their couplings with workflow.eht_couplings_for_crystal(all_refs=True)": "，未匹配耦合组，已忽略。请用 workflow.eht_couplings_for_crystal(all_refs=True) 补算。",
+    "Incomplete crystal graph: rerun EHT": "晶格图不完整，请重新计算 EHT",
+    "count: positive integer required": "近邻数必须为正整数",
+    "pathways: missing or nonfinite": "缺少路径或速率非有限值",
+    "KMC incomplete: unfinished=": "KMC 未完成，剩余轨迹数=",
+    "SCLC: finite voltages >= 0 V": "SCLC 仅支持有限的非负电压",
+    "SCLC: unconverged mobility, F=": "SCLC 迁移率未收敛，F=",
+    "KMC: invalid rates": "KMC 跳跃速率无效",
+    "MLJ: nonfinite rates": "MLJ 速率非有限值",
+    "path: finite J, positive r, 3D vector": "路径要求有限耦合、正距离和三维向量",
+    "TADF: finite rates >= 0": "TADF 速率应为有限非负数",
+    "T > 0, lambda > 0, finite deltaG": "温度和重组能必须为正，自由能变化必须有限",
+    "--config / --path / --dimers / --table: mutually exclusive": "配置文件不能与路径、二聚体或表格同时使用",
     "    compare a measured σ from μ(T) with the fitted σ, and a σ from TSL with the DOS width":
         "    实验 μ(T) 得到的 σ 与拟合的 σ 比较，热释光 (TSL) 得到的 σ 与态密度宽度比较",
     "    fitted like experimental data: GDM σ = ": "    按实验的做法拟合：GDM σ = ",
@@ -35,6 +50,8 @@ EN_ZH_V2 = {
 }
 
 ZH_EN_V2 = {
+    "晶体或截断条件已变，请重新计算 EHT": "CIF / cutoff changed: rerun EHT",
+    "晶格图不完整，请重新计算 EHT": "Incomplete crystal graph: rerun EHT",
     "  (有效占据位点数 < 20，已自动做非色散区外推；--no-auto-range 可关闭)":
         "  (fewer than 20 effectively occupied sites: the non-dispersive extrapolation was run automatically; "
         "--no-auto-range turns it off)",
@@ -2201,3 +2218,112 @@ EN_ZH_V2.update({
         "  以上 J 与 σ 为 EHT × k；tlt、kmc、ceds 不给 --eht-scale 时用未缩放的 EHT 耦合 (bench = 这里的默认 k)。"
         "命令中的 σ_J/|J| 与 k 无关。",
 })
+
+ZH_EN_V2.update({
+    "科学计算质量检查与结果追踪": "Scientific quality checks and run records",
+    "迁移率配置或结果 JSON 文件": "Mobility configuration or result JSON file",
+    "发现复核项时也返回非零退出码": "Exit with a nonzero status for review findings too",
+    "质控报告前缀（生成 .qc.json 和 .qc.html）": "QC output prefix (.qc.json and .qc.html)",
+    "KMC 随机种子": "KMC random seed",
+    "KMC 结果 JSON 文件": "KMC result JSON file",
+    "计算前检查": "Preflight",
+    "导出质控报告…": "Export QC report…",
+    "检查已有结果…": "Check existing results…",
+    "请先检查输入或运行计算": "Check inputs or run a calculation first",
+})
+EN_ZH_V2.update({"QC output collision": "质控报告与输入或结果文件重名"})
+QC_ZH = {
+    "Disconnected network or dropped pairs. Review cutoffs and the largest connected component.": "网络不连通或部分分子对已丢弃。请检查截断距离与最大连通分量。",
+    "Weighted path probabilities do not sum to one. Verify multiplicities and rates.": "加权路径概率之和偏离 1。请检查等价近邻数和速率。",
+    "Negative field mobility estimate. Check field direction and repeat with more trajectories.": "场迁移率估算为负。请核对电场方向并增加轨迹数复算。",
+    "pass": "检查通过", "review": "建议复核", "error": "存在错误",
+    "Scientific quality checks": "科学计算质量检查", "Measured and derived values": "检查指标",
+    "Review thresholds": "复核阈值", "Run record": "计算记录",
+    'Unsupported or incomplete record. Check the file type and required fields.': '记录不完整或格式不支持。请检查文件类型和必填字段。',
+    'Invalid parameter. Check the value, units and numeric range.': '参数无效。请检查数值、单位和取值范围。',
+    'No active coupling. Check the energy units and selected orbitals.': '没有非零耦合。请检查能量单位和轨道选择。',
+    'Path vectors span fewer directions than requested. Check the dimension and neighbours.': '路径向量张成的空间低于指定维数。请检查维数和近邻范围。',
+    'Transport crossover. Compare hopping and TLT and verify dominant couplings.': '输运处于过渡区。请核对主导耦合，并比较跳跃模型与 TLT。',
+    'Strong coupling. Check dynamic disorder and compare TLT before using hopping results.': '强耦合区。使用跳跃模型结果前请检查动态无序并对照 TLT。',
+    'Several directions contribute. Verify secondary couplings and compare hopping with TLT.': '多个方向同时贡献耦合。请复核次强路径，并比较跳跃与瞬态局域化模型。',
+    'J exceeds twice the thermal energy. Check the localization assumption.': '最大耦合超过两倍热能。请检查载流子局域化假设。',
+    'Nonfinite or unphysical result. Inspect the source calculation before use.': '结果非有限或超出物理范围。请检查原始计算。',
+    'Mobility tensor failed symmetry or positivity checks. Inspect units and paths.': '迁移率张量未通过对称性或半正定性检查。请检查单位和路径。',
+    'Incomplete crystal graph. Recompute all reference molecules and check the cutoff.': '晶体网络不完整。请检查截断距离并补算所有参考分子。',
+    'Simulation incomplete. Inspect the event limit and site energy distribution.': '模拟未完成。请检查事件数上限和位点能分布。',
+    'No sampling error estimate. Repeat with independent seeds.': '无法估计相对采样误差。请更换随机种子重复计算。',
+    'Large relative standard error. Increase walkers and repeat with independent seeds.': '相对标准误较大。请增加轨迹数并用独立随机种子复算。',
+    'Few effectively occupied sites. Compare larger cells and the extrapolation range.': '有效占据位点偏少。请扩大模拟体系并检查外推范围。',
+    'The last MSD drops to zero. Inspect the sampling endpoint and repeat the run.': '末端均方位移突然归零。请检查采样终点并复算。',
+    'The zero-field estimate differs from the network solution by over three reported standard errors.': '零场估算值与网络解相差超过三个报告标准误。请增加采样并复核。',
+    'Failed quantum chemistry step. Check optimization and termination before reuse.': '量化计算步骤失败或缺失。请核对优化结果和正常终止标志。',
+    'Review warnings from the original calculation.': '请复核原始计算警告。',
+    'Quantum yield outside [0,1]. Check rate signs, loss channels and units.': '量子产率超出 [0,1]。请核对速率符号、损失通道和单位。',
+    'Emission components do not sum to the total yield. Check normalization.': '各发光分量之和与总产率不符。请核对归一化。',
+    'Nonfinite or nonpositive lifetime. Check for a non-decaying state.': '寿命非有限或非正。请检查是否存在不衰减态。',
+    'Checks cover supplied data only. They do not validate experimental accuracy.': '检查范围限于所提供的数据，无法据此确认与实验的一致性。',
+}
+
+ZH_EN_V2.update({
+    "基准验证与不确定性量化":"Benchmark validation and uncertainty quantification",
+    "实验与模型迁移率 CSV 表":"CSV of measured and predicted mobilities",
+    "用于参数传播的迁移率配置 JSON":"Mobility JSON for input propagation",
+    "同时计算 Marcus-LZ 的有效频率（cm⁻¹）":"Effective frequency for additional Marcus-LZ calculation (cm⁻¹)",
+    "耦合的相对标准差（默认 0.1）":"Relative SD of coupling (default 0.1)",
+    "重组能的相对标准差（默认 0.1）":"Relative SD of reorganization energy (default 0.1)",
+    "温度的相对标准差（默认 0）":"Relative SD of temperature (default 0)",
+    "每项重采样或传播次数":"Draws per bootstrap or propagation",
+    "验证随机种子":"Validation random seed",
+    "验证报告输出前缀":"Output prefix for validation",
+})
+EN_ZH_V2.update({"CSV: no comparable rows":"CSV 无可对比数据", "duplicate name / carrier":"材料与载流子组合重复"})
+VALIDATION_ZH = {
+    "Mobility benchmark and uncertainty":"迁移率基准验证与不确定性量化",
+    "Matched":"纳入材料记录","Families":"骨架组","Excluded":"排除记录","Reference":"参考数据",
+    "Crystal catalog":"内置晶体实验参考库","Common observations":"同一组样本的模型表现",
+    "Observations":"逐项对照","Paired differences (A minus B)":"配对误差差值（A 减 B）",
+    "Input propagation":"参数传播与局部敏感性","Run record":"复现记录",
+    "Raw log errors use log10(model/experiment). Factor is 10 raised to mean absolute log error. LOFO fits only a log offset outside each held-out family. Input models may already be fitted.":
+    "原始对数误差为 log₁₀(模型值/实验值)。factor 为 10 的平均绝对对数误差次方。LOFO 每次留出一个骨架组，仅用其余组估计对数偏移。输入模型本身可能已经拟合过这些材料。",
+    "95% percentile intervals resample whole families. Fewer than three families suppress intervals. Small panels are exploratory. Experimental spreads are descriptive only.":
+    "95% 置信区间按骨架组整体重采样，取百分位数。少于 3 组时不报告区间。小样本结果仅供探索。实验离散度仅作描述。",
+    "Independent mean-one lognormal multipliers scale all couplings together, reorganization energy and temperature. Shared draws across models. S is local log elasticity. The central 95% range excludes model discrepancy.":
+    "耦合、重组能、温度分别使用均值为 1 的独立对数正态乘子。所有路径共享耦合乘子，模型使用相同抽样。S 为局部对数弹性。中间 95% 传播区间未计入模型偏差。",
+    "name":"材料","model":"模型","carrier":"载流子","source":"来源","method":"测量方法","direction":"方向","group":"骨架组","eligible":"默认纳入","nominal":"标称值","median":"中位数","reason":"原因","line":"行号","within3":"三倍内比例","factor":"误差倍数",
+    "Predicted versus measured":"计算值与实验值对照","Measured":"实验值","Predicted":"计算值",
+    "Check the carrier, temperature and direction against the original measurement before interpreting agreement.":"解读吻合程度前，请对照原始测量核查载流子、温度与方向。",
+}
+
+ZH_EN_V2.update({
+    "K 标志，先核实主耦合并比较两模型":"Flag K: verify the dominant coupling and compare models",
+    "多方向网络需复核，比较跳跃与 TLT":"Review the network and compare hopping with TLT",
+    "无额外提示":"No additional flag","网络诊断不可用":"Network unavailable",
+    "过渡区":"Intermediate window","高比值区":"Upper window","导出网络报告":"Export network report",
+    "请先运行新版诊断":"Run a new diagnosis first",
+})
+EN_ZH_V2.update({
+    ": check fragment sizes":"：请检查片段大小",
+    ": composition, duplicate group or coupling error":"：元素组成、重复组或耦合值错误",
+    ": expected one contact fingerprint match, found ":"：应有唯一接触指纹匹配，实际匹配数 ",
+    "CSV: name,carrier,lam (eV)":"CSV 字段为 name、carrier、lam (eV)",
+    "Check crystal name and carrier: ":"请检查晶体名称和载流子：",
+    "Check name and carrier on line ":"请检查名称和载流子，行号 ",
+    "Expected relative XYZ below the coupling table":"请使用耦合表目录内 XYZ 的相对路径",
+    "Flag K outside hopping range on line ":"K 标志超出跳跃区间，行号 ",
+    "Invalid ratio or flag on line ":"比值或标志无效，行号 ",
+    "No dimers within cutoff":"截断距离内没有二聚体",
+    "Wrong number of fields at line ":"字段数错误，行号 ",
+    "duplicate edge, on-site term or non-finite coupling":"重复路径、原位项或耦合非有限值",
+    "empty periodic graph":"周期图为空",
+    "incomplete or inconsistent reciprocal neighbours":"反向邻居缺失或不一致",
+    "invalid collective uncertainty parameters":"网络不确定性参数无效",
+    "invalid periodic edge or missing coupling":"周期路径无效或缺少耦合",
+    "invalid uncertainty inputs":"不确定性输入无效",
+    "positive finite T, cutoff and reorganization energies required":"温度、截断距离和重组能应为有限正数",
+    "positive lambda, temperature and site count required":"重组能、温度和位点数应为正",
+    "check the assumption of confinement to one molecule between thermal fluctuations":"请复核热涨落之间载流子局限于单个分子的假设",
+    "Several paths span a periodic network. Verify secondary couplings and compare hopping with TLT.":"多条路径形成周期网络。请复核次强耦合并比较跳跃与 TLT。",
+    "Periodic rank depends on the retained edges. Check weaker paths.":"周期维数对阈值敏感，请检查较弱路径。",
+    "Screening only. Shared-scale sensitivity is not a probability of delocalization.":"仅供筛查。共同缩放下的敏感性不能解释为离域概率。",
+})
+EN_ZH_V2["compare with tlt "] = "对照 tlt "

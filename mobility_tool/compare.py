@@ -78,11 +78,10 @@ def marcus_scalar(graph, lam, T, dim=3):
 
 
 def keep_axes(graph):
-    w = np.zeros(3)
-    for e in graph["edges"]:
-        if e[5] is not None:
-            w += (np.array(e[5]) != 0) * e[3] ** 2
-    return tuple(sorted(int(i) for i in np.argsort(w)[::-1][:2]))
+    from .periodic_layer import select_axes
+    if graph.get("kind") == "amorphous" or any(e[5] is None for e in graph["edges"]):
+        return (0, 1)  # no periodic TLT for these graphs
+    return select_axes(graph)
 
 
 def regime(graph, lam, T, sigma_E=0.0, sigma_J=None):
@@ -218,6 +217,8 @@ def compare_methods(graph, lam, T=300.0, carrier="hole", methods=DEFAULT_METHODS
         rows.append({"key": key, "name": METHOD_NAMES[key], "family": FAMILY[key], "mu": float(mu), "mu2": float(mu2),
                      "err": float(err), "note": note, "valid": v, "why": why,
                      "seconds": time.time() - t0 if t0 else 0.0})
+        if "layer_audit" in kw:
+            rows[-1]["layer_audit"] = kw["layer_audit"]
 
     def prog(k):
         if on_progress:
@@ -317,7 +318,8 @@ def compare_methods(graph, lam, T=300.0, carrier="hole", methods=DEFAULT_METHODS
                     sig = float(sigma_J)
                 r = tlt_mobility(graph, T, carrier, sig, hbar_tau, sizes, keep, n_real)
                 add(key, r["mu_principal"][0], r["mu_principal"][1] if len(r["mu_principal"]) > 1 else float("nan"),
-                    note=f"ħ/τ = {hbar_tau * 1000:g} meV，L ≈ {r['L_A']:.0f} Å", t0=t0)
+                    note=f"ħ/τ = {hbar_tau * 1000:g} meV，L ≈ {r['L_A']:.0f} Å", t0=t0,
+                    layer_audit=r["layer_audit"])
             elif key == "band":
                 em = effective_mass(graph, carrier, lattice, n_grid=16 if graph["n_sites"] > 2 else 24)
                 mus = sorted([m for m in band_mobility(em["masses_me"], hbar_tau) if np.isfinite(m)], reverse=True)

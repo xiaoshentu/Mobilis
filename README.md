@@ -1,5 +1,15 @@
 # Mobilis 迁跃
 
+v2.17.2 adds network-audit for periodic rank, old and current layer selection, image shifts and optional CEDS MD replay. Run `python -m mobility_tool network-audit --help`.
+
+v2.17.1 fixes TLT layer selection under periodic site translations. Run `python tests/test_periodic_layer.py` for an offline check. The TLT result includes `layer_audit`. Use `--plane auto` for automatic selection in the tlt command.
+
+v2.17.0 adds site-resolved coupling moments, periodic connectivity, shared-scale sensitivity and offline HTML reports to diagnose. Use python -m mobility_tool.network_review --help for optional geometry-matched DFT substitutions. These exploratory flags leave model selection unchanged.
+
+v2.16.1 adds a paired comparison of the window rule and the Flag K override. Run `python -m mobility_tool.route_audit examples/route_s6.csv audit.json` from the source directory. The example uses rounded values and is not an independent validation set.
+
+[v2.16.0 benchmark validation and uncertainty](docs/COMMANDS.md#cmd-validate-uq)
+
 [![tests](https://github.com/xiaoshentu/Mobilis/actions/workflows/tests.yml/badge.svg)](https://github.com/xiaoshentu/Mobilis/actions/workflows/tests.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23593488.svg)](https://doi.org/10.5281/zenodo.23593488)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
@@ -37,7 +47,7 @@ and reads their outputs; EHT, KMC, TLT, CEDS sampling and the GP surfaces run in
 ## Install
 
 ```bash
-pip install mobilis-2.14.2-py3-none-any.whl     # or, from the source folder: pip install .   (pip install ".[fast]" adds numba)
+pip install mobilis-2.17.0-py3-none-any.whl     # or, from the source folder: pip install .   (pip install ".[fast]" adds numba)
 conda env create -f environment.yml             # conda alternative; packaging/conda/meta.yaml is a conda-build recipe
 mobilis --version                               # CLI (same as python -m mobility_tool)
 mobilis-gui                                     # GUI (same as python run_gui.py)
@@ -138,7 +148,7 @@ python tests/run_all.py --quick  # skips the slow GUI smoke test and test_v18 (~
 
 If you use Mobilis, please cite:
 
-> Y.-R. Shi, *Mobilis: a charge-transport and photophysics toolkit for organic semiconductors*, version 2.14.2 (2026).
+> Y.-R. Shi, *Mobilis: a charge-transport and photophysics toolkit for organic semiconductors*, version 2.16.0 (2026).
 > Zenodo. https://doi.org/10.5281/zenodo.23593488
 
 and the program paper (Y.-R. Shi, J. Yang, submitted to Computer Physics Communications).

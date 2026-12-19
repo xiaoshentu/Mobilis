@@ -548,6 +548,9 @@ def ht_from_au(pair, dmu_dQ_au, amu=True):
 
 def tadf_kinetics(k_rS, k_icS, k_isc, k_risc, k_rT=0.0, k_nrT=0.0):
     """S1/T1 kinetics: prompt and delayed lifetimes (s), quantum yields of prompt and delayed fluorescence."""
+    rates = (k_rS, k_icS, k_isc, k_risc, k_rT, k_nrT)
+    if not np.isfinite(rates).all() or min(rates) < 0:
+        raise ValueError("TADF: finite rates >= 0")
     kS = k_rS + k_icS + k_isc
     kT = k_risc + k_rT + k_nrT
     M = np.array([[-kS, k_risc], [k_isc, -kT]])
@@ -556,8 +559,10 @@ def tadf_kinetics(k_rS, k_icS, k_isc, k_risc, k_rT=0.0, k_nrT=0.0):
     phi_isc = k_isc / kS if kS > 0 else 0.0
     phi_risc = k_risc / kT if kT > 0 else 0.0
     loop = phi_isc * phi_risc
-    phi_df = phi_pf * loop / (1 - loop) if loop < 1 else float("inf")
-    phi_ph = phi_isc * (k_rT / kT if kT > 0 else 0.0) / (1 - loop) if loop < 1 else 0.0
+    # Evaluate the escape probability without subtracting nearly equal numbers.
+    escape = ((k_rS + k_icS) / kS if kS else 0.0) + phi_isc * ((k_rT + k_nrT) / kT if kT else 1.0)
+    phi_df = phi_pf * loop / escape if escape else 0.0
+    phi_ph = phi_isc * (k_rT / kT if kT else 0.0) / escape if escape else 0.0
     return {"tau_prompt_s": float(-1 / ev[0]) if ev[0] < 0 else float("inf"),
             "tau_delayed_s": float(-1 / ev[1]) if ev[1] < 0 else float("inf"),
             "PLQY_prompt": float(phi_pf), "PLQY_delayed": float(phi_df), "PLQY_phos": float(phi_ph),

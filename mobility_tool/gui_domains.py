@@ -60,7 +60,7 @@ _RAW = [
       ("批量扫描", ["批量扫描工作流"], ["scan", "bench-gen", "bench-run"])]),
     ("compare", "汇总与实验对比", "#7A5BA6",
      "多分子 / 多晶体汇总、分子筛选、基准与可信度、与文献和实验数据对比",
-     [("校准中心", [], ["calib", "crystal-bench", "ml-calib", "eht-scale-fit", "bench-ref", "photo-bench"]),
+     [("校准中心", [], ["validate-uq", "qc", "calib", "crystal-bench", "ml-calib", "eht-scale-fit", "bench-ref", "photo-bench"]),
       ("汇总与筛选", [], ["screen", "series", "optoel"]),
       ("基准与文献对比", [], ["case", "bench-summary", "fet-check", "mu-t"])]),
 ]
@@ -153,6 +153,8 @@ LABELS = {
     "ti-gen": "转移积分：生成 Gaussian 输入", "ti-calc": "转移积分：投影法 (fchk)", "adf-gen": "转移积分：生成 ADF 片段输入",
     "adf-read": "转移积分：读取 ADF 结果", "eht-ti": "转移积分：软件内 EHT", "zindo": "转移积分：软件内 ZINDO/MOO",
     "compare-ti": "转移积分：方法对比",
+    "validate-uq": "基准验证与不确定性量化",
+    "qc": "科学计算质量检查与结果追踪",
     "diagnose": "输运区间诊断 (选择模型)", "mobility": "迁移率：Marcus 跳跃", "mobility2d": "迁移率：二维角分辨 (旧命令，已并入 mobility --table)",
     "mobility3d": "迁移率：三维各向异性 (旧命令，已并入 mobility --table)", "kmc": "迁移率：晶体 KMC", "kmc-validate": "KMC 自检",
     "hopping": "迁移率：含动态无序的跳跃", "tunneling": "迁移率：核隧穿跳跃", "isotope": "同位素效应 (核隧穿)",
@@ -252,6 +254,8 @@ def nav():
 
 # options shown first in the command windows ("常用参数"); flags missing from a parser are skipped
 KEY_OPTS = {
+    "validate-uq": ["--table", "--config", "--omega-eff", "--samples", "--out"],
+    "qc": ["--qc-out", "--strict"],
     "mobility": ["--table", "--lam-e", "--lam-h", "--lam", "--path", "--dimers", "--temp", "--model", "--plot", "--json"],
     "tadf-snap": ["--gro", "--species", "--res", "--frames", "--n-mol", "--embed", "--gas", "--level", "--export",
                   "--read"],
@@ -402,7 +406,9 @@ NEW_OPTS = {
                  "--theta", "--exp-r"},
 }
 # file chooser filters of single options: (command, flag) → filetypes
-FILE_TYPES = {("mobility", "--table"): [("表格", "*.csv"), ("所有文件", "*.*")],
+FILE_TYPES = {("validate-uq", "table"): [("CSV", "*.csv")], ("validate-uq", "config"): [("JSON", "*.json")],
+              ("qc", "input"): [("JSON", "*.json")],
+              ("mobility", "--table"): [("表格", "*.csv"), ("所有文件", "*.*")],
               ("cif-audit", "cif"): [("CIF", "*.cif"), ("所有文件", "*.*")],
               ("eht-scale-fit", "--table"): [("表格", "*.csv"), ("所有文件", "*.*")],
               ("tadf-snap", "--gro"): [("MD 帧", "*.gro"), ("所有文件", "*.*")],

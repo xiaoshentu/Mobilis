@@ -103,6 +103,7 @@ def analyze_reorg(outdir):
     manifest = json.loads((outdir / MANIFEST).read_text())
     separate = manifest.get("separate_sp", False)
     energies, warnings, orbitals = {}, [], None
+    invalid = []
     for stem, steps in manifest["files"].items():
         log = _find_log(outdir, stem)
         if log is None:
@@ -117,6 +118,9 @@ def analyze_reorg(outdir):
                 warnings.append(f"{tag}: 未正常结束")
             if blk["opt_failed"]:
                 warnings.append(f"{tag}: 优化未收敛")
+            if blk["error"] or not blk["normal"] or blk["opt_failed"]:
+                invalid.append(tag)
+                continue
             if blk["n_imag"]:
                 warnings.append(f"{tag}: 存在 {blk['n_imag']} 个虚频 (最低 {blk['min_freq']:.1f} cm^-1)")
             if step["state"] == "neutral" and step["geom"] == "neutral" and blk["orbitals"]:
@@ -128,6 +132,10 @@ def analyze_reorg(outdir):
                 continue
             energies[STATE_KEY[(step["state"], step["geom"])]] = blk["energy"]
 
+    if invalid and separate:
+        # A failed optimization also invalidates nominally successful single points on its geometry.
+        energies.clear()
+        orbitals = None
     ipea = ip_ea_from_energies(energies)
     results = {}
     for carrier in ("hole", "electron"):
@@ -148,4 +156,4 @@ def analyze_reorg(outdir):
                    "gap_eV": (virt[0] - occ[-1]) * HARTREE2EV,
                    "Koopmans_IP_eV": -occ[-1] * HARTREE2EV, "Koopmans_EA_eV": -virt[0] * HARTREE2EV}
     return {"name": manifest["name"], "level": manifest["level"], "sp_level": manifest.get("sp_level"),
-            "energies_Ha": energies, "ip_ea": ipea, "orbitals": orb, "results": results, "warnings": warnings}
+            "energies_Ha": energies, "ip_ea": ipea, "orbitals": orb, "results": results, "warnings": warnings, "invalid_steps": invalid}

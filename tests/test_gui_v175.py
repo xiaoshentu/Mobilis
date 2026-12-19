@@ -31,6 +31,7 @@ def check_tables():
         assert c in subs, c
     for c, flags in GD.NEW_OPTS.items():                           # the new options exist (v1.72 polar / ipea too)
         have = {f for a in subs[c][0]._actions for f in a.option_strings}
+        have.update(a.dest for a in subs[c][0]._actions if not a.option_strings)
         assert flags <= have, (c, flags - have)
     act = lambda **k: argparse.Action(**{"option_strings": ["--x"], "dest": "x", **k})  # noqa: E731
     assert _default_text(act(default=["D"], nargs="+")) == "D" and _default_text(act(default=None)) == ""

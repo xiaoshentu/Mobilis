@@ -1,5 +1,21 @@
 # Mobilis · 迁跃
 
+[v2.17.2 全晶体输运网络自动审计](docs/AUDIT_2172_zh.md)
+
+把 CIF 文件夹拖到 Audit_Network.bat，可生成可搜索的离线报告和逐键对照。
+
+[v2.17.1 输运网络与晶胞不变性修复](docs/TRANSPORT_2171_zh.md)
+
+修复 DNTT 自动选轴漏键。解压后可双击 Check_Transport.bat 离线自检。
+
+[v2.17.0 多分子耦合与周期网络诊断](docs/NETWORK_217_zh.md)
+
+在原诊断中自动检查多方向路径，可导出离线报告。新增已算 DFT 二聚体的几何匹配与替换对照。
+
+[v2.16.1 模型选择对照与复核](docs/ROUTE_AUDIT_zh.md)
+
+[v2.16.0 科学计算基准验证与不确定性量化指南](docs/RELEASE_2.16.0_zh.md)
+
 **开发者：Yarui Shi（安阳师范学院 Anyang Normal University）**
 
 源代码：https://github.com/xiaoshentu/Mobilis · DOI：[10.5281/zenodo.23593488](https://doi.org/10.5281/zenodo.23593488) · 许可证 GPL-3.0
@@ -22,7 +38,7 @@ Marcus / KMC / 瞬态局域化 (TLT) 迁移率。
 ## 安装与启动
 
 ```bash
-pip install mobilis-2.14.2-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
+pip install mobilis-2.17.0-py3-none-any.whl   # 或在源码文件夹中 pip install . (pip install ".[fast]" 同时安装 numba)
 conda env create -f environment.yml           # conda 环境；packaging/conda/meta.yaml 是 conda-build 配方
 mobilis --version                             # 命令行 (等同 python -m mobility_tool)
 mobilis-gui                                   # 图形界面 (等同 python run_gui.py；Windows 下也可双击 Mobilis.bat)

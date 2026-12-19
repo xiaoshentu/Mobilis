@@ -21,29 +21,19 @@ HB2_ME = 7.619964   # ħ²/(m_e·Å²) in eV  →  m*/m_e = 7.62 / (∂²E/∂k�
 # 图 → 超胞
 # ----------------------------------------------------------------------------------------------
 def _bonds(graph, keep_axes):
-    """每条物理键只取一个方向 (i<j，或 i==j 时平移为正)。返回 [(i, j, t, v, J)]."""
+    """Return physical bonds in the same order as bond_index."""
+    from .periodic_layer import layer_edges
     out = []
-    for (i, j, v, jv, mult, t) in graph["edges"]:
-        if t is None:
-            raise ValueError("跳跃矢量不构成周期格子，无法建立超胞")
-        t = tuple(int(x) for x in t)
-        if any(t[a] != 0 for a in range(3) if a not in keep_axes):
-            continue
-        if (i, j) < (j, i) or (i == j and t > (0, 0, 0)):
-            out.append((i, j, t, np.asarray(v, float), float(jv)))
+    for k, t in layer_edges(graph, keep_axes):
+        i, j, v, jv, _, _raw = graph["edges"][k]
+        out.append((i, j, t, np.asarray(v, float), float(jv)))
     return out
 
 
 def bond_index(graph, keep_axes):
-    """与 _bonds 顺序相同的原始边序号 (用于按键指定 σ)。"""
-    out = []
-    for n, (i, j, v, jv, mult, t) in enumerate(graph["edges"]):
-        t = tuple(int(x) for x in t)
-        if any(t[a] != 0 for a in range(3) if a not in keep_axes):
-            continue
-        if (i, j) < (j, i) or (i == j and t > (0, 0, 0)):
-            out.append(n)
-    return out
+    """Original edge indices for assigning group-specific disorder."""
+    from .periodic_layer import layer_edges
+    return [k for k, t in layer_edges(graph, keep_axes)]
 
 
 def supercell_hamiltonian(graph, sizes, carrier="hole", sigma=None, rng=None, keep_axes=(0, 1)):
@@ -118,6 +108,8 @@ def tlt_mobility(graph, T=300.0, carrier="hole", sigma=0.3, hbar_tau=0.005, size
     res["mu_phi"] = np.einsum("ij,jk,ik->i", dirs, mu, dirs)
     w_ = np.linalg.eigvalsh(mu)[::-1]
     res["mu_principal"] = w_
+    from .periodic_layer import layer_audit
+    res["layer_audit"] = layer_audit(graph, keep_axes)
     res["L_A"] = float(np.sqrt(max(np.trace(L2) / max(len(keep_axes), 1), 0)))
     return res
 

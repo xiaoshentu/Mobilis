@@ -662,6 +662,7 @@ def analyze_frames(ceds, md, fr, surfaces, T, hbar_tau=0.005, hbar_taus=(), n_re
     for c in ("hole", "electron"):
         t = ceds.tlt(res, c, T, hbar_tau, n_real=n_real)
         row[f"mu_{c}"] = float(t["mu_principal"][0])
+        row.setdefault("layer_audit", {})[c] = t["layer_audit"]
         row[f"mu2_{c}"] = float(t["mu_principal"][1]) if len(t["mu_principal"]) > 1 else float("nan")
         row[f"L_{c}"] = t["L_A"]
         if static:
@@ -694,6 +695,8 @@ def md_summary(rows):
         T_ = np.log([r["T"] for r in rows])
         for c, lab in (("hole", "空穴"), ("electron", "电子")):
             lines.append(f"{lab}: μ ∝ T^{np.polyfit(T_, np.log([r[f'mu_{c}'] for r in rows]), 1)[0]:.2f}")
+    from .periodic_layer import audit_lines
+    lines.extend(audit_lines(rows))
     return "\n".join(lines)
 
 

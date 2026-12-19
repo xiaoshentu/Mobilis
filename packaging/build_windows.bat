@@ -19,7 +19,7 @@ if errorlevel 1 echo [warning] Python 3.10-3.12 is recommended; with 3.13 instal
 
 set VER=
 for /f %%v in ('python -c "import mobility_tool as m; print(m.__version__)"') do set VER=%%v
-if "%VER%"=="" set VER=1.27.0
+if "%VER%"=="" set VER=2.17.2
 echo Version: %VER%
 echo.
 

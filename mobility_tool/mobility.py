@@ -1,7 +1,7 @@
 """Marcus 跳跃速率 + Einstein 关系计算迁移率。
 
   k_i = (2π/ħ) |J_i|^2 (4π λ k_B T)^(-1/2) exp[-(λ + ΔG)^2 / (4 λ k_B T)]
-  标量 (常用文献公式):  D = 1/(2n) Σ_i r_i^2 k_i P_i,   P_i = k_i / Σ_j k_j
+  标量 (默认): D = (1/2n) Σ_i m_i r_i² k_i；含 P_i 的 DG 结果仅供比较
   张量 (需给出跳跃矢量): D_ab = 1/2 Σ_i k_i r_ia r_ib   (晶格随机行走的严格长时极限)
   μ = e D / (k_B T)
 """
@@ -98,6 +98,17 @@ def hopping_rate(j_ev, lam_ev, temperature, dg_ev=0.0, rate="marcus", omega_cm=N
     raise ValueError(f"未知的速率模型 {rate} (可选 {', '.join(RATE_MODELS)})")
 
 
+def pathway_count(value):
+    """Validate before conversion, including numeric text from CSV / Tk."""
+    try:
+        x = float(value)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("count: positive integer required") from exc
+    if isinstance(value, (bool, np.bool_)) or not x.is_integer() or x < 1:
+        raise ValueError("count: positive integer required")
+    return int(x)
+
+
 def _pathway_j_ev(p):
     if "J_meV" in p:
         return abs(p["J_meV"]) / 1000
@@ -112,13 +123,21 @@ def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.
     point_ops: 晶体点群的笛卡尔转动矩阵 (dimers.json 的 point_ops)。给出时张量按晶体对称性平均：
     每个晶胞多于两个分子 (如 Z = 4 的苝、芘) 时，单个参考分子的近邻不满足晶体对称性。
     rate: "marcus" (默认) 或 "marcus-lz" (Landau–Zener 非绝热–绝热统一速率，需要 omega_cm)。"""
+    if rate == "marcus-lz" and omega_cm is not None and (not np.isfinite(omega_cm) or omega_cm <= 0):
+        raise ValueError("omega_eff_cm > 0")
+    if not np.all(np.isfinite([temperature, lam_ev, dg_ev])) or temperature <= 0 or lam_ev <= 0:
+        raise ValueError("T > 0, lambda > 0, finite deltaG")
+    if dimension not in (1, 2, 3):
+        raise ValueError("dimension: 1, 2, 3")
     kt = KB_EV * temperature
     rows, k_list, r_list, m_list, vecs = [], [], [], [], []
     for p in pathways:
         j = _pathway_j_ev(p)
         vec = np.array(p["vector"], float) if "vector" in p else None
         r = float(np.linalg.norm(vec)) if vec is not None else float(p["r"])
-        m = int(p.get("count", 1))
+        if (vec is not None and vec.shape != (3,)) or not np.isfinite(r) or not np.isfinite(j) or r <= 0:
+            raise ValueError("path: finite J, positive r, 3D vector")
+        m = pathway_count(p.get("count", 1))
         k = float(hopping_rate(j, lam_ev, temperature, dg_ev, rate, omega_cm))
         row = {"name": p.get("name", f"P{len(rows) + 1}"), "r_A": r, "J_meV": j * 1000, "count": m, "k_s-1": k,
                "two_J_over_lambda": 2 * j / lam_ev}
@@ -132,7 +151,10 @@ def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.
         k_list.append(k), r_list.append(r * ANG2CM), m_list.append(m), vecs.append(vec)
 
     k, r, m = map(np.array, (k_list, r_list, m_list))
-    p_single = k / np.sum(m * k)           # 每个近邻的跳跃概率
+    if not rows or not np.isfinite(k).all():
+        raise ValueError("pathways: missing or nonfinite")
+    total = np.sum(m * k)
+    p_single = k / total if total > 0 else np.zeros_like(k)           # 每个近邻的跳跃概率
     for row, pi in zip(rows, p_single):
         row["P"] = float(pi)
     # 标量扩散系数 (无规行走)：D = (1/2n) Σ_i m_i k_i r_i²，即停留时间 τ = 1/Σk 内的均方位移 Σ P_i r_i² 除以 τ；
@@ -174,8 +196,14 @@ def compute_mobility(lam_ev, pathways, temperature=298.15, dimension=3, dg_ev=0.
     return out
 
 
-def mobility_from_config(path):
-    cfg = json.loads(Path(path).read_text())
+def mobility_from_config(path, *, temperature=None, lam=None, dimension=None, rate=None, omega_cm=None):
+    """Explicit CLI values override file values. A single temperature replaces a scan."""
+    cfg = dict(path) if isinstance(path, dict) else json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if temperature is not None:
+        cfg["temperatures"] = [temperature]
+    for key, value in (("lambda_eV", lam), ("dimension", dimension), ("rate", rate), ("omega_eff_cm", omega_cm)):
+        if value is not None:
+            cfg[key] = value
     temps = cfg.get("temperatures") or [cfg.get("temperature", 298.15)]
     return [compute_mobility(cfg["lambda_eV"], cfg["pathways"], t, cfg.get("dimension", 3),
                              cfg.get("deltaG_eV", 0.0), rate=cfg.get("rate", "marcus"),
@@ -246,7 +274,7 @@ def angular_mobility_2d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV
         th.append(np.radians(float(p.get("theta", 0.0))))
         ga.append(np.radians(float(p.get("gamma", 0.0))))
         w.append(float(hopping_rate(abs(float(v)), lam_ev, temperature, dg_ev, rate, omega_cm)))
-        m.append(int(p.get("count", 1)))
+        m.append(pathway_count(p.get("count", 1)))
     if not w:
         raise ValueError(f"没有可用的转移积分 ({coupling_key})")
     r, th, ga, w, m = map(np.array, (r, th, ga, w, m))
@@ -290,7 +318,7 @@ def mobility_3d(lam_ev, pathways, temperature=298.15, coupling_key="V_eV", model
             raise ValueError(f"路径 {p.get('name', i + 1)} 没有三维跳跃矢量 (x, y, z)")
         vecs.append(np.asarray(p["vector"], float) * ANG2CM)
         w.append(float(hopping_rate(abs(float(v)), lam_ev, temperature, dg_ev, rate, omega_cm)))
-        m.append(int(p.get("count", 1)))
+        m.append(pathway_count(p.get("count", 1)))
         names.append(p.get("name", f"P{i + 1}"))
     if not w:
         raise ValueError(f"没有可用的转移积分 ({coupling_key})")

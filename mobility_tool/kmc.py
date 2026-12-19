@@ -39,6 +39,7 @@ def lambda_out_spheres(pekar, r_i, r_j, r_ij):
 def graph_from_paths(paths, key):
     """布拉维格子 (每个晶胞一个分子)。paths: [{vector 或 r/theta/gamma, key: J(eV), count}]。
     缺少 −r 的路径自动补上反向跳跃（细致平衡），数目在 ±r 间平分。"""
+    from .mobility import pathway_count
     vecs, js = [], []
     for p in paths:
         if p.get(key) in (None, ""):
@@ -48,7 +49,7 @@ def graph_from_paths(paths, key):
         else:
             th, ga = np.radians(p.get("theta", 0)), np.radians(p.get("gamma", 0))
             v = p["r"] * np.array([np.cos(ga) * np.cos(th), np.cos(ga) * np.sin(th), np.sin(ga)])
-        vecs.append((v, float(p[key]), int(p.get("count", 1))))
+        vecs.append((v, float(p[key]), pathway_count(p.get("count", 1))))
     edges = []
     for v, j, c in vecs:
         has_neg = any(np.allclose(-v, w, atol=1e-3) for w, _, _ in vecs)
@@ -120,13 +121,23 @@ def graph_from_crystal(crys, mols, j_by_group, cutoff=4.0, criterion="atom", car
         warnings.warn(f"crystal graph: {n} dimer(s) of symmetry-inequivalent molecules "
                       f"{sorted(unmatched)} match no coupling group and are left out; compute their couplings with "
                       f"workflow.eht_couplings_for_crystal(all_refs=True)", RuntimeWarning, stacklevel=2)
+    from .periodic_layer import crystal_reference
     return {"n_sites": len(mols), "edges": edges, "kind": "crystal", "missing_groups": sorted(missing, key=str),
+            **crystal_reference(crys, mols),
             "n_groups": len(fps), "periodic": True, "unmatched_dimers": sum(unmatched.values())}
 
 
 # ----------------------------------------------------------------------------------------------
 # KMC
 # ----------------------------------------------------------------------------------------------
+def _check_complete(active, recorded, n_record, events):
+    """Never normalize a partially observed trajectory ensemble as a finished run."""
+    remaining = int(active.sum())
+    missing = int(np.sum(n_record - recorded))
+    if remaining or missing:
+        raise RuntimeError(f"KMC incomplete: unfinished={remaining}, missing_samples={missing}, events={events}")
+
+
 def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model="constant", pekar=0.05,
             radius=5.0, hw=0.2, field=(0.0, 0.0, 0.0), carrier="hole", sigma=0.0, supercell=4, walkers=2000,
             steps=3000, seed=1, n_record=40, burn_in=None, start="boltzmann", estimator=None, site_offsets=None,
@@ -137,6 +148,13 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
     达到平衡后再开始统计，避免初始高能暂态使迁移率偏高。
     method="fgr"：量子核隧穿速率 (tunneling.FGRRate，全部分子内振动模式；lam_int、lam_out、hw 不再使用)。
     method="marcus-lz"：Landau–Zener 非绝热–绝热统一速率 (mobility.lz_rate，λ = lam_int + λ_out，需要 omega_cm)。"""
+    if method not in {"marcus", "jortner", "fgr", "marcus-lz", "miller"}:
+        raise ValueError(f"KMC method: {method}")
+    if carrier not in {"hole", "electron"} or estimator not in {None, "steps", "time"}:
+        raise ValueError(f"KMC carrier/estimator: {carrier}/{estimator}")
+    if (walkers < 2 or steps < 1 or n_record < 1 or not np.isfinite([T, sigma]).all()
+            or T <= 0 or sigma < 0):
+        raise ValueError("KMC: walkers >= 2, steps >= 1, n_record >= 1, T > 0, sigma >= 0")
     if method == "fgr" and fgr is None:
         raise ValueError("method='fgr' 需要 fgr (tunneling.FGRRate)")
     if method == "marcus-lz" and not omega_cm:
@@ -188,6 +206,8 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
                 w = rate_marcus(jv, lam_int + lo, dE, T)
             tgt[si, k], disp[si, k], rate[si, k] = sj, v, w * mult
     ktot = rate.sum(1)
+    if not np.isfinite(ktot).all() or np.any(rate < 0):
+        raise ValueError("KMC: invalid rates")
     if np.any(ktot <= 0):
         raise ValueError("存在没有出射跳跃的位点（检查 J 是否都为零）")
     cum = np.cumsum(rate, 1) / ktot[:, None]
@@ -228,7 +248,7 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
                 np.add.at(msd_sum, nxt[ii], (p_hold[ok] ** 2).sum(1))
                 nxt[ii] += 1
                 idx, t_new, p_hold = ii, t_new[ok], p_hold[ok]
-        n_iter = 0
+        events = n_iter = 0
         while active.any() and n_iter < 50 * steps:
             n_iter += 1
             idx = np.where(active)[0]
@@ -238,17 +258,19 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
             record(stop, np.full(len(stop), t_max), pos[stop].copy())
             active[stop] = False
             mv = idx[go]
+            events += len(mv)
             record(mv, t[mv] + dt[go], pos[mv].copy())
             u = rng.random(len(mv))
             k = np.minimum((cum[site[mv]] < u[:, None]).sum(1), deg - 1)
             t[mv] += dt[go]
             pos[mv] += disp[site[mv], k]
             site[mv] = tgt[site[mv], k]
+        _check_complete(active, nxt, n_record, events)
         t[:] = t_max
-        steps_done = n_iter
         rec_t, rec_msd = list(tk), list(msd_sum / walkers)
     rec_every = max(1, steps // n_record)
     if estimator == "steps":
+        events = walkers * steps
         rec_t, rec_msd = [], []
     for step in range(1, (steps if estimator == "steps" else 0) + 1):
         u = rng.random(walkers)
@@ -281,7 +303,7 @@ def run_kmc(graph, lam_int, T=300.0, method="marcus", lam_out=0.0, lam_out_model
     w, v = np.linalg.eigh(mu)
     res = {"D_tensor_cm2_s": D, "mu_tensor_cm2_Vs": mu, "mu_principal": w[::-1], "mu_axes": v[:, ::-1].T,
            "mu_avg": float(np.trace(mu) / 3), "mu_err": mu_err, "mu_avg_err": float(np.sqrt((np.diag(mu_err) ** 2).sum()) / 3),
-           "hops": walkers * steps, "sim_time_s": float(t.mean()),
+           "hops": events, "target_hops": walkers * steps, "completed": True, "unfinished": 0, "sim_time_s": float(t.mean()),
            "msd_t": np.array(rec_t), "msd_A2": np.array(rec_msd), "n_sites": nsite,
            "mean_rate": float(ktot.mean()), "site_energies": energies, "burn_in": nburn, "estimator": estimator}
     if np.linalg.norm(F) > 0:

@@ -40,8 +40,10 @@ def kmc_validation(quick=False, crystal=None, seed=11, on_progress=None):
     r = run_kmc(g3, 0.130, T, walkers=w, steps=s, seed=seed + 2)
     add("C 三维 μzz (弱耦合方向)", r["mu_tensor_cm2_Vs"][2, 2], r["mu_err"][2, 2], analytic_bravais(g3, 0.130, T)[2, 2])
     if crystal is not None:
-        crys, mols, coup, cut = crystal
-        gR = graph_from_crystal(crys, mols, coup, cut, carrier="hole")
+        crys, mols, coup, cut, *criterion = crystal
+        gR = graph_from_crystal(crys, mols, coup, cut, criterion[0] if criterion else "atom", carrier="hole")
+        if gR["missing_groups"] or gR["unmatched_dimers"]:
+            raise ValueError("Incomplete crystal graph: rerun EHT")
         r = run_kmc(gR, 0.15, T, walkers=w, steps=s, seed=seed + 3)
         ex = np.sort(np.linalg.eigvalsh(analytic_equivalent_sites(gR, 0.15, T)))[::-1]
         km = np.sort(np.linalg.eigvalsh(r["mu_tensor_cm2_Vs"]))[::-1]

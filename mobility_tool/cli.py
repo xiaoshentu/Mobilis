@@ -14,7 +14,7 @@ from .decomposition import decompose_reorg, export_decomposition_csv
 from .gaussian_fcht import export_fcht, generate_fcht_inputs, read_fcht_log
 from .ipea import ENERGY_KEYS, format_ip_ea, frontier_orbitals, ip_ea_from_energies
 from .plots import figure_hr_duschinsky, figure_reorg_decomposition
-from .mobility import compute_mobility, mobility_from_config
+from .mobility import compute_mobility, mobility_from_config, pathway_count
 from .workflow import collect_group_couplings, prepare_dimer_jobs
 from .reorganization import analyze_reorg, generate_reorg_inputs
 from .transfer_integral import calc_transfer_integrals, generate_ti_inputs
@@ -43,6 +43,8 @@ def cmd_reorg_gen(a):
 
 
 def cmd_reorg_analyze(a):
+    from . import quality
+    qc = quality.begin(a)
     res = analyze_reorg(a.dir)
     print(f"\n重组能结果  {res['name']}  ({res['level']})")
     _print_warnings(res["warnings"])
@@ -57,8 +59,9 @@ def cmd_reorg_analyze(a):
         print("  没有得到完整的四点能量，请检查计算是否完成。")
     print("\n" + format_ip_ea(res["ip_ea"], res["orbitals"]))
     if a.json:
-        Path(a.json).write_text(json.dumps(res, indent=2, ensure_ascii=False))
+        Path(a.json).write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"\n结果已写入 {a.json}")
+    quality.finish(a, qc, res)
 
 
 def cmd_ti_gen(a):
@@ -156,8 +159,27 @@ def _legacy(func, old, new):
 
 
 def cmd_mobility(a):
+    from . import quality
+    qc = quality.begin(a)
+    if getattr(a, "config", None):
+        if a.path or a.dimers or a.table:
+            raise ValueError("--config / --path / --dimers / --table: mutually exclusive")
+        cfg = json.loads(Path(a.config).read_text(encoding="utf-8-sig"))
+        if not isinstance(cfg, dict):
+            raise ValueError("QC: config JSON")
+        a.rate = a.rate or cfg.get("rate", "marcus")
+        if a.rate != "marcus-lz" and (a.omega_eff is not None or a.modes):
+            raise ValueError("--omega-eff / --modes: --rate marcus-lz")
+        if a.omega_eff is None and not a.modes:
+            a.omega_eff = cfg.get("omega_eff_cm")
+    else:
+        a.rate = a.rate or "marcus"
+        if a.dim is None:
+            a.dim = 3
     if getattr(a, "table", None):                    # v2.13.1: mobility2d / mobility3d merged into mobility --table
         from . import i18n
+        if getattr(a, "qc_out", ""):
+            raise ValueError("--qc-out: --config / --path / --dimers")
         dim, cols = _table_dim(a.table)
         print(i18n.tr_cli(T_TABLE_DIM).format(t=a.table, d=dim, c=cols))
         if a.temp is None:
@@ -165,7 +187,7 @@ def cmd_mobility(a):
         if a.model is None:
             a.model = "tensor"
         return cmd_mobility2d(a) if dim == 2 else cmd_mobility3d(a)
-    if a.temp is None:
+    if a.temp is None and not a.config:
         a.temp = 298.15
     om = _omega_eff(a)
     if a.dimers:
@@ -187,15 +209,32 @@ def cmd_mobility(a):
             print("  [提示] dimers.json 中没有晶体点群 (v1.21.2 以前导出)；每个晶胞多于两个分子时请加 --cif 以对称化张量")
         results = [compute_mobility(a.lam, paths, a.temp, a.dim, point_ops=ops, rate=a.rate, omega_cm=om)]
     elif a.config:
-        results = mobility_from_config(a.config)
+        if a.temp is not None:
+            cfg["temperatures"] = [a.temp]
+        for key, val in (("lambda_eV", a.lam), ("dimension", a.dim), ("rate", a.rate), ("omega_eff_cm", om)):
+            if val is not None:
+                cfg[key] = val
+        qc.config(cfg)
+        if qc.data["status"] == "error":
+            quality.finish(a, qc)
+        results = mobility_from_config(cfg)
     else:
         if a.lam is None or not a.path:
             raise SystemExit("请提供 --config，或同时提供 --lam 和至少一个 --path r,J_meV[,count]")
         paths = []
         for i, s in enumerate(a.path):
             v = [float(x) for x in s.split(",")]
-            paths.append({"name": f"P{i + 1}", "r": v[0], "J_meV": v[1], "count": int(v[2]) if len(v) > 2 else 1})
+            if len(v) not in (2, 3):
+                raise ValueError("--path r,J_meV[,count]")
+            paths.append({"name": f"P{i + 1}", "r": v[0], "J_meV": v[1], "count": pathway_count(v[2]) if len(v) > 2 else 1})
+        qc.config(dict(lambda_eV=a.lam, pathways=paths, temperature=a.temp, dimension=a.dim,
+                       rate=a.rate, omega_eff_cm=om))
+        if qc.data["status"] == "error":
+            quality.finish(a, qc)
         results = [compute_mobility(a.lam, paths, a.temp, a.dim, rate=a.rate, omega_cm=om)]
+    qc.data["parameters"]["effective"] = [{k: row.get(k) for k in
+        ("temperature_K", "lambda_eV", "dimension", "rate", "omega_eff_cm-1")} for row in results]
+    quality.finish(a, qc, results)
     for r in results:
         _print_mobility(r)
     if a.json:
@@ -275,6 +314,7 @@ def cmd_ipea(a):
     if a.dir:
         from .reorganization import analyze_reorg
         r = analyze_reorg(a.dir)
+        _print_warnings(r["warnings"])
         energies, orb = r["energies_Ha"], r["orbitals"]
     else:
         energies = {k: v for (k, _), v in zip(ENERGY_KEYS, a.energies or []) if v is not None}
@@ -293,7 +333,9 @@ def _ipea_compare(a, IE):
         items.insert(0, "dir=" + a.dir)
     for it in items:
         lab, path = it.split("=", 1) if "=" in it else (os.path.basename(os.path.normpath(it)), it)
-        res = ip_ea_from_energies(analyze_reorg(path)["energies_Ha"])
+        report = analyze_reorg(path)
+        _print_warnings(report["warnings"])
+        res = ip_ea_from_energies(report["energies_Ha"])
         levels.append((lab, {k: v["eV"] for k, v in res.items()}))
     if a.eom_ip or a.eom_ea:
         e = IE.eom_ip_ea(a.eom_ip, a.eom_ea, a.eom_ea_sign)
@@ -514,7 +556,7 @@ def cmd_mobility2d(a):
         paths.append({"name": get("name", "pathway") or f"P{len(paths) + 1}", "r": float(get("r", "d")),
                       "theta": float(get("theta", "θ", "Θ") or 0), "gamma": float(get("gamma", "γ") or 0),
                       "Ve": float(get("ve")) / a.scale if get("ve") else None,
-                      "Vh": float(get("vh")) / a.scale if get("vh") else None, "count": int(float(get("count") or 1))})
+                      "Vh": float(get("vh")) / a.scale if get("vh") else None, "count": pathway_count(get("count") or 1)})
     systems = []
     for key, lam, lab in (("Ve", a.lam_e, "电子"), ("Vh", a.lam_h, "空穴")):
         if lam is None or not any(p[key] is not None for p in paths):
@@ -549,7 +591,7 @@ def cmd_mobility3d(a):
         g = lambda k: r.get(k) if r.get(k) not in ("", None) else None  # noqa: E731
         paths.append({"name": g("name") or f"P{len(paths) + 1}", "vector": [float(r["x"]), float(r["y"]), float(r["z"])],
                       "Ve": float(g("ve")) / a.scale if g("ve") else None, "Vh": float(g("vh")) / a.scale if g("vh") else None,
-                      "count": int(float(g("count") or 1))})
+                      "count": pathway_count(g("count") or 1)})
     lat = None
     if a.cif:
         from .crystal import read_cif
@@ -688,6 +730,15 @@ def _eht_scale(a, coup):
     return k
 
 def cmd_kmc(a):
+    from . import quality
+    qc = quality.begin(a)
+    for key in ("lam", "temp", "cutoff", "steps", "walkers", "supercell"):
+        if not quality.valid(getattr(a, key), True):
+            qc.add("INPUT", key, getattr(a, key), True)
+    if a.walkers < 2 or not quality.valid(a.sigma) or not quality.valid(a.lam_out):
+        qc.add("INPUT", "walkers/sigma/lam_out", [a.walkers, a.sigma, a.lam_out], True)
+    if qc.data["status"] == "error":
+        quality.finish(a, qc)
     from .crystal import find_molecules, read_cif
     from .kmc import graph_from_crystal, run_kmc
     from .workflow import eht_couplings_for_crystal
@@ -695,10 +746,19 @@ def cmd_kmc(a):
     mols = find_molecules(crys)
     res0, coup = eht_couplings_for_crystal(crys, mols, a.cutoff, pi=a.pi, all_refs=True)
     _eht_scale(a, coup)
+    if res0.get("eht_warnings"):
+        qc.add("WARN", "EHT", res0["eht_warnings"])
     for w in res0.get("eht_warnings", []):
         print(f"  [警告] {w}")
     lam = a.lam
     g = graph_from_crystal(crys, mols, coup, a.cutoff, carrier=a.carrier)
+    qc.metric("edges", len(g["edges"]))
+    if g["missing_groups"] or g["unmatched_dimers"] or not g["edges"]:
+        qc.add("GRAPH", "edges", [g["missing_groups"], g["unmatched_dimers"]], True)
+        quality.finish(a, qc)
+    if a.rate in ("marcus", "marcus-lz"):
+        j = max(abs(edge[3]) for edge in g["edges"])
+        qc.regime(a.carrier, 2*j/(a.lam+a.lam_out), j/(a.temp*quality.KB_EV))
     fgr = None
     if a.rate == "fgr":
         from .tunneling import FGRRate, modes_from_files
@@ -711,7 +771,12 @@ def cmd_kmc(a):
               f"ΔG = 0 时 k/k_Marcus = {sm['ratio_to_marcus_dG0']:.3f}")
     r = run_kmc(g, lam, a.temp, method=a.rate, lam_out=a.lam_out, hw=a.hw, carrier=a.carrier, sigma=a.sigma,
                 supercell=a.supercell, field=[float(x) for x in a.field.split()], walkers=a.walkers, steps=a.steps,
-                fgr=fgr, omega_cm=_omega_eff(a))
+                fgr=fgr, omega_cm=_omega_eff(a), seed=a.seed)
+    qc.metric("actual_hops", r["hops"])
+    qc.metric("estimator", r["estimator"])
+    quality.finish(a, qc, r)
+    if a.json:
+        Path(a.json).write_text(json.dumps(quality.clean(r), indent=2, allow_nan=False), encoding="utf-8")
     print(f"KMC ({a.carrier}, {a.rate}, EHT 转移积分, 位点 {r['n_sites']}, 跳跃 {r['hops']:,})")
     print("迁移率主值 / cm²V⁻¹s⁻¹: " + ", ".join(f"{w:.4g}" for w in r["mu_principal"]) +
           f"   平均 {r['mu_avg']:.4g} ± {r['mu_avg_err']:.2g}")
@@ -953,6 +1018,8 @@ def cmd_tvcf(a):
 def cmd_tadf(a):
     """S1/T1(/T2/T3…) kinetics of a (TADF) emitter: k_r, k_IC, k_ISC, k_RISC, k_nr(T1), k_p by TVCF, then lifetimes
     and PLQY; with higher triplets the multistate kinetics and the rates an experiment would extract from them."""
+    from . import quality
+    qc = quality.begin(a)
     import json as _json
     from .tvcf import DEBYE_AU, Emitter
     f = DEBYE_AU if a.mu_debye else 1.0
@@ -1165,6 +1232,8 @@ def cmd_tadf(a):
         figp = (os.path.splitext(a.out)[0] if a.out else "tadf") + "_arrhenius.png"
         if TC.figure(tcmp, figp, os.path.basename(a.s1)):
             print(f"已写出 {figp}")
+    qc.metric("temperatures_K", temps)
+    quality.finish(a, qc, res)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
             _json.dump({**sm, "SOC_cm-1": soc, "SOC_T1S0_cm-1": soc_t1s0, "k_TT_s-1": a.k_tt if em.triplets else None,
@@ -2865,6 +2934,11 @@ def cmd_film_kmc(a):
     import json as _json
     from . import filmcoupling as FC
     from . import filmkmc as K
+    from . import quality
+    qc = quality.begin(a)
+    if not quality.valid(a.temperature, True):
+        qc.add("INPUT", "temperature_K", a.temperature, True)
+        quality.finish(a, qc)
     sites = K.read_sites(a.sites)
     pairs = FC.read_pairs_csv(a.pairs)
     LJ = _json.load(open(a.lambda_json, encoding="utf-8")) if a.lambda_json else None
@@ -3022,6 +3096,8 @@ def cmd_film_kmc(a):
                 from . import filmsclc as FS
                 _film_cell_area(a, net, "SCLC")
                 V = a.sclc_voltages or list(np.logspace(-1, np.log10(20), 14))
+                if not np.isfinite(V).all() or min(V) < 0:
+                    raise ValueError("SCLC: finite voltages >= 0 V")
                 r["sclc"] = []
                 trp = ({"conc_cm3": a.trap_conc, "depth_eV": a.trap_depth, "width_eV": a.trap_width}
                        if a.trap_conc else None)
@@ -3189,6 +3265,8 @@ def cmd_film_kmc(a):
             else:
                 print(f"  KMC 检查，零场 (MSD 斜率)：μ = {km['mu_inplane']:.2e} ± {km['mu_err']:.1e} cm²/Vs "
                       f"(精确 {r0['mu_inplane']:.2e})")
+    qc.data["parameters"]["effective"] = quality.clean(out["parameters"])
+    quality.finish(a, qc, out)
     o = a.out or "film_kmc"
     K.write_json(o + ".json", out)
     scs = [(car, sc) for car in a.carriers for sc in out["carriers"][car][0].get("sclc", [])]
@@ -4034,6 +4112,8 @@ def cmd_db(a):
 
 
 def cmd_diagnose(a):
+    from . import quality
+    qc = quality.begin(a)
     from .diagnose import diagnose, format_report, write_json
     sc = tuple(int(x) for x in a.supercell.replace(",", " ").split()) if a.supercell else None
     try:
@@ -4045,6 +4125,7 @@ def cmd_diagnose(a):
             raise SystemExit(str(e))
         raise
     print(format_report(d))
+    quality.finish(a, qc, d)
     if a.json:
         write_json(d, a.json)
         print(f"Written {a.json}")
@@ -4253,12 +4334,15 @@ def cmd_tlt(a):
         print(f"  [警告] {w}")
     _tlt_regime_check(a, jmax_raw)
     g = graph_from_crystal(crys, mols, coup, a.cutoff, carrier=a.carrier, signed=True)
-    keep = tuple("abc".index(x) for x in a.plane)
+    from .periodic_layer import select_axes, audit_lines
+    keep = select_axes(g) if a.plane == "auto" else tuple("abc".index(x) for x in a.plane)
     L = a.size or max(8, int(round(np.sqrt(600 / g["n_sites"]))))
     sizes = tuple(L if i in keep else 1 for i in range(3))
     r = tlt_mobility(g, a.temp, a.carrier, a.sigma, a.htau / 1000, sizes, keep, a.realizations)
     print(f"TLT ({a.carrier}, σ/|J|={a.sigma}, ħ/τ={a.htau} meV, 平面 {a.plane}): μ 主值 " +
           ", ".join(f"{w:.4g}" for w in r["mu_principal"][:2]) + f" cm²/Vs, L ≈ {r['L_A']:.1f} Å")
+    for line in audit_lines([{"T": a.temp, "layer_audit": {a.carrier: r["layer_audit"]}}]):
+        print(line)
     if a.local_modes:
         from .localmodes import from_files, text
         jmax = max((abs(e[3]) for e in g["edges"]), default=0.0)
@@ -4398,7 +4482,7 @@ def cmd_kmc_validate(a):
         from .workflow import eht_couplings_for_crystal
         crys = read_cif(a.cif)
         mols = find_molecules(crys)
-        _, coup = eht_couplings_for_crystal(crys, mols, a.cutoff)
+        _, coup = eht_couplings_for_crystal(crys, mols, a.cutoff, all_refs=True)
         cr = (crys, mols, coup, a.cutoff)
     rows = kmc_validation(quick=a.quick, crystal=cr)
     from .i18n import tr_cli
@@ -4671,6 +4755,9 @@ def cmd_ceds(a):
     print(f"\n{'T/K':>6}{'mu_h':>10}{'mu_h(s=0)':>11}{'mu_e':>10}{'mu_e(s=0)':>11}")
     for r in rows:
         print(f"{r['T']:6.0f}{r['mu_hole']:10.3g}{r['mu_static_hole']:11.3g}{r['mu_electron']:10.3g}{r['mu_static_electron']:11.3g}")
+    from .periodic_layer import audit_lines
+    for line in audit_lines(rows):
+        print(line)
     _print_local(rows)
     if a.out:
         export_csv(ce, {r["T"]: r["res"] for r in rows}, a.out, rows)
@@ -5491,6 +5578,15 @@ def build_parser():
                     version=f"Mobilis {__version__}  (开发者: {__author__}, {__affiliation__})")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    from . import quality
+    from . import validate_uq
+    validate_uq.register(sub)
+    p = sub.add_parser("qc", help="科学计算质量检查与结果追踪")
+    p.add_argument("input", help="迁移率配置或结果 JSON 文件")
+    p.add_argument("--strict", action="store_true", help="发现复核项时也返回非零退出码")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
+    p.set_defaults(func=quality.command)
+
     p = sub.add_parser("reorg-gen", help="生成四点法重组能高斯输入")
     p.add_argument("geom", help="结构文件 (xyz / gjf / log / pdb)")
     p.add_argument("-o", "--outdir", default="reorg")
@@ -5510,6 +5606,7 @@ def build_parser():
     p = sub.add_parser("reorg-analyze", help="解析高斯输出得到重组能")
     p.add_argument("dir", help="reorg-gen 生成的目录 (含 log 文件)")
     p.add_argument("--json", help="把结果保存为 json")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_reorg_analyze)
 
     p = sub.add_parser("ti-gen", help="生成转移积分高斯输入 (A, B, AB)")
@@ -5538,7 +5635,7 @@ def build_parser():
     p.add_argument("--lam", type=float, help="重组能 / eV")
     p.add_argument("--path", action="append", help="跳跃路径 'r(Å),J(meV)[,数目]', 可重复")
     p.add_argument("--temp", type=float, default=None, help="temperature / K (default 298.15; 300 with --table)")
-    p.add_argument("--dim", type=int, default=3)
+    p.add_argument("--dim", type=int, default=None)
     p.add_argument("--dimers", help="crystal 子命令导出的目录 (自动读取各组 J)")
     p.add_argument("--table", help="angle-resolved mobility from a CSV table: columns name, d, theta, Ve, Vh → 2D; "
                    "name, x, y, z, Ve, Vh, count → 3D (replaces mobility2d / mobility3d)")
@@ -5553,7 +5650,7 @@ def build_parser():
     p.add_argument("--program", choices=["gaussian", "adf"], default="gaussian")
     p.add_argument("--carrier", choices=["hole", "electron"], default="hole")
     p.add_argument("--cif", help="--dimers：从这个 CIF 取晶体点群对称化张量 (旧的 dimers.json 没有记录点群时)")
-    p.add_argument("--rate", choices=["marcus", "marcus-lz"], default="marcus",
+    p.add_argument("--rate", choices=["marcus", "marcus-lz"], default=None,
                    help="hopping rate: marcus (non-adiabatic) or marcus-lz (Landau–Zener transmission with the "
                         "adiabatic barrier; non-adiabatic to adiabatic)")
     p.add_argument("--omega-eff", type=float,
@@ -5561,6 +5658,7 @@ def build_parser():
     p.add_argument("--modes", nargs="+", default=[],
                    help="--rate marcus-lz: reorg-decomp mode files; ω_eff = λ-weighted rms frequency")
     p.add_argument("--json")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_mobility)
 
     p = sub.add_parser("reorg-decomp", help="重组能分解: 振动模式(黄昆因子)/内坐标/原子")
@@ -5812,6 +5910,9 @@ def build_parser():
     p.add_argument("--steps", type=int, default=3000)
     p.add_argument("--pi", action="store_true", help="用最高占据 / 最低空的 π 轨道代替 HOMO/LUMO (氮杂芳烃等孤对 σ 轨道落在 HOMO 附近时)")
     p.add_argument("--eht-scale", default="1", help=_ES_HELP)
+    p.add_argument("--seed", type=int, default=1, help="KMC 随机种子")
+    p.add_argument("--json", help="KMC 结果 JSON 文件")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_kmc)
 
     p = sub.add_parser("tunneling", help="Hopping with quantum nuclear tunneling over all intramolecular modes "
@@ -5973,6 +6074,7 @@ def build_parser():
     p.add_argument("--balance", choices=["auto", "on", "off"], default="auto", help="detailed balance between ISC and "
                    "RISC: the exothermic direction from the correlation function, the endothermic one from detailed "
                    "balance (auto: only for an inverted gap S1 < T1; on: always; off: both from correlation functions)")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_tadf)
 
     p = sub.add_parser("spectrum", help="Vibronic absorption, fluorescence and phosphorescence spectra from freq fchk "
@@ -6584,6 +6686,7 @@ def build_parser():
                    help="do not run the non-dispersive extrapolation automatically when fewer than 20 sites are "
                    "effectively occupied (by default the result is then reported as a range, direct – extrapolated)")
     p.add_argument("--out", default="", help="prefix of the JSON (default film_kmc)")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_film_kmc)
 
     p = sub.add_parser("film-lambda", help="Reorganization energies for film-kmc: internal λ per species from the "
@@ -7072,6 +7175,8 @@ def build_parser():
     p.add_argument("--out", help="result json")
     p.set_defaults(func=cmd_exciton)
 
+    from .audit_batch import register as register_network_audit
+    register_network_audit(sub)
     p = sub.add_parser("diagnose", help="Transport regime from a CIF: 2|J|/λ, phonon σ_J/|J|, interlayer coupling, "
                                         "π frontier orbitals -> recommended model and command (a few seconds)")
     p.add_argument("cif", help="Crystal structure (CIF)")
@@ -7088,6 +7193,7 @@ def build_parser():
     p.add_argument("--seed", type=int, default=0, help="Random seed of --uq")
     p.add_argument("--eht-scale", default="bench", help=_ES_HELP_DIAG)
     p.add_argument("--json", default="", help="Write the full result to this JSON file")
+    p.add_argument("--qc-out", default="", help="质控报告前缀（生成 .qc.json 和 .qc.html）")
     p.set_defaults(func=cmd_diagnose)
 
     p = sub.add_parser("tlt", help="CIF → EHT 转移积分 → 瞬态局域化 (TLT) 迁移率与有效质量")
@@ -7095,7 +7201,7 @@ def build_parser():
     p.add_argument("--carrier", choices=["hole", "electron"], default="hole")
     p.add_argument("--sigma", type=float, default=0.3, help="σ_J/|J|")
     p.add_argument("--htau", type=float, default=5.0, help="ħ/τ_in / meV")
-    p.add_argument("--plane", default="ab")
+    p.add_argument("--plane", default="ab", help="lattice axes, e.g. ab, ac, bc, or auto")
     p.add_argument("--size", type=int, default=0)
     p.add_argument("--realizations", type=int, default=10)
     p.add_argument("--temp", type=float, default=300)
@@ -7509,7 +7615,7 @@ def main(argv=None):
         return
     try:
         args.func(args)
-    except (ValueError, OSError) as e:                  # input problems: one line instead of a Python traceback
+    except (ValueError, OSError, RuntimeError) as e:    # input problems: one line instead of a Python traceback
         msg = str(e) or type(e).__name__
         if isinstance(e, OSError) and getattr(e, "filename", None) and str(e.filename) not in msg:
             msg += f": {e.filename}"

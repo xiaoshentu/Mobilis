@@ -50,6 +50,19 @@ REVERSIBLE = ("mlj", "mlj2", "marcus", "miller")   # rate models that obey detai
 # ---------------------------------------------------------------------------------------------- rates
 def rate(J2, dG, lam_int, lam_out, T, model="mlj", hw=0.2, nmax=30):
     """Hopping rate (s⁻¹); arrays broadcast. J2: ⟨J²⟩ (eV²)."""
+    if model in {"mlj", "mlj0"} and (np.ndim(hw) or np.ndim(T)):
+        # Keep the vectorized API for heterogeneous mode energies / temperatures.
+        arrays = np.broadcast_arrays(J2, dG, lam_int, lam_out, T, hw)
+        result = np.empty(arrays[0].shape)
+        for temp, quantum in np.unique(np.stack(arrays[-2:], axis=-1).reshape(-1, 2), axis=0):
+            if not np.isfinite([temp, quantum]).all():
+                raise ValueError("MLJ: T > 0, hw > 0")
+            mask = (arrays[4] == temp) & (arrays[5] == quantum)
+            result[mask] = rate(*(x[mask] for x in arrays[:4]), temp, model, quantum, nmax)
+        return result
+    if (not np.all(np.isfinite(T)) or np.any(np.asarray(T) <= 0)
+            or (model in {"mlj", "mlj0"} and (not np.isfinite(hw) or hw <= 0))):
+        raise ValueError("MLJ: T > 0, hw > 0")
     kt = KB_EV * T
     pre = 2 * np.pi / HBAR_EVS * J2
     if model == "marcus" or model == "miller":
@@ -72,17 +85,27 @@ def rate(J2, dG, lam_int, lam_out, T, model="mlj", hw=0.2, nmax=30):
     # Jortner at finite temperature: the quantum mode absorbs as well as emits (Bose occupation ν̄), so that
     # k(ΔG)/k(−ΔG) = e^(−ΔG/kT) holds exactly. The common T = 0 form (n ≥ 0 only) misses the uphill channels that
     # absorb a thermal quantum and breaks detailed balance (wrong occupation of traps).
-    from scipy.special import ive
+    from scipy.special import ive, hyp0f1, gammaln
     lo = np.maximum(lam_out, 1e-4)
     S = lam_int / hw
-    nb = 1.0 / np.expm1(hw / kt)
+    nb = np.exp(-hw / kt) / (-np.expm1(-hw / kt))
     z = 2 * S * np.sqrt(nb * (nb + 1))
     tot = 0.0
     for n in range(-nmax, nmax + 1):
         # e^(−S(2ν̄+1)) I_n(z) = ive(n, z) e^(z − S(2ν̄+1)); ((ν̄+1)/ν̄)^(n/2) = e^(n ħω/2kT)
-        w = ive(n, z) * np.exp(z - S * (2 * nb + 1) + n * hw / (2 * kt))
+        # Cold limit: I_m(2√ab) (a/b)^(m/2) = a^m 0F1(m+1; ab) / m!.
+        # This cancels the divergent Boltzmann factor before evaluation.
+        if hw / kt > 10:
+            m = abs(n)
+            a = S * (nb + 1 if n >= 0 else nb)
+            w = np.exp(-S * (2 * nb + 1) - gammaln(m + 1)) * a**m * hyp0f1(m + 1, (z / 2)**2)
+        else:
+            w = ive(n, z) * np.exp(z - S * (2 * nb + 1) + n * hw / (2 * kt))
         tot = tot + w * np.exp(-(dG + n * hw + lo) ** 2 / (4 * lo * kt))
-    return pre / np.sqrt(4 * np.pi * lo * kt) * tot
+    result = pre / np.sqrt(4 * np.pi * lo * kt) * tot
+    if not np.all(np.isfinite(result)):
+        raise ValueError("MLJ: nonfinite rates")
+    return result
 
 
 # ---------------------------------------------------------------------------------------------- input
@@ -383,6 +406,11 @@ def zero_field_mobility(net, lam, lam_out, T, model="mlj", hw=0.2):
 def kmc(net, i, j, r, k, T, walkers=1000, hops=3000, seed=1, field=(0, 0, 0), n_record=30):
     """Fixed-time KMC (single carriers, no interaction). Start: Boltzmann distribution; burn-in of hops/5.
     Returns mobility from MSD (zero field, in-plane) and from the drift along the field."""
+    from .kmc import _check_complete
+    if walkers < 2 or hops < 1 or n_record < 4 or not np.isfinite(T) or T <= 0:
+        raise ValueError("KMC: walkers >= 2, hops >= 1, n_record >= 4, T > 0")
+    if not np.all(np.isfinite(k)) or np.any(k < 0) or not np.any(k > 0):
+        raise ValueError("KMC: invalid rates")
     rng = np.random.default_rng(seed)
     n = len(net["eps"])
     kt = KB_EV * T
@@ -410,13 +438,14 @@ def kmc(net, i, j, r, k, T, walkers=1000, hops=3000, seed=1, field=(0, 0, 0), n_
     pos = np.zeros((walkers, 3))
     active = np.ones(walkers, bool)
     tk = t_max * np.arange(1, n_record + 1) / n_record
-    nb = 10
+    tk[-1] = t_max
+    nb = min(10, walkers)
     blk = np.arange(walkers) % nb
     msd = np.zeros((nb, n_record, 3))
     nxt = np.zeros(walkers, int)
     visited = np.zeros(n, bool)
     visited[site] = True
-    it = 0
+    events = it = 0
     while active.any() and it < 50 * hops:
         it += 1
         a = np.where(active)[0]
@@ -435,18 +464,21 @@ def kmc(net, i, j, r, k, T, walkers=1000, hops=3000, seed=1, field=(0, 0, 0), n_
         stop = tn > t_max
         active[a[stop]] = False
         go = a[~stop]
+        events += len(go)
         m = hop(site[go])
         t[go] = tn[~stop]
         pos[go] += r[m]
         site[go] = j[m]
         visited[site[go]] = True
+    _check_complete(active, nxt, n_record, events)
     t[:] = t_max
     rc = pos * 1e-8
     F = np.asarray(field, float)
     q = 1.0 if net["carrier"] == "hole" else -1.0
     cnt = np.bincount(blk, minlength=nb)[:, None]
     msd_b = msd[:, :, :2].sum(2) / cnt                     # in-plane MSD per block (Å²)
-    out = {"t_max_s": t_max, "walkers": walkers, "hops_per_walker": hops, "visited_frac": float(visited.mean()),
+    out = {"t_max_s": t_max, "walkers": walkers, "hops_per_walker": hops, "actual_hops": events,
+           "actual_hops_per_walker": events / walkers, "completed": True, "unfinished": 0, "visited_frac": float(visited.mean()),
            "isolated_sites": isolated, "msd_t_s": tk.tolist(), "msd_A2": (msd.sum(0) / walkers).tolist()}
     blocks = np.array_split(np.arange(walkers), nb)
     if np.linalg.norm(F) == 0:
@@ -454,7 +486,7 @@ def kmc(net, i, j, r, k, T, walkers=1000, hops=3000, seed=1, field=(0, 0, 0), n_
         # offset that MSD/t only dilutes slowly
         h = n_record // 2
         sl = np.array([np.polyfit(tk[h:], m[h:], 1)[0] for m in msd_b]) * 1e-16 / 4 / kt
-        mm = msd_b.mean(0)
+        mm = msd[:, :, :2].sum(axis=(0, 2)) / walkers
         out.update(mu_inplane=float(np.polyfit(tk[h:], mm[h:], 1)[0] * 1e-16 / 4 / kt),
                    mu_err=float(sl.std(ddof=1) / np.sqrt(nb)),
                    mu_msd_over_t=float(mm[-1] * 1e-16 / (4 * t_max) / kt))
@@ -479,14 +511,14 @@ def solve(net, lam, lam_out, T, model="mlj", hw=0.2):
     e0 = net["eps"].copy()
     res = np.array(net["res"])
     flat = e0.copy()
-    for s_ in set(net["res"]):
+    for s_ in sorted(set(net["res"])):
         flat[res == s_] = e0[res == s_].mean()
     out["mu_no_energy_disorder"] = zero_field_mobility(dict(net, eps=flat), lam, lam_out, T, model, hw)["mu_inplane"]
     rng = np.random.default_rng(3)
     sh = []
     for _ in range(5):
         e = e0.copy()
-        for s_ in set(net["res"]):
+        for s_ in sorted(set(net["res"])):
             m = np.where(res == s_)[0]
             e[m] = rng.permutation(e0[m])
         n2 = dict(net, eps=e)
@@ -497,8 +529,11 @@ def solve(net, lam, lam_out, T, model="mlj", hw=0.2):
     w = np.exp(-(e0 - e0.min()) / kt)
     w /= w.sum()
     out["occupation_by_res"] = {s_: float(w[res == s_].sum()) for s_ in sorted(set(net["res"]))}
-    host = max(set(net["res"]), key=lambda s_: (res == s_).sum())
-    out["sigma_eV"] = float(e0[res == host].std(ddof=1))
+    counts = {s: int((res == s).sum()) for s in sorted(set(net["res"]))}
+    host = max(counts, key=counts.get)
+    out["majority_species"] = [s for s in counts if counts[s] == counts[host]]
+    out["sigma_by_res_eV"] = {s: float(e0[res == s].std(ddof=1)) if counts[s] > 1 else None for s in counts}
+    out["sigma_eV"] = out["sigma_by_res_eV"][host] if counts[host] > 1 else 0.0
     out["sigma_res"] = host
     out["eps_eq_gaussian_eV"] = -out["sigma_eV"] ** 2 / kt
     out["edges"] = int(len(net["i"]))

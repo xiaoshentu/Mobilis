@@ -592,18 +592,18 @@ class CEDS:
                 continue
             edges.append((i, j, v, r[carrier]["mean"] / 1000.0, 1.0, t))
             groups.append(gid)
-        return {"n_sites": len(self.mols), "edges": edges, "edge_group": groups, "kind": "crystal", "periodic": True}
+        from .periodic_layer import crystal_reference
+        return {"n_sites": len(self.mols), "edges": edges, "edge_group": groups, "kind": "crystal", "periodic": True,
+                **crystal_reference(getattr(self, "crys", None), self.mols)}
 
     def tlt(self, res, carrier="hole", T=None, hbar_tau=0.005, sizes=None, keep_axes=None, n_real=20, seed=1,
             sigma_scale=1.0, sigma_E=0.0, local=None):
         from .transport import bond_index, tlt_mobility
         T = T or next(iter(v["T"] for v in res.values() if "T" in v))
         g = self.graph(res, carrier)
+        from .periodic_layer import select_axes
         if keep_axes is None:
-            w = np.zeros(3)
-            for e in g["edges"]:
-                w += (np.array(e[5]) != 0) * e[3] ** 2
-            keep_axes = tuple(sorted(int(i) for i in np.argsort(w)[::-1][:2]))
+            keep_axes = select_axes(g)
         if sizes is None:
             L = max(8, int(round(np.sqrt(900 / g["n_sites"]))))
             sizes = tuple(L if a in keep_axes else 1 for a in range(3))
@@ -632,6 +632,7 @@ def temperature_series(ceds, surfaces, temps, carriers=CARRIERS, hbar_tau=0.005,
         for c in carriers:
             t = ceds.tlt(res, c, T, hbar_tau, n_real=n_real)
             row[f"mu_{c}"] = float(t["mu_principal"][0])
+            row.setdefault("layer_audit", {})[c] = t["layer_audit"]
             if local and local.get(c):
                 tl = ceds.tlt(res, c, T, hbar_tau, n_real=n_real, local=local)
                 row[f"mu_local_{c}"] = float(tl["mu_principal"][0])

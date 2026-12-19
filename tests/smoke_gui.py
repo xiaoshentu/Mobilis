@@ -777,6 +777,11 @@ cp.sig_e.set("30"); cp.walk.set("100 600"); cp.run()
 assert cp.result and "瞬态局域化" in cp.text.buf and "适用性" in cp.text.buf
 assert any(r_["key"] == "ceds" for r_ in cp.result["hole"]["rows"])
 pick(tmp / "methods.csv"); cp.export(); assert "applicability" in (tmp / "methods.csv").read_text(encoding="utf-8-sig")
+# Opening the pentacene CIF must invalidate the previous rubrene coupling table.
+assert not app.data.get("crystal_couplings")
+st.ref.set("1")
+st.eht_all()
+assert len(st.lattice_couplings()) > len(app.data["crystal_couplings"])
 cp.src.set(cp.SRC[0]); cp.sig_e.set("0"); cp.run(); assert "Marcus" in cp.text.buf
 check("迁移率方法对比 (CEDS 与晶体 J 两种来源)、导出；左侧导航包含全部页面")
 
@@ -897,8 +902,8 @@ check("TVCF 激发态速率 (S0/S1/T1 fchk)")
 _ov = en.open_overview(); assert _ov is en.open_overview()
 for _lab in ("电荷输运", "发光与激发态", "薄膜与形貌", "器件与光学", "汇总与实验对比", "能级与重组能", "发光速率 (TADF / 磷光)"):
     assert any(gui.T(_lab) in str(x) for x in SHOWN), gui.T(_lab)
-from mobility_tool.gui_domains import DOMAINS as _DOM, LABELS as _LAB
-assert any(gui.T(_LAB["tadf"]) + "…" == str(m.get("label")) for m in MENU)
+from mobility_tool.gui_domains import DOMAINS as _DOM, LABELS as _LAB, tier_mark
+assert any(tier_mark("tadf") + gui.T(_LAB["tadf"]) + "…" == str(m.get("label")) for m in MENU)
 _dl = en.open_command("tadf"); assert _dl.cmd.get() == "tadf" and en.open_command("tadf") is _dl
 assert any(a_.dest == "s0" for a_, *_ in _dl.widgets)
 _dr = en.open_command("rmsd")

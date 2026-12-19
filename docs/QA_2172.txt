@@ -1,0 +1,15 @@
+Mobilis v2.17.2 | Linux Python 3.12
+Wheel SHA256 b68ee11da11a0976aee61e90cd188f90afda83e84a45d3ed3ddfec98d87b44f1
+Independent wheel import and network replay audit (102 topology rows) passed. 48 CIF directory results matched graph audit.
+HTML structure parsed, search, filters and details logic tested in Node with simulated DOM. Windows and browser layout not tested.
+Script exit codes
+0 tests/test_network_audit.py
+0 tests/test_periodic_layer.py
+0 tests/test_route_audit.py
+0 tests/test_tlt_map.py
+0 tests/test_v168.py
+0 tests/test_v175.py
+0 tests/test_v176.py
+0 tests/test_v177.py
+0 tests/test_v20.py
+0 tests/test_v40.py
