@@ -1,0 +1,5 @@
+Mobilis 2.27.2 | 2026-12-23
+PASS tests/test_screen272.py: 12 window classes, mocked normal and zoomed restore, Escape and withdrawal.
+PASS bilingual simulated search: TADF keyword and selection persisted across toggle, exit, hide and reopen.
+PASS tests/test_v174.py: command tiers and migration checks.
+Linux, headless. Native Windows window manager and monitor DPI not tested.

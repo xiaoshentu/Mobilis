@@ -1,0 +1,1953 @@
+{
+ "version": "2.20.0",
+ "mode": "network",
+ "rows": [
+  {
+   "material": "SYNTHETIC",
+   "replicate": "0",
+   "n": 36,
+   "frames": 3,
+   "mu": {
+    "A": 0.17463269656180527,
+    "B": 0.15343163281645653,
+    "C": 0.15819377876906643,
+    "D": 0.13939144625134958
+   },
+   "stats": {
+    "A": {
+     "static_meV": 11.572655270837227,
+     "dynamic_meV": 2.7689180933005955,
+     "corrected_meV": 11.461706426844458,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.26000475689075225,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.26000475689075225
+      }
+     ],
+     "neff": 30.886588988976875,
+     "tensor": [
+      [
+       0.17226501118751814,
+       0.0014405232951362295,
+       0.0
+      ],
+      [
+       0.0014405232951362288,
+       0.1770003819360924,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 18.961579134439326,
+     "dynamic_meV": 2.7689180933005955,
+     "corrected_meV": 18.894069108297867,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.10876694206446932,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.10876694206446932
+      }
+     ],
+     "neff": 25.576804480287993,
+     "tensor": [
+      [
+       0.1566494143953594,
+       0.0022435989244136744,
+       0.0
+      ],
+      [
+       0.002243598924413675,
+       0.15021385123755365,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 17.42453007951903,
+     "dynamic_meV": 2.768779313865388,
+     "corrected_meV": 17.351048062363088,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": 0.07486423775763097,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": 0.07486423775763097
+      }
+     ],
+     "neff": 26.294101333204605,
+     "tensor": [
+      [
+       0.16303731052659312,
+       -0.0005526862830538029,
+       0.0
+      ],
+      [
+       -0.0005526862830538024,
+       0.15335024701153976,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 23.341541705858877,
+     "dynamic_meV": 2.768779313865388,
+     "corrected_meV": 23.28673849161191,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": 0.03876774048033559,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": 0.03876774048033559
+      }
+     ],
+     "neff": 22.856843030675865,
+     "tensor": [
+      [
+       0.15180192541178708,
+       -0.002381243089800987,
+       0.0
+      ],
+      [
+       -0.002381243089800988,
+       0.12698096709091208,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.05621065332374564,
+     -0.05495327602961164
+    ],
+    "electro_log10": [
+     -0.042936159990897615,
+     -0.04167878269676362
+    ],
+    "interaction": 0.001257377294133999,
+    "eta": 0.5678035029748605,
+    "dominant": "conformation",
+    "conf_effect": -0.05558196467667864,
+    "electro_effect": -0.042307471343830616
+   },
+   "warnings": [],
+   "files": {
+    "point": "6aed86a188828433de51f3c6cb9b2fc2e2f533db402ae45f285de6e1bf694060",
+    "multipole": "470af2f333708eed653ff7a5e7cdd2f2e95675aab1dffc55a4606edf5f787743",
+    "levels": "9a7fdc64170c8142be06cfb2cbac43550ce88033ca5a67bcdea4f6a714fb6d11",
+    "pairs": "5880a2526c3935e85892feb8549e23e9838330bc4f50f6ccc0d33b4639199c22",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "5880a2526c3935e85892feb8549e23e9838330bc4f50f6ccc0d33b4639199c22",
+    "6aed86a188828433de51f3c6cb9b2fc2e2f533db402ae45f285de6e1bf694060"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "0",
+    "point": "36_0_a.csv",
+    "multipole": "36_0_c.csv",
+    "levels": "36_0_levels.csv",
+    "pairs": "36_0_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "1",
+   "n": 36,
+   "frames": 3,
+   "mu": {
+    "A": 0.16701551122946778,
+    "B": 0.13000524225926363,
+    "C": 0.11679199045051514,
+    "D": 0.0803347508515737
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.509161931852805,
+     "dynamic_meV": 3.240229615777709,
+     "corrected_meV": 14.388053515923282,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.1598359456524829,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.1598359456524829
+      }
+     ],
+     "neff": 27.28521824192088,
+     "tensor": [
+      [
+       0.17199901564322082,
+       0.0014875310335611912,
+       0.0
+      ],
+      [
+       0.0014875310335611903,
+       0.16203200681571475,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 23.190217988089223,
+     "dynamic_meV": 3.24022961577771,
+     "corrected_meV": 23.114638529456666,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.028104241690651215,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.028104241690651215
+      }
+     ],
+     "neff": 18.156737560764395,
+     "tensor": [
+      [
+       0.13303239626613161,
+       0.006017820358319825,
+       0.0
+      ],
+      [
+       0.006017820358319824,
+       0.12697808825239562,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 24.973101940999555,
+     "dynamic_meV": 3.2401094517406754,
+     "corrected_meV": 24.902939266998235,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.11587112087542309,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.11587112087542309
+      }
+     ],
+     "neff": 13.194115758100358,
+     "tensor": [
+      [
+       0.12186884230999416,
+       -0.0026749075056948166,
+       0.0
+      ],
+      [
+       -0.002674907505694816,
+       0.11171513859103613,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 33.80627051232331,
+     "dynamic_meV": 3.240109451740675,
+     "corrected_meV": 33.754473622508584,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.002937295691538121,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.002937295691538121
+      }
+     ],
+     "neff": 8.526513396989644,
+     "tensor": [
+      [
+       0.08036465577349289,
+       0.0009136008651731268,
+       0.0
+      ],
+      [
+       0.0009136008651731268,
+       0.0803048459296545,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.10879594233694845,
+     -0.16250960893874522
+    ],
+    "electro_log10": [
+     -0.1553437471964224,
+     -0.20905741379821918
+    ],
+    "interaction": -0.05371366660179677,
+    "eta": 0.42677786161288883,
+    "dominant": "mixed",
+    "conf_effect": -0.13565277563784683,
+    "electro_effect": -0.1822005804973208
+   },
+   "warnings": [
+    "low_neff"
+   ],
+   "files": {
+    "point": "af1e459c51fdf349cca01f8dcbd13c7e1d4d6cea9bbdcaff0fad3747c7189032",
+    "multipole": "13d76690b4a7ff97a442401bfd856b14479c66148eb4eadb52a44ee40115f74a",
+    "levels": "7d0007682dea91495a73bd31ae81666ae029da606180464fcf6d73b0d781ce2b",
+    "pairs": "0e1b1f1736a198305aa22a1199a2d7c3061c7b105eb3dd10a4c1c400235d866a",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "0e1b1f1736a198305aa22a1199a2d7c3061c7b105eb3dd10a4c1c400235d866a",
+    "af1e459c51fdf349cca01f8dcbd13c7e1d4d6cea9bbdcaff0fad3747c7189032"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "1",
+    "point": "36_1_a.csv",
+    "multipole": "36_1_c.csv",
+    "levels": "36_1_levels.csv",
+    "pairs": "36_1_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "2",
+   "n": 36,
+   "frames": 3,
+   "mu": {
+    "A": 0.16599596618467333,
+    "B": 0.15217638028662672,
+    "C": 0.13598821415624313,
+    "D": 0.12596095065193302
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.011680874081724,
+     "dynamic_meV": 2.752782935301817,
+     "corrected_meV": 13.92125220496147,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.09519869443749567,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.09519869443749567
+      }
+     ],
+     "neff": 28.29015509321947,
+     "tensor": [
+      [
+       0.16370121926677322,
+       -0.0013974395916650031,
+       0.0
+      ],
+      [
+       -0.0013974395916650036,
+       0.16829071310257343,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 18.368032337429437,
+     "dynamic_meV": 2.752782935301817,
+     "corrected_meV": 18.29914407795869,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.03791871582954403,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.03791871582954403
+      }
+     ],
+     "neff": 25.662811582213987,
+     "tensor": [
+      [
+       0.14455197595990826,
+       0.002473289781394855,
+       0.0
+      ],
+      [
+       0.002473289781394855,
+       0.1598007846133452,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 23.482561532147873,
+     "dynamic_meV": 2.7531355861191353,
+     "corrected_meV": 23.428702715385796,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.012726218812089254,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.012726218812089254
+      }
+     ],
+     "neff": 18.895833222551328,
+     "tensor": [
+      [
+       0.13277374040287898,
+       -0.0023347147140108733,
+       0.0
+      ],
+      [
+       -0.002334714714010874,
+       0.13920268790960724,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 26.440638989228876,
+     "dynamic_meV": 2.7531355861191353,
+     "corrected_meV": 26.392817298908145,
+     "unresolved": false,
+     "molecules": 36,
+     "observations": 108,
+     "edge_correlation": -0.03629237893151094,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 72,
+       "C": -0.03629237893151094
+      }
+     ],
+     "neff": 18.555564871080648,
+     "tensor": [
+      [
+       0.12182692360448269,
+       0.0010024870057326345,
+       0.0
+      ],
+      [
+       0.0010024870057326347,
+       0.13009497769938333,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.0377502848882324,
+     -0.03326534082978827
+    ],
+    "electro_log10": [
+     -0.08659626400375242,
+     -0.08211131994530829
+    ],
+    "interaction": 0.004484944058444129,
+    "eta": 0.2962400921322742,
+    "dominant": "electrostatic",
+    "conf_effect": -0.035507812859010335,
+    "electro_effect": -0.08435379197453036
+   },
+   "warnings": [
+    "low_neff"
+   ],
+   "files": {
+    "point": "cd37eadc9b5e0090c3274e351c2e0fbb2041644ce5c85b9a9332ac40b327c848",
+    "multipole": "04fb0987d1a8e93066a6b97d31e0e6ae77abf4939a48c2f2d7efaea09853bcad",
+    "levels": "7c75f52176c22e13f14178ffb40b57655597f131ff3bdbaddd7c9559f2f202bf",
+    "pairs": "0be4bca4b49c26093034c222ecfe03ca2f7da0c50f048725eef59fb7cd82e577",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "0be4bca4b49c26093034c222ecfe03ca2f7da0c50f048725eef59fb7cd82e577",
+    "cd37eadc9b5e0090c3274e351c2e0fbb2041644ce5c85b9a9332ac40b327c848"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "2",
+    "point": "36_2_a.csv",
+    "multipole": "36_2_c.csv",
+    "levels": "36_2_levels.csv",
+    "pairs": "36_2_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "0",
+   "n": 64,
+   "frames": 3,
+   "mu": {
+    "A": 0.1611641342471167,
+    "B": 0.14202053452685998,
+    "C": 0.15767704989419046,
+    "D": 0.13772677858892488
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.95192154920793,
+     "dynamic_meV": 2.79217311948358,
+     "corrected_meV": 14.864764190436373,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": 0.06162278291634659,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": 0.06162278291634659
+      }
+     ],
+     "neff": 49.28775610156732,
+     "tensor": [
+      [
+       0.1583431353539693,
+       -7.82756234657313e-05,
+       0.0
+      ],
+      [
+       -7.827562346573134e-05,
+       0.1639851331402641,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 20.4399850974709,
+     "dynamic_meV": 2.79217311948358,
+     "corrected_meV": 20.376315839926598,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": 0.13329953610770826,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": 0.13329953610770826
+      }
+     ],
+     "neff": 43.19548659263975,
+     "tensor": [
+      [
+       0.136824980102396,
+       -0.0015765272705592767,
+       0.0
+      ],
+      [
+       -0.0015765272705592771,
+       0.14721608895132396,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 16.40281122792377,
+     "dynamic_meV": 2.7926228151148518,
+     "corrected_meV": 16.323376962189393,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": 0.12961871067026723,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": 0.12961871067026723
+      }
+     ],
+     "neff": 46.79180080891112,
+     "tensor": [
+      [
+       0.15497814347201422,
+       0.0006237540083397471,
+       0.0
+      ],
+      [
+       0.0006237540083397473,
+       0.16037595631636672,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 21.077797250806306,
+     "dynamic_meV": 2.792622815114852,
+     "corrected_meV": 21.01604045049712,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": 0.21514142234719277,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": 0.21514142234719277
+      }
+     ],
+     "neff": 39.42338097894777,
+     "tensor": [
+      [
+       0.1361412972888705,
+       -0.0020831873411831653,
+       0.0
+      ],
+      [
+       -0.002083187341183166,
+       0.13931225988897925,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.054917256673047254,
+     -0.058750096271036445
+    ],
+    "electro_log10": [
+     -0.00949991377054138,
+     -0.01333275336853057
+    ],
+    "interaction": -0.0038328395979891905,
+    "eta": 0.8327277378775306,
+    "dominant": "conformation",
+    "conf_effect": -0.05683367647204185,
+    "electro_effect": -0.011416333569535975
+   },
+   "warnings": [],
+   "files": {
+    "point": "010f4721338e7237f8881c83d72bc840813755c8c8aab8b072f9adde55e527a1",
+    "multipole": "2c3c356f801e0e40c257860cfd2ec6ccc6d6ff1904b059c893150c7fbf1c74c0",
+    "levels": "9cbae46dc919802b3a145e0e83ea53ae34f3c7a27f1031162192c442201e7e42",
+    "pairs": "81c7f397e770df042e988c0b49833d2edc85ec6ada7dd825faaf45f92af3a672",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "81c7f397e770df042e988c0b49833d2edc85ec6ada7dd825faaf45f92af3a672",
+    "010f4721338e7237f8881c83d72bc840813755c8c8aab8b072f9adde55e527a1"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "0",
+    "point": "64_0_a.csv",
+    "multipole": "64_0_c.csv",
+    "levels": "64_0_levels.csv",
+    "pairs": "64_0_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "1",
+   "n": 64,
+   "frames": 3,
+   "mu": {
+    "A": 0.15049668977675773,
+    "B": 0.12598806999692264,
+    "C": 0.12950713717084797,
+    "D": 0.10342203968561842
+   },
+   "stats": {
+    "A": {
+     "static_meV": 17.60707157985267,
+     "dynamic_meV": 2.6261426084658845,
+     "corrected_meV": 17.54166738420426,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.05399595161509952,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.05399595161509952
+      }
+     ],
+     "neff": 43.695080175465606,
+     "tensor": [
+      [
+       0.15412535786096163,
+       0.0013133366019075314,
+       0.0
+      ],
+      [
+       0.0013133366019075314,
+       0.1468680216925538,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 23.782200593707998,
+     "dynamic_meV": 2.6261426084658845,
+     "corrected_meV": 23.73381954257184,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": 0.008531194403625366,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": 0.008531194403625366
+      }
+     ],
+     "neff": 29.651898857288508,
+     "tensor": [
+      [
+       0.12794540520727776,
+       -0.000941171537869694,
+       0.0
+      ],
+      [
+       -0.000941171537869694,
+       0.12403073478656754,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 21.41447949163362,
+     "dynamic_meV": 2.6264101371136483,
+     "corrected_meV": 21.360725373798036,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.08575181251290157,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.08575181251290157
+      }
+     ],
+     "neff": 32.954195757431364,
+     "tensor": [
+      [
+       0.12785547304037956,
+       -0.0010397431972132768,
+       0.0
+      ],
+      [
+       -0.001039743197213276,
+       0.13115880130131638,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 28.111236466680474,
+     "dynamic_meV": 2.6264101371136483,
+     "corrected_meV": 28.070309444016612,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.02986085568206088,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.02986085568206088
+      }
+     ],
+     "neff": 22.939510082077632,
+     "tensor": [
+      [
+       0.10399404654887083,
+       -0.0031805038981607267,
+       0.0
+      ],
+      [
+       -0.0031805038981607267,
+       0.10285003282236599,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.07719752453204387,
+     -0.09768060449462279
+    ],
+    "electro_log10": [
+     -0.06523324443293332,
+     -0.08571632439551224
+    ],
+    "interaction": -0.02048307996257892,
+    "eta": 0.5367196532948859,
+    "dominant": "mixed",
+    "conf_effect": -0.08743906451333333,
+    "electro_effect": -0.07547478441422278
+   },
+   "warnings": [],
+   "files": {
+    "point": "f90b7bdedcb83e2cb78b27da3eb3ca7f0b514b64eae89eca673df661528c6374",
+    "multipole": "2ce9efc058a002233d6af2bd7af9af8327bb538606a511e930b5fc5d676b99d2",
+    "levels": "02ddc281c87702b4d27fb398a7e839dcc3fa38942ac1a1b1232f722617c6d54e",
+    "pairs": "80d4b98c1f1accf133841ef7e23d92dbc797742a4304236854e4e66ad3389294",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "80d4b98c1f1accf133841ef7e23d92dbc797742a4304236854e4e66ad3389294",
+    "f90b7bdedcb83e2cb78b27da3eb3ca7f0b514b64eae89eca673df661528c6374"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "1",
+    "point": "64_1_a.csv",
+    "multipole": "64_1_c.csv",
+    "levels": "64_1_levels.csv",
+    "pairs": "64_1_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "2",
+   "n": 64,
+   "frames": 3,
+   "mu": {
+    "A": 0.165467616814018,
+    "B": 0.1349934372645102,
+    "C": 0.14022611521641273,
+    "D": 0.11658042099191028
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.02932284709636,
+     "dynamic_meV": 3.0716164480883132,
+     "corrected_meV": 13.91678687820352,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.12207380576403315,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.12207380576403315
+      }
+     ],
+     "neff": 48.26116125442415,
+     "tensor": [
+      [
+       0.15697795916855983,
+       -0.0019822052701416286,
+       0.0
+      ],
+      [
+       -0.0019822052701416286,
+       0.17395727445947615,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 20.682077723824474,
+     "dynamic_meV": 3.0716164480883137,
+     "corrected_meV": 20.6059068337114,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.043676659219505684,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.043676659219505684
+      }
+     ],
+     "neff": 32.777594150406784,
+     "tensor": [
+      [
+       0.1271257188379557,
+       -0.0023959121961058018,
+       0.0
+      ],
+      [
+       -0.0023959121961058018,
+       0.14286115569106472,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 20.20252180522433,
+     "dynamic_meV": 3.071580330899172,
+     "corrected_meV": 20.124537726719975,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.0865800899120746,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.0865800899120746
+      }
+     ],
+     "neff": 36.96010034486026,
+     "tensor": [
+      [
+       0.13461744770787826,
+       -0.006625175421946021,
+       0.0
+      ],
+      [
+       -0.006625175421946021,
+       0.1458347827249472,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 25.076952515886312,
+     "dynamic_meV": 3.071580330899172,
+     "corrected_meV": 25.01416956262246,
+     "unresolved": false,
+     "molecules": 64,
+     "observations": 192,
+     "edge_correlation": -0.062228435262288585,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 128,
+       "C": -0.062228435262288585
+      }
+     ],
+     "neff": 29.450205055961767,
+     "tensor": [
+      [
+       0.11074700096930332,
+       -0.005801102795978726,
+       0.0
+      ],
+      [
+       -0.005801102795978726,
+       0.12241384101451724,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.0884003562309289,
+     -0.08020328333530091
+    ],
+    "electro_log10": [
+     -0.07188410928439337,
+     -0.06368703638876538
+    ],
+    "interaction": 0.008197072895627988,
+    "eta": 0.5542985406681131,
+    "dominant": "conformation",
+    "conf_effect": -0.0843018197831149,
+    "electro_effect": -0.06778557283657938
+   },
+   "warnings": [],
+   "files": {
+    "point": "c1c7f486a91a599653ccfac0765cd01f8197bba8d5ebb631fb6058871a48d4b2",
+    "multipole": "716b200b917b0efa868033be5993b0b665ae80a6988053c4743373762a458be4",
+    "levels": "c1349738af3a2dd69e86667b0721b8bfdff4dee615d0e30d647e382d16b6eb32",
+    "pairs": "ff864021084982ff7178b6381495689b660fbd78344b697e21977855f450ea70",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "ff864021084982ff7178b6381495689b660fbd78344b697e21977855f450ea70",
+    "c1c7f486a91a599653ccfac0765cd01f8197bba8d5ebb631fb6058871a48d4b2"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "2",
+    "point": "64_2_a.csv",
+    "multipole": "64_2_c.csv",
+    "levels": "64_2_levels.csv",
+    "pairs": "64_2_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "0",
+   "n": 100,
+   "frames": 3,
+   "mu": {
+    "A": 0.16447818447694126,
+    "B": 0.14480337121573228,
+    "C": 0.1461496445160218,
+    "D": 0.12527598516192406
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.356077597029827,
+     "dynamic_meV": 3.092674408986501,
+     "corrected_meV": 14.244604322524197,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.18595399204906812,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.18595399204906812
+      }
+     ],
+     "neff": 75.75239503797735,
+     "tensor": [
+      [
+       0.16586210726569842,
+       -6.873227841385163e-05,
+       0.0
+      ],
+      [
+       -6.873227841385164e-05,
+       0.1630942616881841,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 18.876006684298428,
+     "dynamic_meV": 3.092674408986501,
+     "corrected_meV": 18.791365482024247,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.07573538138870814,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.07573538138870814
+      }
+     ],
+     "neff": 55.29971902804607,
+     "tensor": [
+      [
+       0.1492311843532712,
+       -0.0021235480428692093,
+       0.0
+      ],
+      [
+       -0.002123548042869209,
+       0.14037555807819338,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 19.64452541232914,
+     "dynamic_meV": 3.0925822004704524,
+     "corrected_meV": 19.563214386191493,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.06944720876750193,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.06944720876750193
+      }
+     ],
+     "neff": 63.39303649993022,
+     "tensor": [
+      [
+       0.15141299287343069,
+       0.00012466258046744808,
+       0.0
+      ],
+      [
+       0.0001246625804674478,
+       0.14088629615861295,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 23.007879218656637,
+     "dynamic_meV": 3.0925822004704524,
+     "corrected_meV": 22.93849351166585,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.06746538348057335,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.06746538348057335
+      }
+     ],
+     "neff": 36.8093565515,
+     "tensor": [
+      [
+       0.12800878005537455,
+       -0.0007357291313139241,
+       0.0
+      ],
+      [
+       -0.0007357291313139248,
+       0.12254319026847356,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.05532963063123153,
+     -0.06692993665724956
+    ],
+    "electro_log10": [
+     -0.05131054021739789,
+     -0.06291084624341592
+    ],
+    "interaction": -0.011600306026018026,
+    "eta": 0.5169954085101267,
+    "dominant": "mixed",
+    "conf_effect": -0.06112978364424054,
+    "electro_effect": -0.057110693230406906
+   },
+   "warnings": [],
+   "files": {
+    "point": "13ce936773f9e560450ef3bc136c9fa4c403a7e145f6aaaf682df029961c507b",
+    "multipole": "091b9cc9c37f35f4a285b1c0f8c87e9ac3a51c2ae89805d23281937eee8e6329",
+    "levels": "de702a282ab134d1b9040c056b48f855c57ffabc6ca04b3386d69af031184bc6",
+    "pairs": "ed8c6def003ff72b76500de0ace7834b3382fe33a41babdbcf94b29668f820d8",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "ed8c6def003ff72b76500de0ace7834b3382fe33a41babdbcf94b29668f820d8",
+    "13ce936773f9e560450ef3bc136c9fa4c403a7e145f6aaaf682df029961c507b"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "0",
+    "point": "100_0_a.csv",
+    "multipole": "100_0_c.csv",
+    "levels": "100_0_levels.csv",
+    "pairs": "100_0_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "1",
+   "n": 100,
+   "frames": 3,
+   "mu": {
+    "A": 0.14806261233421847,
+    "B": 0.12277715193232237,
+    "C": 0.13885966721784226,
+    "D": 0.11442872926405148
+   },
+   "stats": {
+    "A": {
+     "static_meV": 16.753353420752173,
+     "dynamic_meV": 2.9707177022845284,
+     "corrected_meV": 16.665327168057825,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": 0.09735656331846566,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": 0.09735656331846566
+      }
+     ],
+     "neff": 52.37032320348804,
+     "tensor": [
+      [
+       0.14481669602924924,
+       0.00029438862717663504,
+       0.0
+      ],
+      [
+       0.00029438862717663466,
+       0.15130852863918767,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 21.877639044632488,
+     "dynamic_meV": 2.9707177022845284,
+     "corrected_meV": 21.81030419194115,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.030737659683309944,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.030737659683309944
+      }
+     ],
+     "neff": 30.688846664482632,
+     "tensor": [
+      [
+       0.11931885037188189,
+       -0.002056229370285186,
+       0.0
+      ],
+      [
+       -0.0020562293702851863,
+       0.12623545349276286,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 18.97005563738604,
+     "dynamic_meV": 2.97068241318388,
+     "corrected_meV": 18.892362466144583,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": 0.1047851513335723,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": 0.1047851513335723
+      }
+     ],
+     "neff": 42.357827451095496,
+     "tensor": [
+      [
+       0.13232060054090544,
+       -0.002727940200951399,
+       0.0
+      ],
+      [
+       -0.0027279402009514,
+       0.14539873389477911,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 22.947072663300972,
+     "dynamic_meV": 2.97068241318388,
+     "corrected_meV": 22.882886454323927,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.045640521698445936,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.045640521698445936
+      }
+     ],
+     "neff": 20.73290719802669,
+     "tensor": [
+      [
+       0.11002170349442884,
+       -0.003741608478668001,
+       0.0
+      ],
+      [
+       -0.003741608478668,
+       0.11883575503367413,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.0813278527530853,
+     -0.08404104501182375
+    ],
+    "electro_log10": [
+     -0.027869287444064805,
+     -0.030582479702803256
+    ],
+    "interaction": -0.0027131922587384505,
+    "eta": 0.7388455298803269,
+    "dominant": "conformation",
+    "conf_effect": -0.08268444888245452,
+    "electro_effect": -0.02922588357343403
+   },
+   "warnings": [],
+   "files": {
+    "point": "8c42e67135928a07a8008794e2091d48c9200e151adc3e8155b9210e4a1d5553",
+    "multipole": "644951a8c2260d79a493a3210a31b642bf83707bd18e5685f46f2395b2887e63",
+    "levels": "7699fb727f614504d3bb89b9a8e6178c090939f5c090355c4c7d108a0facda5b",
+    "pairs": "5d9d3d8599572c198de0b868cc0f8e4c61c14cfd41861724fc4583e77e4e80d0",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "5d9d3d8599572c198de0b868cc0f8e4c61c14cfd41861724fc4583e77e4e80d0",
+    "8c42e67135928a07a8008794e2091d48c9200e151adc3e8155b9210e4a1d5553"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "1",
+    "point": "100_1_a.csv",
+    "multipole": "100_1_c.csv",
+    "levels": "100_1_levels.csv",
+    "pairs": "100_1_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  },
+  {
+   "material": "SYNTHETIC",
+   "replicate": "2",
+   "n": 100,
+   "frames": 3,
+   "mu": {
+    "A": 0.16591473653053193,
+    "B": 0.14207968522472858,
+    "C": 0.14279897791763707,
+    "D": 0.11772848016101892
+   },
+   "stats": {
+    "A": {
+     "static_meV": 14.206606840373505,
+     "dynamic_meV": 3.1067694367837038,
+     "corrected_meV": 14.092918049118483,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.0870557231978461,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.0870557231978461
+      }
+     ],
+     "neff": 72.1119981409479,
+     "tensor": [
+      [
+       0.17082233159019394,
+       0.0009975706700288366,
+       0.0
+      ],
+      [
+       0.0009975706700288368,
+       0.16100714147086992,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "B": {
+     "static_meV": 20.472470310737247,
+     "dynamic_meV": 3.106769436783704,
+     "corrected_meV": 20.39374173236094,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.0013506211408534133,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.0013506211408534133
+      }
+     ],
+     "neff": 57.044565635596456,
+     "tensor": [
+      [
+       0.14680075078617952,
+       0.0008056142167429818,
+       0.0
+      ],
+      [
+       0.0008056142167429811,
+       0.13735861966327764,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "C": {
+     "static_meV": 19.22394272839709,
+     "dynamic_meV": 3.106356815735544,
+     "corrected_meV": 19.14010161421483,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.0828299030734255,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.0828299030734255
+      }
+     ],
+     "neff": 55.19158783693842,
+     "tensor": [
+      [
+       0.14447639252267702,
+       -0.0016787333967030267,
+       0.0
+      ],
+      [
+       -0.0016787333967030254,
+       0.14112156331259715,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "D": {
+     "static_meV": 24.128234116771058,
+     "dynamic_meV": 3.106356815735544,
+     "corrected_meV": 24.061487846172202,
+     "unresolved": false,
+     "molecules": 100,
+     "observations": 300,
+     "edge_correlation": -0.12543395087139614,
+     "spatial": [
+      {
+       "from_A": 6,
+       "count": 200,
+       "C": -0.12543395087139614
+      }
+     ],
+     "neff": 44.442900856828686,
+     "tensor": [
+      [
+       0.1210842884767924,
+       -0.00315691817932034,
+       0.0
+      ],
+      [
+       -0.003156918179320339,
+       0.11437267184524545,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "factors": {
+    "missing": [],
+    "conf_log10": [
+     -0.06735297546746344,
+     -0.08384356154788852
+    ],
+    "electro_log10": [
+     -0.06515986273802798,
+     -0.08165044881845307
+    ],
+    "interaction": -0.016490586080425085,
+    "eta": 0.5073592695602324,
+    "dominant": "mixed",
+    "conf_effect": -0.07559826850767598,
+    "electro_effect": -0.07340515577824053
+   },
+   "warnings": [],
+   "files": {
+    "point": "a06a07f3bb85d2e306364ceb898891b2355e6eef830f4cab8530d3bd17de8892",
+    "multipole": "73c5eb610c4815498c44ecabaf5af5124a48e2d920aeda45e0bc6a71f9b79ec1",
+    "levels": "6122064e5b4bfdebc55b6f4dd029e0eab383b5b163345dda33bb196ddff9c16f",
+    "pairs": "406eced4de6a17dc849332e738eb3c2f6527fa2e598d6178fe7a4037df0b74f1",
+    "structure": "99a5525714a2931a6e69d9af1fe50cb1925f587493c2638dd487c66137043cbd"
+   },
+   "descriptors": {
+    "heavy": 6,
+    "torsions": 0,
+    "Rg_A": 1.3967917945771302,
+    "thickness_ratio": 0.0
+   },
+   "protocol": [
+    300.0,
+    0.15,
+    0.05,
+    0.03,
+    0.18,
+    1.0,
+    "mlj",
+    "gauss",
+    "SYN"
+   ],
+   "backbone": [
+    "406eced4de6a17dc849332e738eb3c2f6527fa2e598d6178fe7a4037df0b74f1",
+    "a06a07f3bb85d2e306364ceb898891b2355e6eef830f4cab8530d3bd17de8892"
+   ],
+   "inputs": {
+    "material": "SYNTHETIC",
+    "replicate": "2",
+    "point": "100_2_a.csv",
+    "multipole": "100_2_c.csv",
+    "levels": "100_2_levels.csv",
+    "pairs": "100_2_pairs.csv",
+    "T": "300",
+    "lambda_int": "0.15",
+    "lambda_q": "0.05",
+    "lambda_out": "0.03",
+    "hw": "0.18",
+    "J_scale": "1.0",
+    "model": "mlj",
+    "conf_model": "gauss",
+    "structure": "geometry.xyz"
+   }
+  }
+ ],
+ "errors": [],
+ "sizes": [
+  {
+   "material": "SYNTHETIC",
+   "points": [
+    {
+     "n": 36,
+     "count": 3,
+     "geomean": 0.1121480779876393,
+     "log_se": 0.16935346187730962,
+     "change_bound": null,
+     "min_neff": 8.526513396989644
+    },
+    {
+     "n": 64,
+     "count": 3,
+     "geomean": 0.11841835827382223,
+     "log_se": 0.08306113069941862,
+     "change_bound": 0.5398046027682406,
+     "min_neff": 22.939510082077632
+    },
+    {
+     "n": 100,
+     "count": 3,
+     "geomean": 0.11905879418463323,
+     "log_se": 0.0267412890033634,
+     "change_bound": 0.1971132014880387,
+     "min_neff": 20.73290719802669
+    }
+   ],
+   "plateau": false,
+   "tolerance": 0.1
+  }
+ ],
+ "manifest_sha256": "33868698dfb31232085496d346eededcda3be7e395975747507a615608c7c251"
+}

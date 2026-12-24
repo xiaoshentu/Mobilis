@@ -1,0 +1,27 @@
+{
+  "model": "synthetic-v1",
+  "synthetic": true,
+  "planned": 9,
+  "declared_materials": 3,
+  "tolerance": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "matched": 9,
+  "excluded": 0,
+  "unused": 0,
+  "draws": 2000,
+  "seed": 42,
+  "scope": "all declared points",
+  "materials": 3,
+  "macro_MAE_dex": 0.10479798574065417,
+  "macro_RMSE_dex": 0.11848071083745326,
+  "macro_bias_dex": 0.04019131040195001,
+  "bootstrap95_MAE": [
+    0.04139268515822492,
+    0.17609125905568135
+  ],
+  "interval_points": 9,
+  "point_coverage": 0.6666666666666666
+}

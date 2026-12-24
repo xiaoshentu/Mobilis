@@ -1,0 +1,8 @@
+Mobilis 2.25.1 | 2026-12-23 | Linux
+tests/test_fix2251.py
+PASS  orca-read, orca-soc and nine options in the Chinese and English forms and in the command reference
+PASS  ORCA and Gaussian offered by tadf-snap and ht-gen
+PASS  Command windows open; the GROMACS path typed in the form reaches the command line (virtual display)
+Related scripts: test_gui_v2110, test_gui_v2131, test_gui_mrtadf, test_mrtadf, test_v170, test_fix2242, test_cli_docs, test_gui_menus
+Release checks: check_layout, check_release
+Not exercised: running GROMACS or ORCA, native Windows.

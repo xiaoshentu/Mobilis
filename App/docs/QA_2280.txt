@@ -1,0 +1,9 @@
+Mobilis 2.28.0 | 2026-12-23 | Linux, simulated display
+Merge of 2.27.2 (interface line) and 2.27.0 (jobs and reliability line).
+PASS interface line: test_270, test_legacy, test_scene262, test_screen272, test_studio263, test_v174
+PASS jobs and reliability line: test_v2263 ranks (domain decomposition failing during compression), test_gui_v2263,
+     test_error_range, test_gui_error_range, test_case_formal, test_gui_case_formal, test_mrtadf, test_gui_mrtadf
+PASS both: test_vault, test_fix2261, test_fix2242, test_gui_menus, test_cli_docs, test_tutorial_commands, test_v50, test_i18n227,
+     test_check_private
+Screens of home, 3D view, workflow, tools, flow canvas, command, job and case windows checked in Chinese and English.
+Not tested: native Windows, hardware graphics, real Gaussian, ORCA and GROMACS runs in this version.

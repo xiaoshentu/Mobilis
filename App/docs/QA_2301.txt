@@ -1,0 +1,6 @@
+2.30.1 | Linux, Python 3.12
+PASS tests/test_case_formal.py (including mCP ensemble).
+PASS tests/test_dft_j.py (7 passed, one test framework deprecation warning).
+PASS simulated main-window start, hide, show, float, redock, reset, page switching.
+PASS Qt offscreen dock switching and restoration, pentacene network and formamide HOMO/LUMO.
+Windows native panels, scaling, external solvers and Windows launch scripts were not exercised.

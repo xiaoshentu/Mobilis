@@ -1,0 +1,47 @@
+Mobilis 2.21.3   |   2026-12-22   |   Linux, Python 3.12, Agg
+Regression scripts executed during development (exit status 0)
+tests/test_film_network.py
+ok
+tests/test_film_experiment.py
+combined 1.02, direct 1.18 of the true σ; the interval holds it in 55%
+  time of flight through 100 nm: 1 films × 1 fields…
+    film 1/1, 1e+05 V/cm done
+    F =     1e+05 V/cm  μ(TOF, tangents) = 0.168, μ(t½) = 0.155 cm²/Vs; slopes -0.06 / -6.53
+ok
+test_film_experiment ok
+tests/test_film_field.py
+ok
+test_film_field ok
+tests/test_film_kmc_bipolar.py
+test_film_kmc_bipolar OK
+tests/test_film_kmc_mc.py
+test_film_kmc_mc OK
+tests/test_film_tail.py
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 1.049s
+
+OK
+tests/test_film_time.py
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 4.135s
+
+OK
+tables ok
+tests/test_film_design.py
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.636s
+
+OK
+
+tests/test_film_reliability.py   PASS
+Synthetic neat film: 3 independent fixtures, 48 sites, 20 frames, 128 contacts, 3 networks per size.
+Zero-field geometric mean 0.2504494754 cm²/Vs. 95% log-t mean interval 0.2327584368–0.2694851392.
+First film outer lambda 0.0185084312 eV. Agreement between standalone, film-network and film-kmc automatic paths.
+Detailed synthetic output in examples/reliability/expected.json. No measured observations in the example.
+Checks: pair variance, carrier symmetry, temperature and coverage rejection, duplicate seed, duplicate inputs,
+mixed temperature refusal, source flags, high disorder downgrade, CI and GDM sensitivity.
+Menu and GUI result adapters verified without a live display. No Windows desktop or real MD run.
+Wheel built and installed to an isolated target. film-uq wheel smoke test passed.

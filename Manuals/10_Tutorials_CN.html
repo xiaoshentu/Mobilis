@@ -1,0 +1,2826 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>教程 · Mobilis 2.30.1</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#1b3046;font:16px/1.75 'Segoe UI','Microsoft YaHei',sans-serif}nav{display:flex;align-items:center;gap:24px;padding:14px max(4%,calc((100% - 1080px)/2));background:#132e45;flex-wrap:wrap;font-size:14px}nav a,nav b{color:white}nav b{letter-spacing:2px;margin-right:auto}main{max-width:1120px;padding:30px 30px 75px;margin:auto}a{color:#056665;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:32px;margin:12px 0 16px}h2{margin:36px 0 8px;border-top:1px solid #c6d8df;padding-top:18px;font-size:22px}h3{font-size:18px;color:#0c6567}article{background:white;border:1px solid #dce6ef;padding:24px 34px;border-radius:14px;overflow-wrap:anywhere;min-width:0}pre,code{background:#eaf2f6;font-size:14px}pre{padding:14px;white-space:pre-wrap}img{max-width:100%}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #dce6ef;padding:10px;text-align:left}th{background:#e9f2f5}small{color:#096961;letter-spacing:1px;font-weight:bold}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:24px 0}.card{background:white;padding:20px;border:1px solid #dce6ef;border-radius:12px}.card:hover{border-color:#0b7877;text-decoration:none}.card b{font-size:19px;display:block;margin:7px 0}.card span{font-size:14px;color:#52677a}.up{position:fixed;bottom:18px;right:16px;background:#096961;color:#fff;padding:6px 14px;border-radius:20px}summary{cursor:pointer;color:#096961}</style></head><body id="top"><nav><b>MOBILIS　2.30.1</b><a href="01_Start.html">使用导航</a><a href="02_Manual_CN.html">说明书</a><a href="10_Tutorials_CN.html">教程</a><a href="03_Changes_CN.html">更新记录</a><a href="07_Commands_CN.html">命令</a><a href="09_Start_EN.html">English</a></nav><main><article style='margin-bottom:24px'><details open><summary>目录 / Contents</summary><ol><li><a href="#overview">Mobilis 分步教程</a></li><li><a href="#t01">安装与第一次运行</a></li><li><a href="#t02">02 晶体的电荷迁移率</a></li><li><a href="#t03">03 重组能与量子核隧穿</a></li><li><a href="#t04">04 激发态速率与 TADF</a></li><li><a href="#t05">05 形变势能带迁移率</a></li><li><a href="#t06">06 项目文件</a></li><li><a href="#t07">07 MR-TADF 光物理全流程 (Gaussian，Windows)</a></li><li><a href="#t08">08 晶体中的激子与光电一体计算</a></li><li><a href="#t09">09 溶剂化晶体、GROMACS MD 与动态无序跳跃迁移率</a></li><li><a href="#t10">10 水平偶极比 Θ、出光效率与 EQE</a></li><li><a href="#t11">11 无定形薄膜迁移率全流程：从蒸镀膜到 TOF 与 SCLC</a></li><li><a href="#t12">12 示例案例 mCP：非晶主体的空穴迁移率与实验对比</a></li><li><a href="#t13">13　从通用案例开始</a></li><li><a href="#command_requirements">命令依赖等级</a></li><li><a href="#benchmarks">基准与验证</a></li></ol></details></article><article id="overview" style="margin-bottom:24px"><h1 id="overview-mobilis-分步教程">Mobilis 分步教程</h1>
+<p><a href="11_Tutorials_EN.html#overview">English version</a></p>
+<p>从 App/examples 目录调用下方的教程命令。</p>
+<h2 id="overview-0-五分钟纯内置体验-不需要任何外部程序">0. 五分钟纯内置体验 (不需要任何外部程序)</h2>
+<p>装好 Mobilis 后，在 <code>examples</code> 中依次运行下面五条命令 (合计约 40 s)，就走完了一条 “晶体结构 → 输运区间判断 → 迁移率 → 激发态速率 → 器件出光”的完整链路：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh diagnose pentacene.cif --lam-h 0.098 --lam-e 0.132 --temp 300
+..\..\Tools\MobilisCLI.bat --lang zh tlt pentacene.cif --carrier hole --temp 300 --sigma 0.44
+..\..\Tools\MobilisCLI.bat --lang zh kmc-validate --cif pentacene.cif
+..\..\Tools\MobilisCLI.bat --lang zh tadf --s0 tvcf_demo/s0.fchk --s1 tvcf_demo/s1.fchk --t1 tvcf_demo/t1.fchk --fosc 0.02 --soc 0.8 --soc-t1s0 0.3 --temps 300 --out tadf.json
+..\..\Tools\MobilisCLI.bat --lang zh outcouple --stack &quot;glass / ITO 100 / NPB 40 / EML 20 / TPBi 40 / LiF 1 / Al&quot; --lam 455 --theta 0.9 --tadf tadf.json</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>做了什么</th>
+<th>应该看到</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>diagnose</code> (约 7 s)</td>
+<td>内置 EHT 耦合 + 刚体晶格动力学，判断输运区间并给出推荐命令</td>
+<td>空穴 2|J|/λ = 1.46，“中间区”，建议 KMC 与 TLT 都算 (TLT 用 <code>--sigma 0.44</code>)</td>
+</tr>
+<tr class="even">
+<td><code>tlt</code> (约 8 s)</td>
+<td>按推荐的动态无序做瞬态局域化迁移率</td>
+<td>μ 主值约 3.9、2.1 cm² V⁻¹ s⁻¹</td>
+</tr>
+<tr class="odd">
+<td><code>kmc-validate</code> (约 17 s)</td>
+<td>KMC 对 12 个有精确解的情形自检</td>
+<td>最后一行“全部在 3 倍统计误差内”</td>
+</tr>
+<tr class="even">
+<td><code>tadf</code> (约 5 s)</td>
+<td>演示力场的 k_r、k_ISC、k_RISC 与 S1/T1 动力学</td>
+<td>k_ISC = 4.43e+06、k_RISC = 7.83e+04 s⁻¹，τ_延迟 = 21.4 μs</td>
+</tr>
+<tr class="odd">
+<td><code>outcouple</code> (约 1 s)</td>
+<td>把上一步的 <code>tadf.json</code> 放进一个 OLED 器件</td>
+<td>Purcell 因子 1.38，η_out ≈ 28.7%，EQE (γ = 1) ≈ 28.7%</td>
+</tr>
+</tbody>
+</table>
+<h2 id="overview-1-按任务找教程">1. 按任务找教程</h2>
+<table>
+<thead>
+<tr class="header">
+<th>我想……</th>
+<th>最短路线</th>
+<th>外部程序</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>算一个晶体的空穴 / 电子迁移率</td>
+<td>02：<code>crystal</code> → <code>diagnose</code> → <code>tlt</code> 或 <code>kmc</code> (EHT 耦合，几秒)；精确计算时用 Gaussian / ADF 算 <code>crystal</code> 写出的二聚体，再 <code>mobility --dimers</code></td>
+<td>🟢 / 🔴</td>
+</tr>
+<tr class="even">
+<td>得到重组能 λ、黄昆因子、量子隧穿速率</td>
+<td>03：<code>reorg-gen</code> → Gaussian → <code>reorg-analyze</code> → <code>reorg-decomp</code> → <code>tunneling</code> → <code>isotope</code></td>
+<td>🔴</td>
+</tr>
+<tr class="odd">
+<td>算 TADF 分子的 k_r、k_IC、k_ISC、k_RISC</td>
+<td>04 (方法与演示) → 07 (真实分子：SOC、NAC、HT、高精度 ΔE_ST，以及与实验对照的 k_RISC)</td>
+<td>🔴 + 🟡 (ORCA)</td>
+</tr>
+<tr class="even">
+<td>带 MD 动态无序的晶体迁移率</td>
+<td>09：<code>md-setup</code> → GROMACS → <code>ceds traj</code> → <code>hopping</code> (跳跃区)；非跳跃区转 TLT (09 第 3.1 节)</td>
+<td>🟡 + 🔴 (力场电荷)</td>
+</tr>
+<tr class="odd">
+<td>预测 OLED 的 η_out、Θ 与 EQE</td>
+<td>10：<code>outcouple</code> (纯内置) → <code>theta</code> → <code>theta-calib</code> (第 3.1 节) → <code>outcouple --tadf</code> → <code>eqe-series</code></td>
+<td>🟢 / 🔴</td>
+</tr>
+<tr class="even">
+<td>算无定形 (掺杂) 薄膜的迁移率、TOF、SCLC</td>
+<td>11：<code>film-setup</code> → <code>film-run</code> → <code>film-workflow</code> 一键批处理 (第 8 节)</td>
+<td>🟡 GROMACS + 🔴</td>
+</tr>
+<tr class="odd">
+<td>能带迁移率 (形变势)</td>
+<td>05：<code>dp-gen</code> → 周期性 DFT → <code>dp</code></td>
+<td>周期性 DFT</td>
+</tr>
+<tr class="even">
+<td>让别人一键重现我的结果</td>
+<td>06：项目文件 <code>project new / check / run</code></td>
+<td>🟢</td>
+</tr>
+<tr class="odd">
+<td>先看一个真实分子从头到尾怎么算、和实验差多少</td>
+<td>12：<code>case open mcp</code> → <code>case run</code> → <code>case compare</code> (mCP 非晶主体，附带全部中间结果)</td>
+<td>🟢</td>
+</tr>
+</tbody>
+</table>
+<h2 id="overview-2-教程之间的依赖">2. 教程之间的依赖</h2>
+<p>文字版 (不显示 Mermaid 的阅读器中看这张表)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>文件</th>
+<th>由哪篇的哪条命令产生</th>
+<th>被哪篇的哪条命令读入</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>λ_h、λ_e (<code>reorg.json</code>)</td>
+<td>03 <code>reorg-analyze</code></td>
+<td>02 <code>diagnose --lam-h/--lam-e</code>、<code>kmc --lam</code>、<code>mobility --lam</code>；09 <code>hopping --lam-h/--lam-e</code></td>
+</tr>
+<tr class="even">
+<td><code>*_neutral_modes.csv</code>、<code>*_ion_modes.csv</code></td>
+<td>03 <code>reorg-decomp --csv</code></td>
+<td>03 <code>tunneling --modes</code>；02 <code>kmc --rate fgr --modes</code></td>
+</tr>
+<tr class="odd">
+<td><code>tadf.json</code></td>
+<td>04 / 07 <code>tadf --out</code></td>
+<td>10 <code>outcouple --tadf</code>、<code>rolloff --tadf</code></td>
+</tr>
+<tr class="even">
+<td><code>energies.json</code></td>
+<td>07 <code>hl-energies</code></td>
+<td>07 <code>tadf --energies</code>；08 <code>optoel --energies</code></td>
+</tr>
+<tr class="odd">
+<td><code>ht_soc/ht_soc.csv</code>、<code>ht_soc/ht_sv.csv</code></td>
+<td>07 <code>ht-read</code></td>
+<td>07 <code>tadf --ht-soc</code>、<code>--ht-sv</code></td>
+</tr>
+<tr class="even">
+<td>作业文件夹 (<code>01_S0_optfreq</code> … <code>12</code>)</td>
+<td>09 <code>batch1-gen</code> / <code>batch2-gen</code> + Gaussian</td>
+<td>08 / 09 <code>optoel</code>；11 <code>site-disorder</code>、<code>film-couplings</code>、<code>film-lambda</code> 的 <code>--species HST=jobs/…</code></td>
+</tr>
+<tr class="odd">
+<td><code>ceds_traj.csv</code> (⟨V⟩、σ_V)</td>
+<td>09 <code>ceds traj</code></td>
+<td>09 <code>hopping --stats</code></td>
+</tr>
+<tr class="even">
+<td>薄膜帧 <code>film/*.gro</code></td>
+<td>10 / 11 <code>film-setup</code> + <code>film-run</code></td>
+<td>10 <code>theta --film</code>；11 第 2–6 步</td>
+</tr>
+<tr class="odd">
+<td><code>theta.json</code></td>
+<td>10 <code>theta --out</code></td>
+<td>10 <code>outcouple --theta-json</code></td>
+</tr>
+<tr class="even">
+<td><code>*_optoel.json</code></td>
+<td>08 / 09 <code>optoel --out</code></td>
+<td>09 <code>series</code></td>
+</tr>
+<tr class="odd">
+<td><code>*_oc.json</code></td>
+<td>10 <code>outcouple --out</code></td>
+<td>10 <code>eqe-series</code></td>
+</tr>
+</tbody>
+</table>
+<p>每篇教程开头的“前置”一行写明它需要哪些教程或文件。</p>
+<h2 id="overview-3-每一步需要什么演示文件能跑到哪里">3. 每一步需要什么：演示文件能跑到哪里</h2>
+<p>依赖等级：🟢 纯内置 (只需 Mobilis 和 <code>examples</code> 中的文件)；🟡 需要免费程序 (ORCA 学术版、GROMACS)；🔴 需要商业程序 (Gaussian、ADF) 的计算结果。生成输入文件的命令 (<code>crystal</code>、<code>reorg-gen</code>、<code>ht-gen</code> 等) 本身是 🟢，表中按“得到最终结果需要什么”来标。逐条命令的等级见 <a href="#command_requirements">命令依赖等级</a>。</p>
+<table>
+<thead>
+<tr class="header">
+<th>教程</th>
+<th>内容</th>
+<th>演示文件可跑通的步骤</th>
+<th>需要真实计算的步骤</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="#t01">01 安装与第一次运行</a></td>
+<td>安装、检查、第一次计算、自带测试、跨平台注意事项</td>
+<td>全部 🟢</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td><a href="#t02">02 晶体的电荷迁移率</a></td>
+<td>CIF → 近邻二聚体 → EHT 转移积分 → TLT、KMC、方法对比、诊断</td>
+<td>第 1、3、4、5 步与第 2 步的 EHT 部分 🟢</td>
+<td>第 2 步的 Gaussian 投影法 / ADF 片段法 J 🔴</td>
+</tr>
+<tr class="odd">
+<td><a href="#t03">03 重组能与量子核隧穿</a></td>
+<td>四点法重组能、简正模式分解、费米黄金规则跳跃速率</td>
+<td>第 1 步生成输入 🟢</td>
+<td>第 1–3 步的结果都要 Gaussian 的 log / fchk 🔴</td>
+</tr>
+<tr class="even">
+<td><a href="#t04">04 激发态速率与 TADF</a></td>
+<td>TVCF：k_r、发射光谱、k_IC、k_ISC、k_RISC，S1/T1 动力学</td>
+<td>第 2、3、4 步全部 🟢 (<code>tvcf_demo</code>)</td>
+<td>第 1 步：真实分子的 fchk 🔴；SOC、NAC 🟡 (ORCA) 或 🔴</td>
+</tr>
+<tr class="odd">
+<td><a href="#t06">06 项目文件</a></td>
+<td>把整套设置保存为一个文件，检查并重新运行</td>
+<td>全部 🟢</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td><a href="#t07">07 MR-TADF 光物理全流程</a></td>
+<td>SOC / NAC、光谱与 FWHM、HT 与自旋–振动耦合、高精度 ΔE_ST、T2/T3 动力学、不确定度、低频模、晶体环境</td>
+<td>无 (命令格式可用 <code>-h</code> 核对)</td>
+<td>全部：Gaussian 🔴、ORCA STEOM-DLPNO-CCSD 🟡 (第 5 步)</td>
+</tr>
+<tr class="odd">
+<td><a href="#t08">08 晶体中的激子与光电一体计算</a></td>
+<td>聚集体光谱 (Davydov、H/J、浓度效应)、一次计算迁移率与光物理</td>
+<td>无</td>
+<td>S0/S1/T1 (及离子) 的 fchk 🔴</td>
+</tr>
+<tr class="even">
+<td><a href="#t09">09 溶剂化晶体、GROMACS MD 与动态无序跳跃</a></td>
+<td>溶剂与空隙、GROMACS 晶体 MD、σ_V → ⟨V²⟩ 跳跃迁移率、转入 TLT、第二批作业、多晶体汇总</td>
+<td>第 1 步 <code>cif-clean</code> 🟢；第 3.1 节 <code>ceds md --source eht</code> 🟢</td>
+<td>第 2 步 RESP 电荷与 itp (需要 S0 fchk 🔴)、GROMACS 🟡；第 4 步 Gaussian 🔴</td>
+</tr>
+<tr class="odd">
+<td><a href="#t10">10 水平偶极比 Θ、出光效率与 EQE</a></td>
+<td>多层膜偶极发光、η_out(Θ)、Purcell 效应、TADF η_激子、Θ 预测与校准、与 EQE_max 对照、常见异常</td>
+<td>第 1 步 🟢；第 2 步用 04 的演示 <code>tadf.json</code> 🟢</td>
+<td>第 3 步 S1 TD log 🔴、蒸镀 MD 🟡；第 5 步 <code>tadf</code> 的输入 🔴</td>
+</tr>
+<tr class="even">
+<td><a href="#t11">11 无定形薄膜迁移率全流程</a></td>
+<td>能量无序与空间相关、近邻转移积分与 DFT 校准、内 / 外重组能、迁移率精确解、z 周期、TOF 与 SCLC、一键批处理、常见异常；第 10 节：从 Gaussian 作业、分子力场、400 分子体相玻璃到校准与构象项的实际操作清单 (每步的命令、按键、检查与常见错误)</td>
+<td>无</td>
+<td>薄膜 MD 🟡 (GROMACS)；量子化学作业文件夹 🔴；第 3 节 DFT 校准 🔴</td>
+</tr>
+<tr class="odd">
+<td><a href="#t12">12 示例案例 mCP</a></td>
+<td>真实分子的完整算例：结构检查、量子化学输入、力场与非晶 MD、近邻耦合、能量无序、迁移率与尺寸外推、与实测 μ、σ、IE 对比</td>
+<td>全部 🟢 (案例附带 MD 与 DFT 结果)</td>
+<td>重做 MD 🟡 (GROMACS)；重做 λ 与电荷 🔴</td>
+</tr>
+</tbody>
+</table>
+<h2 id="overview-4-检查点与-examplestest_run">4. 检查点与 <code>examples/test_run</code></h2>
+<p><code>examples/test_run/run_test.py</code> 是整体的回归检查 (约 40 s)：它运行五步通用输运算例，把每个数字与 <code>expected_output/</code> 比较，最后一行报告是否一致。它与各教程的对应关系：</p>
+<table>
+<thead>
+<tr class="header">
+<th>test_run 步骤</th>
+<th>内容</th>
+<th>对应教程</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td><code>kmc-validate --cif perylene.cif</code>：KMC 与 12 个精确解</td>
+<td>02 第 5 步</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td><code>mobility --lam 0.2 --path 5.0,30,2</code>：一维链，无规行走与 Wen 公式 (后者是前者的一半)</td>
+<td>02 第 2 步 (<code>mobility</code>)</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td><code>crystal anthracene.cif</code>、<code>reorg-gen</code>：近邻二聚体与 Gaussian 输入</td>
+<td>02 第 1 步、03 第 1 步</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td><code>kmc</code>、<code>tlt</code>：蒽的 EHT 耦合、晶体图 KMC 与 TLT</td>
+<td>02 第 4 步</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>4 种晶体、26 组二聚体的 B3LYP / ZINDO / EHT 耦合与 108 个迁移率张量</td>
+<td>02 第 2 步 (EHT 与 DFT 的差别)、03 (B3LYP 重组能)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="overview-5-跨平台">5. 跨平台</h2>
+<p>计算文件夹用英文、无空格的路径，GROMACS、ORCA 和 Windows 版 Gaussian 遇到中文或空格的路径容易出错； 后面用到外部程序的教程 (03、04、07–11) 都以它为准。</p>
+<h2 id="overview-6-方法的可信度">6. 方法的可信度</h2>
+<p>各方法与精确解、DFT 或实验的对照汇总在 <a href="#benchmarks">基准与验证</a>：KMC 与 12 个精确解、EHT / ZINDO 与 B3LYP 耦合、 并五苯的 Δ-学习耦合曲面回测、TVCF 与态求和，以及薄膜迁移率的精确解核对。</p>
+</article><article id="t01" style="margin-bottom:24px"><h1 id="t01-安装与第一次运行">安装与第一次运行</h1>
+<h2 id="t01-2214--启动入口与文件分类">2.21.4 · 启动入口与文件分类</h2>
+<p>完整解压到可写的新目录。双击最外层的 <strong>Mobilis.bat</strong> 启动图形界面。保留整个文件夹结构，不要单独移动启动文件。已有项目请从界面打开，正在运行的任务继续使用原目录。</p>
+<table>
+<thead>
+<tr class="header">
+<th>位置</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Manuals</td>
+<td>双击 01_Start.html 查看导航、操作手册和版本记录</td>
+</tr>
+<tr class="even">
+<td>Check</td>
+<td>13 个检查入口，按功能分别运行。以 Check_Reliability.bat 为例，退出码 0 表示通过</td>
+</tr>
+<tr class="odd">
+<td>Examples</td>
+<td>5 个通用演示。建议从 Examples/Reliability_Demo.bat 开始</td>
+</tr>
+<tr class="even">
+<td>Tools</td>
+<td>安装依赖、命令入口、计算工具和归档。Tools/Pack_Public.bat 将整理后的公开包写到发行目录的上一级</td>
+</tr>
+<tr class="odd">
+<td>App</td>
+<td>程序、内置数据、完整教程和安装文件。无需进入这里启动界面</td>
+</tr>
+</tbody>
+</table>
+<p>首次启动若缺少依赖，在已配置基础运行环境的电脑上运行 Tools/Install.bat，再重新启动。安装过程需要能够获取依赖。Gaussian 与 ADF 在“计算作业 → 程序路径设置”中配置。只运行内置演示无需提交量子化学作业。</p>
+<p><strong>常用路径</strong>　从根目录使用 Tools/MobilisCLI.bat 时默认工作目录是 App。计算文件建议使用绝对路径。旧项目已生成的作业脚本保留在各自任务目录。重新打包只收录发布清单中的原始文件。</p>
+<h2 id="t01-根据研究目标选择入口">根据研究目标选择入口</h2>
+<h3 id="t01-晶体输运">晶体输运</h3>
+<p>打开“结构与建模”，导入 CIF，检查晶胞和近邻。先运行结构检查，再生成二聚体。计算转移积分和内重组能后，在电荷输运模块检查网络连接与迁移率方向。可将 CIF 文件拖到 Tools/Audit_Network.bat。</p>
+<h3 id="t01-非晶薄膜">非晶薄膜</h3>
+<p>在“薄膜与形貌”中准备位点能和近邻表。检查帧编号、分子编号、温度与几何来源。依次使用 film-outer、film-network、film-uq。有多个独立形貌时用 film-ensemble 检查收敛。详细算例见 <a href="06_Reliability.html">薄膜可靠性</a>。</p>
+<h3 id="t01-光物理与实验">光物理与实验</h3>
+<p>在“发光与激发态”核对结构、电荷和激发态编号。将拟合与测量数据分开保存。实验库可用 Examples/Experiment_Demo.bat 练习，真实数据应明确温度、膜厚、场强和载流子类型。</p>
+<h3 id="t01-工具与检查">工具与检查</h3>
+<p>Check/Check_Experiment_GUI.bat 和 Check/Check_Time_GUI.bat 需要桌面显示。其余检查按模块选择。检查脚本均在 Check 目录。Examples 中的演示只用于核对工作流程。遇到失败请保留错误输出、输入和版本号。导出结果使用 Tools/Pack_Results.bat，将项目或运行目录拖到该文件上。</p>
+</article><article id="t02" style="margin-bottom:24px"><h1 id="t02-02-晶体的电荷迁移率">02 晶体的电荷迁移率</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 01。重组能 λ 可以先用本教程给的并五苯值，自己的体系用教程 03 的 <code>reorg-analyze</code> 得到。 <strong>外部程序</strong>：第 2 步的 DFT 耦合需要 Gaussian / ADF (🔴)，其余各步 🟢。</p>
+</blockquote>
+<p>本教程用 <code>examples/pentacene.cif</code> (并五苯，室温结构)。全部步骤只用内置的 EHT 转移积分，几分钟内完成； 精确计算时，第 2 步换成 Gaussian / ADF 的二聚体计算即可，后面的步骤不变。</p>
+<h2 id="t02-1-近邻二聚体-">1. 近邻二聚体 🟢</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat crystal pentacene.cif --cutoff 4.0 -o pen_dimers</code></pre>
+<p>按最短原子间距 4 Å 找出参考分子的全部近邻，按对称等价分组 (输出每组的质心距离与个数)，并在 <code>pen_dimers</code> 中写出每个独立二聚体的 Gaussian 输入。<code>--program adf</code> 写出 ADF 片段计算输入。</p>
+<h2 id="t02-2-转移积分">2. 转移积分</h2>
+<p>内置 EHT (秒级，适合筛选与趋势) 🟢：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat tlt pentacene.cif --carrier hole --temp 300</code></pre>
+<p>EHT 的 J 一般不到 B3LYP 的一半 (19 种晶体的基准：空穴乘 2.27、电子乘 2.67 后与 DFT 一致，见 <a href="#benchmarks">基准与验证</a> 第 2 节)，排序与各向异性可靠，绝对值要用 DFT 校准。<code>tlt</code>、<code>kmc</code>、<code>ceds</code> 默认用未缩放的 EHT 耦合；加 <code>--eht-scale bench</code> 乘上 这组基准比例 (与 <code>diagnose</code> 表中的 J 相同)，有自己的 DFT 校准时写 <code>--eht-scale k_h,k_e</code>。</p>
+<p>Gaussian 投影法 🔴：在 <code>pen_dimers</code> 中运行全部输入 (<code>..\..\Tools\MobilisCLI.bat run pen_dimers</code>，或 <code>run_ti.bat</code> / <code>run_ti.sh</code>)， 然后读取各组的 J 计算迁移率：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat mobility --dimers pen_dimers --cif pentacene.cif --lam 0.098 --carrier hole</code></pre>
+<p><code>--dimers</code> 读入 <code>crystal</code> 导出的文件夹 (自动读取各组 J)，<code>--cif</code> 用于按晶体点群对称化迁移率张量。 (<code>mobility --path 'r,J[,数目]'</code> 是另一种用法：手工给出跳跃路径的距离与耦合。)</p>
+<h2 id="t02-3-选择输运模型-">3. 选择输运模型 🟢</h2>
+<p>先让程序判断适用的模型 (耦合与重组能之比、动态无序、能量无序)，需要两种载流子的重组能：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat diagnose pentacene.cif --lam-h 0.098 --lam-e 0.132 --temp 300</code></pre>
+<p>判据 (<code>diagnose</code>、<code>compare</code> 与图形界面的方法门控用同一组阈值，J 为 EHT × k)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>2|J|/λ</th>
+<th>区间</th>
+<th>适用的模型</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>&lt; 0.6</td>
+<td>跳跃</td>
+<td>Marcus / MLJ / KMC、<code>mobility</code></td>
+</tr>
+<tr class="even">
+<td>0.6–1.5</td>
+<td>中间区 (在 EHT 的不确定度内无法判定)</td>
+<td>跳跃与 TLT 都算，用主要二聚体的 DFT 耦合判断</td>
+</tr>
+<tr class="odd">
+<td>≥ 1.5</td>
+<td>瞬态局域化；σ_J/|J| &lt; 0.1 时为类能带</td>
+<td>TLT (跳跃模型不适用)</td>
+</tr>
+</tbody>
+</table>
+<p>并五苯空穴的 2|J|/λ = 1.46，在中间区的上端，电子为 1.29，都接近瞬态局域化的界限。程序建议 KMC 与 TLT 都算，并用主要二聚体的 DFT 耦合判断；输出中“命令”一行就是推荐的下一步 (含由晶格动力学估计的 σ_J/|J|)。</p>
+<p><strong>在图形界面中</strong>：文件 → 打开结构 读入 CIF 后，先在“结构编辑”页点右侧的“诊断输运机制” (“迁移率模型”菜单的第一项也是它)。诊断完成后， 菜单中各迁移率方法按上表标为 ✓ (适用)、⚠ (中间区，需谨慎) 或 ✗ 不适用 (置灰)；理由在“诊断结果 … 查看理由”中。确实需要用 不适用的方法时，勾选“仍然允许使用不适用的方法”。</p>
+<h2 id="t02-4-tlt-与-kmc-">4. TLT 与 KMC 🟢</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat tlt pentacene.cif --carrier hole --temp 300 --sigma 0.3
+..\..\Tools\MobilisCLI.bat tlt pentacene.cif --carrier electron --temp 300 --sigma 0.3
+..\..\Tools\MobilisCLI.bat kmc pentacene.cif --lam 0.098 --carrier hole --temp 300</code></pre>
+<p><code>--sigma</code> 是动态无序 σ_V/|J| (默认 0.3，与 <code>--eht-scale</code> 无关)；第 3 步 <code>diagnose</code> 给出的值 (并五苯空穴 0.44) 更贴近这个晶体。由 MD 得到真实 σ_V 的做法见教程 09 第 3.1 节与用户手册的 <code>ceds</code> 一节。KMC 在晶体图上做 Marcus 跳跃，可加电场 (<code>--field</code>) 与能量无序 (<code>--sigma</code>)；<code>--rate fgr --modes …</code> 用全部振动模式的量子速率 (模式表来自教程 03 第 2 步)。</p>
+<h2 id="t02-5-多种模型对比-">5. 多种模型对比 🟢</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat kmc-validate --cif pentacene.cif</code></pre>
+<p>KMC 对 12 个有精确解的情形自检 (其中一项是这个晶体本身的晶体图)。用户手册中 <code>compare</code> 一节说明如何把 TLT、各种 Marcus、 Miller–Abrahams、GDM 与能带模型放在同一张表中比较，并给出每个模型是否适用。</p>
+<h2 id="t02-6-汇总误差证据基准诊断面板">6. 汇总误差证据：基准/诊断面板</h2>
+<p>做完上面几步后，把一项研究的误差证据汇总成一张图和一个表：EHT 与 DFT 耦合的对比 (<code>compare-ti --csv</code>)、σ_V 的后验区间 (<code>ceds al</code>)、KMC 与精确解的偏差 (<code>kmc-validate --out</code>)，以及 2|J|/λ 落在哪个区间 (<code>diagnose --json</code>)。</p>
+<pre><code>..\..\Tools\MobilisCLI.bat diagnose pentacene.cif --lam-h 0.098 --lam-e 0.132 --temp 300 --json diagnose.json
+..\..\Tools\MobilisCLI.bat kmc-validate --cif pentacene.cif --out kmc_validation.csv
+..\..\Tools\MobilisCLI.bat bench-summary . --out pentacene_benchmark</code></pre>
+<p><code>bench-summary</code> 在给定文件夹中自动查找这些结果文件 (其他文件用 <code>--files</code> 加入)，写出 <code>pentacene_benchmark.png</code> (2×2 汇总图) 与 <code>pentacene_benchmark_errors.csv</code>。图形界面中对应 汇总与对比 → 基准与可信度诊断。各方法与精确解、DFT 的整体对照见 <a href="#benchmarks">基准与验证</a>。</p>
+<h2 id="t02-检查点">检查点</h2>
+<p>在 Mobilis 2.26.1 上实测。EHT、<code>diagnose</code> 与 TLT 是确定性的，数字应完全相同；KMC 是随机模拟，数字在误差范围内变化。</p>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>关键输出</th>
+<th>实测值</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 <code>crystal</code></td>
+<td>近邻数与等价组</td>
+<td>近邻 12 个，等价组 6 个；G1 质心距 4.762 Å、G2 5.221 Å、G3 6.265 Å</td>
+</tr>
+<tr class="even">
+<td>3 <code>diagnose</code></td>
+<td>空穴</td>
+<td>J_max = 71.6 meV (G1)，2|J|/λ = 1.46，σ_J/|J| = 0.44，“中间区”</td>
+</tr>
+<tr class="odd">
+<td>3 <code>diagnose</code></td>
+<td>电子</td>
+<td>J_max = 84.8 meV，2|J|/λ = 1.29，σ_J/|J| = 0.31，“中间区”</td>
+</tr>
+<tr class="even">
+<td>4 <code>tlt</code> 空穴 (σ = 0.3)</td>
+<td>μ 主值</td>
+<td>6.633、3.272 cm² V⁻¹ s⁻¹，L ≈ 18.4 Å，带宽 108.5 meV</td>
+</tr>
+<tr class="odd">
+<td>4 <code>tlt</code> 电子 (σ = 0.3)</td>
+<td>μ 主值</td>
+<td>6.722、4.189 cm² V⁻¹ s⁻¹，L ≈ 19.3 Å，带宽 127.4 meV</td>
+</tr>
+<tr class="even">
+<td>4 <code>tlt</code> 空穴 (σ = 0.44)</td>
+<td>μ 主值</td>
+<td>3.878、2.085 cm² V⁻¹ s⁻¹，L ≈ 14.2 Å</td>
+</tr>
+<tr class="odd">
+<td>4 <code>tlt</code> 空穴 (σ = 0.3，<code>--eht-scale bench</code>)</td>
+<td>μ 主值</td>
+<td>7.746、2.908 cm² V⁻¹ s⁻¹，带宽 246.2 meV (= 108.5 × 2.27)</td>
+</tr>
+<tr class="even">
+<td>4 <code>kmc</code> 空穴</td>
+<td>迁移率主值</td>
+<td>约 2.0、1.4、0.010 cm² V⁻¹ s⁻¹，平均 1.15 ± 0.03 (每次运行在 ±5% 内变化)</td>
+</tr>
+<tr class="odd">
+<td>5 <code>kmc-validate</code></td>
+<td>最后一行</td>
+<td>“全部在 3 倍统计误差内”；晶体图一项精确值 1.041</td>
+</tr>
+</tbody>
+</table>
+<p>量级判断：EHT 耦合的 TLT 空穴迁移率在 1–10 cm² V⁻¹ s⁻¹，与文献中并五苯单晶的实验值 (约 1–数十 cm² V⁻¹ s⁻¹，强烈依赖样品) 同一量级；Marcus KMC 低几倍，这正是跳跃模型在 2|J|/λ 接近或超过 1 时低估迁移率的表现。</p>
+<p>与 <code>examples/test_run</code> 的对应：第 1 步 ↔︎ test_run 第 3 步 (蒽的二聚体与输入)，第 4 步 ↔︎ 第 4 步 (蒽的 EHT、KMC、TLT)， 第 5 步 ↔︎ 第 1 步 (苝的晶体图)，EHT 与 DFT 耦合的差别 ↔︎ 第 5 步。</p>
+</article><article id="t03" style="margin-bottom:24px"><h1 id="t03-03-重组能与量子核隧穿">03 重组能与量子核隧穿</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 01。<strong>外部程序</strong>：Gaussian (🔴)；第 1 步生成输入是 🟢。 <strong>产出给后续教程</strong>：λ_h、λ_e (<code>reorg.json</code>) → 教程 02 / 09 的 <code>--lam</code>；模式表 <code>*_modes.csv</code> → 本教程第 3 步与教程 02 的 <code>kmc --rate fgr</code>。 计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<h2 id="t03-1-四点法重组能">1. 四点法重组能</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat reorg-gen benzene.xyz -o reorg --carrier both --method B3LYP --basis 6-31G(d)</code></pre>
+<p>在 <code>reorg</code> 中写出中性与离子态的优化 + 频率输入以及四个单点。用 Gaussian 运行 (本机： <code>..\..\Tools\MobilisCLI.bat run reorg</code>) 后：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat reorg-analyze reorg --json reorg.json</code></pre>
+<p>得到空穴与电子的 λ = λ₁ + λ₂。</p>
+<h2 id="t03-2-简正模式分解">2. 简正模式分解</h2>
+<p>用两个态的 freq fchk (<code>formchk benzene_neutral.chk</code>)：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat reorg-decomp reorg/benzene_neutral.fchk reorg/benzene_cation.fchk --csv benzene_hole</code></pre>
+<p><code>benzene_hole_neutral_modes.csv</code> 与 <code>benzene_hole_ion_modes.csv</code> 列出每个模式的频率、黄昆因子 S 与 λ 贡献， 另有内坐标 (键长 / 键角 / 二面角) 与原子分解。</p>
+<h2 id="t03-3-量子核隧穿">3. 量子核隧穿</h2>
+<p>Marcus 速率把全部振动当作经典处理；高频 C=C 伸缩 (约 1600 cm⁻¹) 在室温下是量子的。费米黄金规则速率用全部模式的 黄昆因子：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat tunneling --modes benzene_hole_neutral_modes.csv benzene_hole_ion_modes.csv --temps 100,200,300</code></pre>
+<p>输出各温度下 k_FGR/k_Marcus (相同 λ) 与 Marcus–Levich–Jortner 的比值。加 <code>--cif 晶体.cif</code> 同时给出迁移率张量， 加 <code>--kmc</code> 用同样的速率做 KMC。KMC 命令中的对应选项为 <code>--rate fgr --modes …</code>。</p>
+<h2 id="t03-4-同位素效应-v170">4. 同位素效应 (v1.70)</h2>
+<p>Marcus 速率只依赖 λ，而谐振近似下 λ 与原子质量无关，所以 Marcus 理论没有同位素效应；量子核隧穿速率在承载 λ 的模式变软时 下降 (负同位素效应)。<code>isotope</code> 直接读 <code>reorg-decomp</code> 用的两个 fchk，换质量后重新对角化 Hessian (位移与力常数不变)：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat isotope reorg/benzene_neutral.fchk reorg/benzene_cation.fchk --sub D 13C D@1,2 --temps 100,200,300 --out iso.csv</code></pre>
+<p><code>--sub</code> 可写 <code>D</code> (全氘代)、<code>13C</code>、<code>D@aromatic</code> / <code>D@alkyl</code> (只换芳环 / 烷基上的 H)、<code>D@7-12</code> (按原子序号) 等，可给多个比较。 输出每个温度的 k(取代)/k(天然) 与 μ(天然)/μ(取代)，以及逐模贡献表 (哪些模式造成了同位素效应)。不要手工把 "C–H 模" 频率 除以 √2：承载 λ 的主要是混有 H 运动的环弯曲等模式，换质量后模式会重新混合。</p>
+<h2 id="t03-检查点">检查点</h2>
+<p>这一篇没有演示文件 (需要 Gaussian 的结果)，用下面几条自查：</p>
+<table>
+<thead>
+<tr class="header">
+<th>检查</th>
+<th>正常情况</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>reorg-analyze</code> 的 λ₁ 与 λ₂</td>
+<td>两者接近 (刚性 π 共轭分子通常相差 &lt; 10%)；相差很大说明某个态的优化落到了别的极小点，或离子态有虚频</td>
+</tr>
+<tr class="even">
+<td>与参考值比较</td>
+<td><code>examples/test_run/benchmark/2 reorganization energies/</code> 中有同一流程得到的 B3LYP/6-31G(d) 结果：蒽 λ_h = 0.137 eV (λ₁ 0.068 + λ₂ 0.070)、λ_e = 0.198 eV；萘 λ_h = 0.185、λ_e = 0.259 eV；苝 λ_h = 0.145、λ_e = 0.173 eV。用 <code>test_run</code> 第 3 步写出的蒽输入 (<code>examples/test_run/output/anthracene_inputs/reorg</code>) 重算，结果应与这些值一致</td>
+</tr>
+<tr class="odd">
+<td><code>reorg-decomp</code> 的模式 λ 之和</td>
+<td>与四点法 λ 接近；差别反映非谐性 (软的扭转模)，离子态有虚频时分解不可靠</td>
+</tr>
+<tr class="even">
+<td><code>tunneling</code> 的 k_FGR/k_Marcus</td>
+<td>大于 1 (同样 λ 下，量子处理的高频模给出额外的隧穿通道)，且温度越低比值越大</td>
+</tr>
+<tr class="odd">
+<td><code>isotope</code></td>
+<td>每种取代的 λ 与天然分子相同；k(取代)/k(天然) ≤ 1 (负同位素效应)；刚性并苯的氘代效应通常很小 (几个百分点以内)，取代位置参与承载 λ 的模式时才明显</td>
+</tr>
+</tbody>
+</table>
+<p>苯的阳离子与阴离子有 Jahn–Teller 畸变，本教程用它只是因为分子小、算得快；练习四点法时，用蒽等没有简并前线轨道的分子更容易 得到干净的结果。</p>
+</article><article id="t04" style="margin-bottom:24px"><h1 id="t04-04-激发态速率与-tadf">04 激发态速率与 TADF</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 01。<strong>外部程序</strong>：用 <code>examples/tvcf_demo</code> 时第 2–4 步全部 🟢，不需要任何外部程序；真实分子需要 Gaussian 的 fchk (🔴)， SOC 与 NAC 可来自 ORCA (🟡) 或 Gaussian (🔴)。 <strong>产出给后续教程</strong>：<code>tadf.json</code> → 教程 10 的 <code>outcouple --tadf</code> 与 <code>rolloff --tadf</code>。真实 MR-TADF 分子的完整流程 (SOC 表格、 HT、自旋–振动耦合、高精度 ΔE_ST、T2/T3) 见教程 07。计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<p>热振动关联函数 (TVCF) 方法在谐振近似下计算激发态衰减速率，包括频率变化与 Duschinsky 转动：</p>
+<table>
+<thead>
+<tr class="header">
+<th>过程</th>
+<th>需要的耦合</th>
+<th>命令选项</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>辐射 k_r 与发射光谱</td>
+<td>跃迁偶极 (或振子强度)，可加 Herzberg–Teller 导数</td>
+<td><code>--mu</code> / <code>--fosc</code>，<code>--ht-dipole</code></td>
+</tr>
+<tr class="even">
+<td>内转换 k_IC</td>
+<td>S1–S0 非绝热耦合矢量</td>
+<td><code>--nac</code></td>
+</tr>
+<tr class="odd">
+<td>系间窜越 k_ISC / 反系间窜越 k_RISC</td>
+<td>旋轨耦合 (可加振动导数)</td>
+<td><code>--soc</code>，<code>--ht-soc</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="t04-1-准备-gaussian-计算">1. 准备 Gaussian 计算</h2>
+<p>每个态做 opt + freq，并保存 fchk：</p>
+<pre><code># S0:  #p B3LYP/6-31G(d) opt freq
+# S1:  #p B3LYP/6-31G(d) TD(nstates=5,root=1) opt freq
+# T1:  #p B3LYP/6-31G(d) opt freq   (多重度 3，或 TD(triplets,root=1))
+formchk S0.chk S0.fchk</code></pre>
+<p>振子强度取 S1 优化结构上的 TD 输出；S1–T1 旋轨耦合可用 ORCA (<code>%tddft dosoc true end</code>) 计算； 非绝热耦合可用 ORCA (<code>%tddft nacme true end</code>) 或 Gaussian 16 的 <code>TD(NAC)</code>，每个原子一行 x y z (bohr⁻¹)。 fchk 中的总能量给出绝热能隙，也可以用 <code>--de</code> 指定。</p>
+<h2 id="t04-2-单个过程s1--s0-的辐射与内转换">2. 单个过程：S1 → S0 的辐射与内转换</h2>
+<p>演示文件 (见 <code>tvcf_demo/README.md</code>) 可以直接运行：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat tvcf --initial tvcf_demo/s1.fchk --final tvcf_demo/s0.fchk --fosc 0.05 --nac tvcf_demo/nac.txt --temps 77,300 --out bz</code></pre>
+<p>输出每个温度的 k_r、发射峰与 k_IC，<code>bz_rates.csv</code> 与 <code>bz_spectrum.csv</code> (可直接用 Origin 作图)。</p>
+<h2 id="t04-3-单个过程系间窜越">3. 单个过程：系间窜越</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat tvcf --initial tvcf_demo/s1.fchk --final tvcf_demo/t1.fchk --soc 0.8 --temps 300
+..\..\Tools\MobilisCLI.bat tvcf --initial tvcf_demo/t1.fchk --final tvcf_demo/s1.fchk --soc 0.8 --triplet-initial --temps 300</code></pre>
+<p>第二条是反系间窜越 (T1 → S1，能隙为负，对三个子能级平均)。</p>
+<h2 id="t04-4-完整的-s1--t1-动力学">4. 完整的 S1 / T1 动力学</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat tadf --s0 tvcf_demo/s0.fchk --s1 tvcf_demo/s1.fchk --t1 tvcf_demo/t1.fchk --fosc 0.02 --soc 0.8 --soc-t1s0 0.3 --temps 300 --out tadf.json</code></pre>
+<p>一次算出 k_r、k_IC、k_ISC、k_RISC、T1 的非辐射衰减，再求解 S1/T1 速率方程，给出瞬时与延迟荧光寿命以及量子产率。</p>
+<h2 id="t04-5-注意">5. 注意</h2>
+<ul>
+<li>低于约 50 cm⁻¹ 的大振幅模式不满足谐振近似，可用 <code>--floor-cm 50</code> 把它们抬高。</li>
+<li><code>--damping-fs</code> 控制展宽 (默认 500 fs，σ ≈ 2 meV)；大分子的结果对它不敏感，小分子的内转换速率可能敏感。</li>
+<li>方法与验证：<code>tests/test_v52.py</code> 把 FC、HT 与促进模式的结果与精确的态求和对比 (含频率变化与 Duschinsky 转动)， 并检验正反速率的细致平衡。</li>
+</ul>
+<h2 id="t04-演示文件覆盖到哪一步">演示文件覆盖到哪一步</h2>
+<p><code>tvcf_demo</code> 中有 S0、S1、T1 三个态的 freq fchk 和一个 S1–S0 非绝热耦合文件 (苯的<strong>模型力场</strong>与随机数，不是量子化学结果)，覆盖 第 2、3、4 步的全部命令；第 1 步只对真实分子才需要。演示中的 SOC 与振子强度由命令行给出 (<code>--soc 0.8</code>、<code>--fosc</code>)。SOC 表格 (<code>--soc-file</code>)、高精度能量 (<code>--energies</code>) 与 Herzberg–Teller 导数 (<code>ht-gen</code> / <code>ht-read</code>) 不在演示范围内，见教程 07。</p>
+<h2 id="t04-检查点">检查点</h2>
+<p>用演示文件在 Mobilis 2.26.1 上实测 (TVCF 是确定性计算，数字应相同)。这些数字只说明程序工作正常，没有物理意义。</p>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>关键输出</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>第 2 步 <code>tvcf</code> S1 → S0</td>
+<td>30 个振动模式，ΔE (绝热) = 3.0000 eV；77 K：k_r = 1.668e+07 s⁻¹，发射峰 434 nm，k_IC = 4.202e+03 s⁻¹；300 K：k_r = 1.660e+07 s⁻¹，发射峰 435 nm，k_IC = 1.725e+03 s⁻¹</td>
+</tr>
+<tr class="even">
+<td>第 3 步 ISC (S1 → T1)</td>
+<td>ΔE = 0.1500 eV，300 K：k_ISC = 4.429e+06 s⁻¹</td>
+</tr>
+<tr class="odd">
+<td>第 3 步 RISC (T1 → S1)</td>
+<td>ΔE = −0.1500 eV，300 K：速率 7.828e+04 s⁻¹ (输出中仍标为 k_ISC，方向是 T1 → S1)</td>
+</tr>
+<tr class="even">
+<td>第 4 步 <code>tadf</code></td>
+<td>ΔE_ST = 150 meV；k_r = 6.64e+06、k_ISC = 4.43e+06、k_RISC = 7.83e+04 s⁻¹；τ_瞬时 = 90.1 ns，τ_延迟 = 21.4 μs，PLQY = 1.000 (瞬时 0.600，延迟 0.400)</td>
+</tr>
+</tbody>
+</table>
+<p>自查：k_r 与振子强度成正比，第 4 步 (<code>--fosc 0.02</code>) 的 k_r 应是第 2 步 (<code>--fosc 0.05</code>) 的 0.4 倍 (6.64e6 / 1.66e7 = 0.40)； k_ISC、k_RISC 与 SOC 的平方成正比，把 <code>--soc</code> 加倍时两者都应变为 4 倍。真实分子的结果应落在实验常见的范围：MR-TADF 的 k_r 约 10⁷–10⁸ s⁻¹，k_RISC 约 10³–10⁶ s⁻¹；偏离几个数量级时先查 ΔE_ST (教程 07 第 5 步)。</p>
+</article><article id="t05" style="margin-bottom:24px"><h1 id="t05-05-形变势能带迁移率">05 形变势能带迁移率</h1>
+<p>形变势理论 (Bardeen–Shockley) 给出声学声子散射限制的能带迁移率，需要周期性 DFT 计算应变晶胞的总能量与带边。</p>
+<blockquote>
+<p><strong>前置</strong>：教程 01 (与教程 02 的 TLT 结果对照)。<strong>外部程序</strong>：第 1、3 步 🟢 (<code>examples/dp_demo</code> 演示表格)；第 2 步需要周期性 DFT。</p>
+</blockquote>
+<h2 id="t05-1-生成应变晶胞">1. 生成应变晶胞</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat dp-gen pentacene.cif --strains=-1,-0.5,0,0.5,1 --axes a,b --format poscar --out dp/pentacene</code></pre>
+<p>写出沿 a、b 的 10 个应变晶胞 (<code>--format cif</code> 改写 CIF) 和待填写的表格 <code>dp/pentacene_strain_table.csv</code>。</p>
+<h2 id="t05-2-周期性-dft">2. 周期性 DFT</h2>
+<p>对每个晶胞做单点或固定晶胞的原子优化，在表中填入每个晶胞的总能量 <code>energy_eV</code>、价带顶 <code>vbm_eV</code> 与导带底 <code>cbm_eV</code>。<strong>带边必须以真空能级或芯能级为参考</strong> (例如减去同一个深能级的能量)，否则形变势没有意义。</p>
+<h2 id="t05-3-拟合与迁移率">3. 拟合与迁移率</h2>
+<p>演示表格 (<code>dp_demo/pentacene_strain_table.csv</code>，人工构造的数字，C 与 E₁ 取有机晶体的典型量级，<strong>不是 DFT 结果</strong>) 可以直接运行：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat dp dp_demo/pentacene_strain_table.csv --cif pentacene.cif --mass 1.5 --temp 300 --out dp_results.csv</code></pre>
+<p>每个方向给出弹性常数 C (GPa)、形变势 E₁ (eV) 和三种迁移率：</p>
+<ul>
+<li><code>μ_BS</code>：Bardeen–Shockley 公式，用 <code>--mass</code> 给定的有效质量。命令中的 <code>--mass 1.5</code> 只是配合演示表格的示例值；真实体系的 有效质量应取自能带曲率 (周期性 DFT 能带在带边的二阶导数)，或者直接看下一行用 EHT 能带曲率得到的结果；</li>
+<li><code>μ_BS(TB m*)</code>：同一公式，有效质量取自 EHT 紧束缚能带在该方向的曲率；</li>
+<li><code>μ_Boltzmann</code>：在完整的紧束缚能带上做玻尔兹曼输运，弛豫时间按形变势散射计算，不假设抛物带。</li>
+</ul>
+<p>单层 (二维) 材料用 <code>--dim 2</code>，表中给 <code>area_A2</code>，C 的单位为 N/m。</p>
+<h2 id="t05-4-适用范围">4. 适用范围</h2>
+<p>有机分子晶体的带宽常与 k_BT 相近，此时能带图像本身可能失效 (程序会给出提示)，应与 TLT (教程 02) 对照。</p>
+<h2 id="t05-检查点">检查点</h2>
+<p>用演示表格在 Mobilis 2.26.1 上实测 (确定性计算)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>轴</th>
+<th>载流子</th>
+<th>C / GPa</th>
+<th>E₁ / eV</th>
+<th>μ_BS (m* = 1.5)</th>
+<th>μ_BS(TB m*)</th>
+<th>μ_Boltzmann</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>a</td>
+<td>hole</td>
+<td>11</td>
+<td>−1.100</td>
+<td>201.6</td>
+<td>0.2249</td>
+<td>1.314</td>
+</tr>
+<tr class="even">
+<td>a</td>
+<td>electron</td>
+<td>11</td>
+<td>1.400</td>
+<td>124.4</td>
+<td>0.4689</td>
+<td>1.113</td>
+</tr>
+<tr class="odd">
+<td>b</td>
+<td>hole</td>
+<td>16</td>
+<td>−1.900</td>
+<td>98.28</td>
+<td>3.614</td>
+<td>1.008</td>
+</tr>
+<tr class="even">
+<td>b</td>
+<td>electron</td>
+<td>16</td>
+<td>2.300</td>
+<td>67.07</td>
+<td>3.136</td>
+<td>0.9477</td>
+</tr>
+</tbody>
+</table>
+<p>输出末尾给出紧束缚带宽 (空穴 108 meV、电子 127 meV) 和“带宽与 k_BT 相近时能带图像本身不可靠”的提示。读法：μ_BS 与 μ_BS(TB m*) 相差一到三个数量级，说明结果几乎完全由假设的有效质量决定 (演示的 1.5 m_e 远小于 EHT 能带给出的有效质量)； 真实计算中三栏差别很大时，以 μ_Boltzmann 为准，并与 TLT (教程 02 检查点) 对照。第 1 步应写出 10 个 POSCAR 与 <code>dp/pentacene_strain_table.csv</code>。</p>
+</article><article id="t06" style="margin-bottom:24px"><h1 id="t06-06-项目文件">06 项目文件</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 01；<code>crystal</code> 模板的各步就是教程 02 的命令。<strong>外部程序</strong>：<code>crystal</code> 模板全部 🟢；<code>emitter</code>、<code>deformation</code>、 <code>optoelectronic</code> 模板的等级与其中的步骤相同 (见教程 04、05、08)。</p>
+</blockquote>
+<p>一个项目文件 (<code>*.mobilis.json</code>) 保存一项研究的全部设置：变量 (文件名、温度、重组能……)、按顺序执行的计算步骤， 以及图形界面中各功能页的全部取值。它是纯文本，可以放进论文的补充材料或版本管理，别人用同一个文件即可重现结果。</p>
+<h2 id="t06-1-从模板新建">1. 从模板新建</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat project new pentacene.mobilis.json --template crystal --set cif=pentacene.cif</code></pre>
+<p>模板：<code>crystal</code> (晶体输运，EHT 耦合)、<code>emitter</code> (发光分子的 S1/T1 动力学)、<code>deformation</code> (形变势)。 用文本编辑器修改 <code>variables</code>，或增删 <code>steps</code> (每一步就是一条命令及其参数，<code>${名称}</code> 引用变量)。</p>
+<h2 id="t06-2-检查与查看">2. 检查与查看</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat project check pentacene.mobilis.json
+..\..\Tools\MobilisCLI.bat project show pentacene.mobilis.json</code></pre>
+<p><code>check</code> 用真实的参数解析检查每一步 (不运行计算)，<code>show</code> 列出变量和每一步的状态。</p>
+<h2 id="t06-3-运行">3. 运行</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat project run pentacene.mobilis.json
+..\..\Tools\MobilisCLI.bat project run pentacene.mobilis.json --only tlt_hole,kmc_hole
+..\..\Tools\MobilisCLI.bat project run pentacene.mobilis.json --start kmc_hole --set T=250</code></pre>
+<p>每一步的输出写入 <code>logs/&lt;步骤名&gt;.log</code>，状态 (返回码、用时、完成时间) 写入 <code>pentacene.status.json</code>。 <code>--set</code> 临时覆盖变量，<code>--keep-going</code> 在某一步失败后继续。</p>
+<h2 id="t06-4-图形界面">4. 图形界面</h2>
+<p>文件 → 保存项目 把当前结构和所有功能页的设置写入项目文件 (已有文件中的计算步骤保留)；文件 → 打开项目 恢复它们。</p>
+<h2 id="t06-检查点">检查点</h2>
+<p>在 <code>examples</code> 中用 <code>crystal</code> 模板实测 (Mobilis 2.26.1)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>应该看到</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>project new</code></td>
+<td><code>已写出项目文件 pentacene.mobilis.json (模板 crystal …)</code>；变量 cif、T = 300、lam_h = 0.10、lam_e = 0.15</td>
+</tr>
+<tr class="even">
+<td><code>project check</code></td>
+<td><code>项目检查通过：全部步骤的参数有效</code></td>
+</tr>
+<tr class="odd">
+<td><code>project show</code></td>
+<td>5 个步骤 diagnose、tlt_hole、tlt_electron、kmc_hole、kmc_electron，状态都是“未运行”</td>
+</tr>
+<tr class="even">
+<td><code>project run</code></td>
+<td>每步 <code>&lt;== [步骤名] ok</code>，最后 <code>项目运行结束：5 步完成</code> (约 15 s)；<code>logs/</code> 中 5 个日志，<code>pentacene.status.json</code> 记录状态</td>
+</tr>
+</tbody>
+</table>
+<p>tlt_hole 一步的结果应与教程 02 检查点相同 (μ 主值 6.633、3.272 cm² V⁻¹ s⁻¹)；模板的 λ 取 0.10 / 0.15 eV，所以 diagnose 与 KMC 的数字与教程 02 (0.098 / 0.132 eV) 略有不同。</p>
+</article><article id="t07" style="margin-bottom:24px"><h1 id="t07-07-mr-tadf-光物理全流程-gaussianwindows">07 MR-TADF 光物理全流程 (Gaussian，Windows)</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 04 (TVCF 的输入与输出含义)。<strong>外部程序</strong>：Gaussian 🔴；第 5 步 ORCA STEOM-DLPNO-CCSD 🟡 (可选)。 <strong>产出给后续教程</strong>：<code>tadf.json</code> → 教程 10 <code>outcouple --tadf</code>、<code>rolloff</code>；<code>energies.json</code>、<code>soc_S1geom.csv</code> → 教程 08 <code>optoel</code>。 本教程按 Windows 写 (<code>run_ht.bat</code> 等)；计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<p>本教程从 Gaussian 输出开始，依次得到发射光谱与 FWHM、k_r、k_IC、k_ISC、k_RISC (含 T2/T3 与 Herzberg–Teller)， 并按实验的提取方法给出可以与文献直接比较的 k_RISC。</p>
+<h2 id="t07-1-第一批-gaussian-计算">1. 第一批 Gaussian 计算</h2>
+<p>每个分子 S0、S1、T1 的 opt + freq (例如 B3LYP-D3(BJ)/6-31G(d))，算完 <code>formchk</code> 得到 fchk。 S1 的 TD 频率作业默认同时计算 S0–S1 非绝热耦合 (NAC)，k_IC 直接从这个输出读取。</p>
+<h2 id="t07-2-soc">2. SOC</h2>
+<p>最简单的是用 ORCA：在 S1 结构上做 TDA 单点，<code>%tddft</code> 中写 <code>dosoc true</code>，然后</p>
+<pre><code>..\..\Tools\MobilisCLI.bat orca-soc S1geom_soc.out --out soc_S1geom.csv</code></pre>
+<p>T2、T3 的垂直能量也在这个输出中；绝热能量可取 E(T1, 绝热) + [E(Tn) − E(T1)] (T1 结构上的垂直差)。用 Gaussian 时，在 S1 结构上 做一次垂直激发并保留 rwf，再用读取 rwf 的 SOC 程序写出同样的表格：</p>
+<pre><code>%oldchk=S1.chk
+%chk=S1geom_soc.chk
+%rwf=S1geom_soc.rwf
+#p td(50-50,nstates=10) b3lyp/6-31g(d) em=gd3bj 6d 10f gfinput geom=check guess=read</code></pre>
+<h2 id="t07-3-光谱与-fwhm">3. 光谱与 FWHM</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat spectrum --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk --exp-fl PL.txt --temps 300 --out em</code></pre>
+<p>输出吸收、荧光、磷光的峰位与 FWHM (nm、meV)、Stokes 位移，与实验 PL 的峰位差、FWHM 差和形状重叠， 以及 <code>em_300K.png</code> (叠图)。溶液或薄膜中的非均匀展宽用 <code>--broaden 30</code> (FWHM / meV) 加入； <code>--shift</code> 把计算谱平移到实验峰位后比较形状。</p>
+<h2 id="t07-4-herzbergteller-导数-可选isc-往往由它决定">4. Herzberg–Teller 导数 (可选，ISC 往往由它决定)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat ht-gen --fchk S1.fchk --kind soc --top 40 --out ht_soc</code></pre>
+<p><code>ht_soc</code> 中有 81 个输入 (参考结构 + 40 个模 × ±δ) 和运行脚本。修改脚本开头的程序路径后运行，全部算完后：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat ht-read ht_soc --pair S1,T1</code></pre>
+<p>得到 <code>ht_soc/ht_soc.csv</code>，并列出贡献最大的促进模。跃迁偶极的 HT 导数同理 (<code>--kind dipole</code>，一般只对弱发射重要)。</p>
+<h2 id="t07-5-高精度能量-δe_st">5. 高精度能量 (ΔE_ST)</h2>
+<p>TD-DFT 的 ΔE_ST 对 MR-TADF 常偏大 0.1–0.5 eV，k_RISC 对它是指数依赖。在 S0 (或 S1) 结构上各做一次 Gaussian TD (50-50) 和 ORCA STEOM-DLPNO-CCSD：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat hl-gen --geom S0.fchk --out S0_steom.inp
+..\..\Tools\MobilisCLI.bat hl-energies --dft-vert S0_td.out --hl-vert S0_steom.out --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk --out energies.json</code></pre>
+<p><code>energies.json</code> 中是校正后的 S1、T1、T2、T3 绝热能量，第 7 步用 <code>--energies energies.json</code> 读入。其他方法的结果可以写成表格 (每行 <code>S1 2.84</code>、<code>T1 2.70</code>) 作为 <code>--hl-vert</code>。</p>
+<h2 id="t07-6-自旋振动耦合-经-t2">6. 自旋–振动耦合 (经 T2)</h2>
+<p>第 4 步的 SOC 作业同时给出各位移结构上的 T1、T2 能量。<code>ht-read</code> 由它们求 T1–T2 的线性振动耦合 λ_k，并写出 <code>ht_soc/ht_sv.csv</code> (二阶耦合 V(S1,T2) λ_k / ΔE)；<code>tadf --ht-sv ht_soc/ht_sv.csv</code> 把它加到 S1–T1 耦合中。 只用能量时，它与直接耦合的相对符号不能确定，程序用多组随机符号给出平均值与范围。</p>
+<p><strong>确定符号 (v2.11)</strong>：生成作业时加 <code>--overlap</code> (Gaussian 额外写 fchk；ORCA 用 <code>--program orca</code>，写 TDA + DOSOC 输入并在脚本中 转出 Molden 文件)，读取时加 <code>--overlap</code>：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat ht-gen --fchk S1.fchk --kind soc --top 40 --program orca --overlap --out ht_soc
+..\..\Tools\MobilisCLI.bat ht-read ht_soc --pair S1,T1 --overlap</code></pre>
+<p>程序把每个位移结构的 T1、T2 波函数与参考结构做行列式重叠，得到带符号的 λ_k；ORCA 给出 SOC 的复数分量时，还把二阶耦合分成 与 ⟨S1|H_SO|T1⟩ 平行 (与直接耦合干涉) 和垂直 (只相加) 两部分。<code>ht_sv.csv</code> 第一行标有 <code>signs=fixed</code>，<code>tadf</code> 读到后给出确定的 k_ISC、k_RISC，而不是范围。只有 SOC 模长时 (<code>coherence=unknown</code>)，各模之间的相对符号已确定，只剩一个整体符号，程序给出两种 情况。</p>
+<h2 id="t07-6b-orca-双杂化能量倒置能隙与跨构型态匹配-v211">6b. ORCA 双杂化能量、倒置能隙与跨构型态匹配 (v2.11)</h2>
+<ul>
+<li><code>orca-read 输出.out --out energies.json</code>：检查 ORCA 输出 (TDA 激发态、双杂化 TDA 加 (D) 校正后的能量、基态总能量、SOC、 .hess 的虚频与零点能)，并把竖直激发能写成 energies.json。</li>
+<li><code>dh-energies --at-s0 S0_sp.out --at-s1 S1_sp.out --at-t1 T1_sp.out --out energies.json</code>：绝热能量按定义 B 组合： E_X = min over S1/T1 结构 [E0(g) − E0(S0)] + ω_X(g)，并列出三个结构上的对照值；<code>--zpe-s0/--zpe-s1/--zpe-t1</code> (fchk 或 .hess) 另外给出 E00。tadf 用电子绝热能量 (默认)，因为速率计算本身已包含零点能。</li>
+<li><code>orca-soc 输出.out</code>：DOSOC 结果 → <code>--soc-file</code> 表 (各分量平方和开根号，同时保留复数分量)。</li>
+<li><code>state-match --a-wfn S0.molden --a-states S0.out --b-wfn T1.molden --b-states T1.out</code>：不同结构上的激发态按波函数重叠 一一对应 (也可用跃迁密度或 NTO)，发现态的顺序交换；结果可给 <code>orca-soc --map</code>，把 SOC 表的态标签换成参考结构的标签。</li>
+<li>ΔE_ST &lt; 0 (倒置能隙) 时，<code>tadf</code> 的 RISC 取自关联函数 (放热)，ISC 按细致平衡 (吸热)；三重态按能量从低到高排序； 同时输出“倒置能隙下的延迟荧光”诊断：平衡常数、光激发与电激发下的发光产率、三重态收集效率、S1/T1 预平衡与 Marcus 活化能。 <code>--balance on</code> 在正常能隙时也用细致平衡给出吸热方向。</li>
+</ul>
+<h2 id="t07-7-速率与动力学">7. 速率与动力学</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat tadf --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk --fosc 0.64 --soc-file soc_S1geom.csv --nac S1.out --energies energies.json --ht-soc ht_soc/ht_soc.csv --ht-sv ht_soc/ht_sv.csv --unc-gap 0.05 --unc-soc 0.3 --unc-ktt 1e10,1e12 --temps 300 --out tadf.json</code></pre>
+<p>输出：</p>
+<ul>
+<li>各通道速率：k_r、k_IC、S1→Tn 的 k_ISC、Tn→S1 的 k_RISC (FC 与 HT 两种结果)；</li>
+<li>多态动力学：瞬时 / 延迟寿命、量子产率、各三重态在 RISC 通量中的份额、三重态预平衡的 k_RISC；</li>
+<li>按实验方法 (τ、Φ 两态模型) 提取的 k_r、k_ISC、k_RISC：这是文献报道的 k_RISC 的定义， 与实验比较时用这一行。</li>
+</ul>
+<p>三重态之间的内转换速率 <code>--k-tt</code> 默认 10¹¹ s⁻¹；输出对它不敏感时 (T2 份额不随它变化)，结论是稳健的。 <code>--unc-*</code> 给出 ΔE_ST、SOC、Tn − T1 与 k_TT 的不确定度传播到 k_RISC、τ_延迟、PLQY 的中位数与 68% / 95% 区间。</p>
+<h2 id="t07-8-低频模的检查">8. 低频模的检查</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat modes --initial S1.fchk --final S0.fchk --nac S1.out</code></pre>
+<p>列出大振幅低频模 (外围苯基、均三甲苯基的扭转)、逐一去掉每个候选模后的 k_IC，以及按内坐标计算的 λ。 k_IC 主要来自这类模时，用 <code>tadf --curvilinear</code> (内坐标位移) 或 <code>--freeze-below 100</code> (固态中受阻) 比较， 最可靠的做法是第 9 步的晶体环境计算。</p>
+<h2 id="t07-9-晶体环境">9. 晶体环境</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat oniom-gen --cif crystal.cif --charges S0_resp.chg --out oniom</code></pre>
+<p>对 <code>oniom</code> 中的 S0/S1/T1 输入做 opt + freq，然后 <code>tadf</code> / <code>spectrum</code> 加 <code>--qm-atoms N</code> (N 为输出给出的 QM 原子数)， 得到晶体中的速率与光谱。聚集与掺杂浓度对光谱的影响见教程 08。</p>
+<h2 id="t07-10-计算量">10. 计算量</h2>
+<p>TVCF 的耗时随模数增长：150 个模约 10 s、300 个模约 30 s、480 个模约 2 min (2 核) 每个关联函数，内存约 0.5 GB。 <code>tadf</code> 带 T2、T3 与 HT 时约需 6–8 个关联函数。</p>
+<h2 id="t07-检查点">检查点</h2>
+<p>这一篇没有演示文件。下面几条可以判断一个分子的结果是否可信：</p>
+<table>
+<thead>
+<tr class="header">
+<th>检查</th>
+<th>正常情况</th>
+<th>异常时先查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>第 3 步光谱</td>
+<td>计算峰位与实验 PL 相差 ≲ 0.2 eV；FWHM 在加 <code>--broaden</code> 后接近实验</td>
+<td>峰位偏差大：泛函的 S1 能量；FWHM 过宽：低频模 (第 8 步)</td>
+</tr>
+<tr class="even">
+<td>第 7 步 k_r</td>
+<td>与 τ、Φ 两态模型提取的实验 k_r 相差在 2–3 倍以内</td>
+<td>振子强度 (<code>--fosc</code> 取 S1 结构上的值)</td>
+</tr>
+<tr class="odd">
+<td>第 7 步 k_RISC 的 FC 与 HT 两种结果</td>
+<td>HT 结果 ≥ FC 结果；两者相差很大时 HT 是主导通道</td>
+<td>第 4 步的 HT 作业是否全部完成</td>
+</tr>
+<tr class="even">
+<td><code>--k-tt</code> 敏感性</td>
+<td>T2 份额不随 k_TT 变化 (结论稳健)</td>
+<td>T2 份额随 k_TT 变化：k_RISC 取决于三重态之间的弛豫，报告时给出范围</td>
+</tr>
+<tr class="odd">
+<td><code>--unc-*</code> 区间</td>
+<td>实验 k_RISC 落在 95% 区间内</td>
+<td>ΔE_ST (第 5 步)；k_RISC 对 ΔE_ST 指数依赖，0.05 eV 的误差约等于 7 倍的速率</td>
+</tr>
+<tr class="even">
+<td>第 8 步 <code>modes</code></td>
+<td>去掉单个低频模后 k_IC 变化不大</td>
+<td>k_IC 由一两个扭转模决定：用 <code>--freeze-below 100</code> 或第 9 步的晶体环境</td>
+</tr>
+</tbody>
+</table>
+<p>与实验比较时用“按实验方法提取的 k_r、k_ISC、k_RISC”一行；多个分子时更看重秩相关 (教程 09 第 4 步的 <code>series</code>)。</p>
+<h2 id="t07-系列论文多泛函对照与复现图225">系列论文：多泛函对照与复现图（2.25）</h2>
+<p>适用于同一系列多个分子、两种以上双杂化泛函的比较。每一步都会写 <code>_run.json</code>，记录命令、参数和输入校验值。</p>
+<ol type="1">
+<li><strong>提交前检查</strong>　<code>dh-check ORCA输入文件夹 --scratch 临时盘 --ref-output 本机已完成的输出</code>。先改掉标为“错误”的项。</li>
+<li><strong>整理 ORCA 输出</strong>　每个分子、每种泛函准备 S0、S1、T1 三个构型的单点，命名为 <code>分子_S0geom_方法.out</code> 等，SOC 输出命名为 <code>分子_S1geom_soc.out</code>，放进一个文件夹。</li>
+<li><strong>生成清单</strong>　<code>dh-energies --methods 文件夹 --out cmp.json</code> 写出 <code>cmp_table.csv</code>。在表中补实验值：<code>dest_exp</code>（eV）、<code>k_exp</code>（s⁻¹）和 <code>series</code>。</li>
+<li><strong>对照</strong>　<code>dh-energies --methods cmp_table.csv --figure --out cmp.json</code>。得到 ΔE_ST 计算–实验图 <code>cmp_gap.png</code>、能级图 <code>cmp_levels.png</code>（表中第一种方法为实线，第二种为虚线）和 <code>cmp.md</code> 中的误差表。先看“倒置能隙的可靠性”一节：只在部分泛函下倒置时，不能写成该分子具有倒置能隙。</li>
+<li><strong>倒置来源</strong>　<code>dh-decomp cmp_table.csv --geometry S1 --out dd</code>。看 S1 与 T1 的差值落在哪一项。</li>
+<li><strong>排序</strong>　<code>risc-rank --methods cmp.json --series A --shift 0 0.3 0.05 --noise 0.02 --figure --exclude 分子=原因 --out rank</code>。<code>--noise</code> 可取第 4 步中两种泛函差值的标准差。只有 3 个分子时，完全随机也有 1/6 的概率得到 ρ = 1，应在正文写明分子数。</li>
+<li><strong>两个三重态极小点</strong>　<code>triplet-minima --mol 名称 UKS优化 TD优化 UKS构型单点 TD构型单点</code>。两种优化的总能量属于不同方法，不能直接相减。</li>
+<li><strong>其余图</strong>　<code>spin-frag 阴离子=文件 阳离子=文件</code>；<code>carrier-fig 表.csv --template</code> 生成空表，填好后去掉 <code>--template</code> 再运行；<code>eqe-series *_outcouple.json --waterfall</code>；<code>state-track 优化输出 --color-overlap</code>。</li>
+</ol>
+<p>常见问题：</p>
+<table>
+<thead>
+<tr class="header">
+<th>现象</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>归属标为“不确定”</td>
+<td>H→L 成分分散在两个三重态或权重低于 30%。同时报告两套能量，并用 <code>--wfn-s1</code>、<code>--wfn-t1</code> 做波函数重叠核对（单分子模式）</td>
+</tr>
+<tr class="even">
+<td>按 ΔE_ST 的 ρ 在平移扫描中不变</td>
+<td>必然如此，不能作为稳健性的证据。看 k_RISC 的 ρ 和随机误差一列</td>
+</tr>
+<tr class="odd">
+<td>SOC 对应提示重叠低</td>
+<td>SOC 计算所用泛函的三重态与双杂化的不同，该通道占比只能作参考</td>
+</tr>
+</tbody>
+</table>
+</article><article id="t08" style="margin-bottom:24px"><h1 id="t08-08-晶体中的激子与光电一体计算">08 晶体中的激子与光电一体计算</h1>
+<h2 id="t08-1-聚集体光谱davydov-劈裂hj-特征浓度效应">1. 聚集体光谱：Davydov 劈裂、H/J 特征、浓度效应</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat aggregate --cif crystal.cif --s0 S0.fchk --s1 S1.fchk --conc 1,0.3,0.1,0.02 --out agg.json</code></pre>
+<ul>
+<li>跃迁电荷默认用程序内的 INDO/S–CIS；更准确的是 Gaussian 的跃迁密度 ESP 电荷 (<code>exciton --write-gjf</code> 写出输入， 再用 <code>--charges</code> 读入)，并可用 <code>--mu</code> 缩放到 TD-DFT 或实验的跃迁偶极。</li>
+<li>有效振动模与谱线宽度来自 S0/S1 的 fchk (高于 800 cm⁻¹ 的模组成发光的振动进程，低频模给出高斯宽度)。</li>
+<li>输出：Davydov 劈裂；各浓度下吸收与发射的峰位、FWHM；0–0/0–1 发射比与单体比较 (增强为 J 型、减弱为 H 型)； 相干数 (一个激子的 0–0 发射是单个分子的多少倍)。<code>--conc</code> 把发光分子随机稀释在晶格上 (掺杂薄膜)， 浓度降低时光谱回到单分子。这个模型假设客体随机占据原晶体的格点、没有聚集，主体只作为不发光的“空位”，因此保留了晶体中的 分子间距与相对取向；真实的主客体掺杂薄膜是无定形的，客体可能聚集或取向不同，此时结果只能看浓度趋势，定量的薄膜计算 要用 MD 薄膜 (教程 10、11 的 <code>film-setup</code>) 上的激子耦合；<code>--sigma-static 30</code> 加入位点能量无序；<code>--md-ps 5</code> 用刚体 MD 的耦合涨落。</li>
+<li>模型是 Holstein 哈密顿量的单粒子近似 (Spano)，对 H/J 链与 Clark–Spano 公式的吸收比相差在 1% 以内。</li>
+</ul>
+<h2 id="t08-2-一次计算晶体的电荷输运与光物理">2. 一次计算晶体的电荷输运与光物理</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat optoel --cif crystal.cif --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk --cation cation.fchk --anion anion.fchk --fosc 0.6 --soc-file soc_S1geom.csv --energies energies.json --out optoel.json</code></pre>
+<p>一个表格同时给出：空穴/电子的 J_max、2|J|/λ、Marcus 迁移率与输运区间；λ_h、λ_e (由中性与离子的 freq fchk)； k_r、k_IC、k_ISC、k_RISC、τ_延迟、PLQY；单分子荧光峰与 FWHM；Davydov 劈裂、晶体发射 FWHM 与相干数。 EHT 耦合通常比 DFT 小约一半，<code>--j-scale</code> 可以用 DFT 校准的比例修正；输运区间不是跳跃时，用 <code>ceds</code> 计算动态无序与 TLT 迁移率。</p>
+<p>也可以建立项目文件一次运行全部步骤：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat project new MRTADF.mobilis.json --template optoelectronic --set cif=crystal.cif
+..\..\Tools\MobilisCLI.bat project check MRTADF.mobilis.json</code></pre>
+<p><code>project check</code> 只检查参数与文件，确认无误后把 <code>check</code> 换成 <code>run</code> 依次运行全部步骤。</p>
+<h2 id="t08-检查点">检查点</h2>
+<table>
+<thead>
+<tr class="header">
+<th>检查</th>
+<th>正常情况</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>aggregate</code> 的浓度序列</td>
+<td><code>--conc</code> 降到 0.02 时峰位与 FWHM 接近单分子 (教程 07 第 3 步 <code>spectrum</code>)</td>
+</tr>
+<tr class="even">
+<td>0–0/0–1 发射比</td>
+<td>大于单体为 J 型、小于单体为 H 型；与 Davydov 劈裂的符号和晶体中跃迁偶极的排列一致</td>
+</tr>
+<tr class="odd">
+<td><code>optoel</code> 的输运区间</td>
+<td>与教程 02 <code>diagnose</code> 对同一晶体的判断一致；EHT 耦合乘 <code>--j-scale</code> (空穴约 2.3、电子约 2.7，见 <a href="#benchmarks">基准与验证</a> 第 2 节) 后 J_max 与主要二聚体的 DFT 值接近</td>
+</tr>
+<tr class="even">
+<td><code>optoel</code> 的光物理部分</td>
+<td>与单独运行 <code>tadf</code> (教程 07 第 7 步，相同输入) 的 k_r、k_ISC、k_RISC 一致</td>
+</tr>
+<tr class="odd">
+<td><code>project check MRTADF.mobilis.json</code></td>
+<td>“项目检查通过”；报错时按提示补齐缺少的 fchk 或表格</td>
+</tr>
+</tbody>
+</table>
+</article><article id="t09" style="margin-bottom:24px"><h1 id="t09-09-溶剂化晶体gromacs-md-与动态无序跳跃迁移率">09 溶剂化晶体、GROMACS MD 与动态无序跳跃迁移率</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 02 (输运区间与 TLT)、03 (λ_h、λ_e 用于 <code>hopping</code>)。第 2 步需要第一批作业中 S0 的 fchk (🔴)、分子的力场 itp 与 GROMACS (🟡)；第 4 步的第二批作业需要 Gaussian (🔴)。第 1 步 <code>cif-clean</code> 与第 3.1 节的 <code>ceds md --source eht</code> 是 🟢。 <strong>产出给后续教程</strong>：作业文件夹 (<code>batch1-gen</code> / <code>batch2-gen</code> 的布局) → 教程 08 <code>optoel</code> 与教程 11 的 <code>--species HST=jobs/…</code>。 计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<p>MR-TADF 发光体的晶体通常含溶剂，分子间耦合很弱 (2|V|/λ ≪ 1)，属于跳跃区。这时热运动造成的耦合涨落 σ_V 常与平均耦合 ⟨V⟩ 相当甚至更大，静态晶体结构给出的迁移率会明显偏低。本教程的流程是：</p>
+<pre><code>CIF ─ cif-clean ─→ 去溶剂 CIF + 空隙报告
+     └ md-setup (力场 itp) ─→ GROMACS ─→ ceds traj (σ_V) ─→ hopping (⟨V²⟩ 跳跃迁移率)
+第一批 Gaussian ─ batch2-gen ─→ 第二批 (SOC、四点法、极化率、NAC) ─→ optoel ─→ series (多晶体汇总)</code></pre>
+<h2 id="t09-1-溶剂与空隙">1 溶剂与空隙</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat cif-clean crystal.cif --out crystal_desolv.cif --json crystal_clean.json</code></pre>
+<p>输出包括：每种溶剂分子的个数 (每个晶胞、每个主体分子)；SQUEEZE / Olex2 掩蔽的空腔体积和电子数，以及折合成 CH2Cl2、 CHCl3 等溶剂的分子数；去掉溶剂后主体晶格的溶剂可及空隙 (探针 1.2 Å，与 PLATON 相同)。</p>
+<p>转移积分和激子耦合直接用原始 CIF 计算即可，晶体中的分子位置本来就包含了溶剂的影响。空隙超过约 5% 时，去溶剂的晶格在 MD 中会收缩或重排，这时 MD 应保留显式溶剂 (<code>md-setup --keep-solvent</code>，需要溶剂的 itp)。被 SQUEEZE 去掉的溶剂可以用 <code>gmx insert-molecules</code> 按报告的个数补回。</p>
+<h2 id="t09-2-gromacs-晶体-md">2 GROMACS 晶体 MD</h2>
+<ol type="1">
+<li>用第一批 01 (S0) 的 fchk 准备力场：计算 RESP 电荷并生成 itp (GAFF，B 等元素的成键参数由 Hessian 得到)，或用 <code>ff-build</code> 直接生成。</li>
+<li>由 CIF 建立超胞和输入文件：</li>
+</ol>
+<pre><code>..\..\Tools\MobilisCLI.bat md-setup --cif crystal.cif --itp MOL.itp --outdir md --temps 200,250,300</code></pre>
+<p>itp 的原子顺序不需要和 CIF 一致，程序按成键图逐个匹配原子。超胞的每个方向都不小于 2 (r_c + 0.15 nm)，盒子会约化成 GROMACS 要求的三斜形式。每个温度依次做 NVT、NPT (各向异性，晶胞角度固定) 和产出段 (每 5 fs 存一帧)。</p>
+<ol start="3" type="1">
+<li>在装有 GROMACS 的电脑上双击 <code>md/run_md.bat</code> (Linux 上运行 <code>bash run_md.sh</code>)，最后得到整分子的 <code>prod_&lt;T&gt;K_frames.gro</code>。</li>
+</ol>
+<h2 id="t09-3-σ_v-与跳跃迁移率">3 σ_V 与跳跃迁移率</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat ceds traj --cif crystal.cif --source eht --traj md/prod_300K_frames.gro --temps 300 --out ceds_traj.csv
+..\..\Tools\MobilisCLI.bat hopping --cif crystal.cif --stats ceds_traj.csv --lam-h 0.15 --lam-e 0.20 --model mlj --kmc --out hop.csv</code></pre>
+<p><code>hopping</code> 同时给出 μ_static (只用 ⟨V⟩²) 和 μ_dynamic (用 ⟨V⟩² + σ_V²)，并给出两者的比值。2√⟨V²⟩/λ 超过 0.5 时程序会提示， 这时跳跃模型不再适用，应改用 TLT 迁移率 (第 3.1 节)。没有 MD 时，也可以直接用 <code>ceds run</code> (局域 MC) 的结果文件，或者用自己整理的 表格 (列：group、hole、electron、sigma_hole、sigma_electron，单位 meV)。</p>
+<h2 id="t09-31-跳跃模型不适用时转入-tlt-ceds">3.1 跳跃模型不适用时：转入 TLT (<code>ceds</code>)</h2>
+<p><code>hopping</code> 提示 2√⟨V²⟩/λ ≥ 0.5 时，耦合已经与重组能可比，电荷不再局域在单个分子上，应改用瞬态局域化 (TLT)。这一步不需要新的 计算，因为上面的 <code>ceds traj</code> 已经同时算出了 TLT 迁移率：</p>
+<ul>
+<li><strong><code>ceds traj</code> 的输出</strong>：除了每个近邻对的 ⟨V⟩、σ_V (写入 <code>ceds_traj.csv</code>，供 <code>hopping</code> 读取)，终端还打印 “MD + TLT” 一表， 列出 μh、μe (以及 σ = 0 的对照)、耦合的关联时间 τc 与 ħ/τc。跳跃区以外就用这一表的 μ。加 <code>--sigma-only</code> 时不算 TLT。</li>
+<li><strong>耦合曲面的来源决定了绝对值</strong>：<code>--source eht</code> 用内置 EHT，几分钟就能得到结果，σ_V/|⟨V⟩| 与各近邻对的相对大小可靠，但 EHT 的 J 不到 DFT 的一半 (见 <a href="#benchmarks">基准与验证</a> 第 2 节)，TLT 迁移率与 2√⟨V²⟩/λ 都偏低。用 EHT 时 2√⟨V²⟩/λ 已经超过 约 0.2，换成 DFT 耦合后多半会超过 0.5。<code>ceds traj</code> / <code>ceds md</code> 加 <code>--eht-scale bench</code> 时 EHT 曲面乘上基准比例因子 (k_h = 2.27、k_e = 2.67，与 <code>diagnose</code> 相同)，作为没有 DFT 曲面时的估计。</li>
+<li><strong>定量结果用 DFT 耦合曲面</strong>：主动学习建立 GP 曲面 (ADF 片段法 🔴，每一轮写出 10–20 个二聚体输入，算完后重新运行同一命令， 直到每个近邻对都报告收敛)，再把曲面用于同一条 MD 轨迹：</li>
+</ul>
+<pre><code>..\..\Tools\MobilisCLI.bat ceds al --cif crystal.cif --project=P --name cry --pairs 1,2,3
+..\..\Tools\MobilisCLI.bat ceds traj --cif crystal.cif --project=P --al-surfaces cry --traj md/prod_300K_frames.gro --temps 300 --out ceds_traj_dft.csv</code></pre>
+<p><code>--pairs</code> 写 <code>ceds traj</code> 输出中耦合不可忽略的组 (“弱耦合”的组不必建曲面)。主动学习的参数、收敛判据与误差预算见用户手册 <code>ceds</code> 一节 (<code>--al-goal</code>、<code>--al-target</code>、<code>--al-budget</code>)。</p>
+<p><strong>没有 GROMACS 时的最小可运行示例</strong> (🟢，<code>examples</code> 中直接运行)：<code>ceds md</code> 用软件内的全晶体刚体 MD 代替 GROMACS，其余步骤相同。</p>
+<pre><code>..\..\Tools\MobilisCLI.bat ceds md --cif pentacene.cif --source eht --temps 300 --out pen_ceds_md.csv
+..\..\Tools\MobilisCLI.bat hopping --cif pentacene.cif --stats pen_ceds_md.csv --lam-h 0.098 --lam-e 0.132 --model mlj --out hop.csv</code></pre>
+<p>第一次运行要做 30 ps MD (4×3×2 超胞、48 个分子，约 10 分钟)，轨迹保存在 <code>md_traj_pentacene_4x3x2</code>，再次运行直接读取 (约 4 分钟)。 Mobilis 2.26.1 实测：G1 空穴 ⟨V⟩ = 30.4 meV、σ_V = 12.0 meV (σ/|V| = 0.40)；“MD + TLT” 表中 300 K 的 μh = 4.09、μe = 6.36 cm² V⁻¹ s⁻¹ (σ = 0 时 27.4、28.7)，τc = 600 fs；<code>hopping</code> 对空穴给出 2√⟨V²⟩/λ = 0.67 并提示改用 TLT，电子为 0.48。 刚体 MD 不含分子内振动，柔性分子或带烷基链的分子用 GROMACS 轨迹 (<code>ceds traj</code>)。</p>
+<h2 id="t09-4-第二批量子化学计算与多晶体汇总">4 第二批量子化学计算与多晶体汇总</h2>
+<p>第一批 (01–05 的 opt+freq) 结束后：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat batch2-gen gaussian_jobs</code></pre>
+<p>程序在每个分子文件夹中写出 06–12 的 gjf；如果 S1 的 fchk 已经存在，还会写出 13 的 ORCA NAC 输入。然后用第一批的 <code>run_g16_windows.bat</code> 运行这些作业，再运行同一文件夹中的 SOC 脚本得到 SOC 表。各晶体分别运行 <code>optoel --out NAME_optoel.json</code>， 最后汇总：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat series EMT1_optoel.json EMT2_optoel.json EMT3_optoel.json --exp exp.csv --out series</code></pre>
+<p><code>exp.csv</code> 的列为 name、PLQY_exp、kRISC_exp、peak_exp_nm、fwhm_exp_nm、mu_h_exp、mu_e_exp，可以只填其中几列。对同一理论水平 算出的一组分子来说，计算值与实验值之间的秩相关 (Spearman ρ) 比绝对误差更能说明问题。</p>
+<p>以上所有命令也可以在图形界面的“命令面板”页中运行：选择命令，填好文件和参数，然后点“运行”。</p>
+<h2 id="t09-检查点">检查点</h2>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>正常情况</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 <code>cif-clean</code></td>
+<td>溶剂分子个数与 CIF 的化学式一致；空隙 &gt; 5% 时 MD 保留显式溶剂</td>
+</tr>
+<tr class="even">
+<td>2 GROMACS MD</td>
+<td><code>ceds traj</code> 报告的共轭核形变 (拟合 RMSD) 平均 &lt; 0.25 Å (超过时程序警告，刚体曲面不描述核心形变)</td>
+</tr>
+<tr class="odd">
+<td>3 <code>ceds traj</code></td>
+<td>σ_V/|⟨V⟩| 在 0.3–1 之间 (溶剂化 MR-TADF 晶体的弱耦合对可以更大)；τc 为几百 fs</td>
+</tr>
+<tr class="even">
+<td>3 <code>hopping</code></td>
+<td>μ_dynamic / μ_static ≥ 1；比值很大 (&gt; 3) 说明平均耦合很小、涨落主导</td>
+</tr>
+<tr class="odd">
+<td>3.1 最小示例</td>
+<td>与上一节的实测值一致 (刚体 MD 的随机数种子由温度固定，同样的设置给出同样的轨迹；不同平台上末位可能略有差别)</td>
+</tr>
+<tr class="even">
+<td>4 <code>series</code></td>
+<td>计算与实验的 Spearman ρ；同一理论水平的一组分子中，ρ 比绝对误差更有意义</td>
+</tr>
+</tbody>
+</table>
+</article><article id="t10" style="margin-bottom:24px"><h1 id="t10-10-水平偶极比-θ出光效率与-eqe">10 水平偶极比 Θ、出光效率与 EQE</h1>
+<blockquote>
+<p><strong>前置</strong>：第 1 步无 (🟢)。第 2 步需要 <code>tadf --out</code> 写出的 <code>tadf.json</code>：真实分子来自教程 07 第 7 步，练习时可用教程 04 第 4 步 的演示文件 (省略 <code>--tadf</code> 时只算 η_out，η_激子 取 <code>--plqy</code>)。第 3 步需要 S1 优化的 Gaussian TD log (🔴)，蒸镀薄膜需要力场 itp 与 GROMACS (🟡)。第 5 步的 <code>tadf</code> 输入同教程 07。计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<p>OLED 的外量子效率可以写成 EQE = γ · η_激子 · η_out。其中电荷平衡 γ 一般接近 1；η_激子 是每个激子发出的光子数， 由 TADF 动力学决定，已经包含了辐射效率 q_eff；η_out 则主要由发光偶极的取向 Θ 决定，各向同性时约 20%，完全水平时约 34%。本教程把这几项分别算出来，再与文献的 EQE_max 比较。</p>
+<h2 id="t10-1-器件出光η_out-与-θ">1 器件出光：η_out 与 Θ</h2>
+<p>器件结构从衬底一侧写起，单位 nm，其中一层命名为 EML；最后一层 (金属阴极) 按半无限厚处理：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat outcouple --stack &quot;glass / ITO 100 / HATCN 5 / NPB 30 / EBL 10 / EML 20 / HBL 10 / DPPyA 30 / LiF 0.5 / Al&quot; --lam 455 --theta 0.92 --plqy 0.96 --scan-theta --plot oc.png --out oc.json</code></pre>
+<p>输出包括：Purcell 因子 F；能量分到空气、衬底模、波导模与吸收、表面等离激元四个通道的比例；η_out；EQE；以及 Θ = 0.6–1.0 时 η_out 的变化。<code>--spectrum</code> 可以换成实测或计算的 PL 光谱，程序会对光谱做加权平均。发光位置默认取 EML 中 20%、50%、80% 三处的 平均 (<code>--z</code>)。</p>
+<p>折射率默认用内置的近似值 (玻璃、ITO、Al、Ag、LiF、Liq、HATCN，以及 n ≈ 1.75–1.8 的有机层)。有椭偏数据时，用 <code>--nk ITO=ito_nk.csv NPB=npb_nk.csv</code> 替换，文件为 λ (nm)、n、k 三列。</p>
+<h2 id="t10-2-激子利用η_激子">2 激子利用：η_激子</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat outcouple --stack device.txt --spectrum PL.csv --theta 0.92 --tadf tadf_2B.json --exp-eqe 24.2</code></pre>
+<p><code>--tadf</code> 读取 <code>tadf --out</code> 写出的 k_r、k_IC、k_ISC、k_RISC、k_nr(T1)，默认按 25% 单重态、75% 三重态计算发光光子数； <code>--singlet-fraction 0.2,0.25,0.3</code> (v1.70) 改变或扫描单重态比例。不带 <code>--tadf</code> 而给出 <code>--singlet-fraction</code> 时按普通荧光发光体处理 (只有单重态发光，χ = 单重态比例)。<code>eqe-series --singlet-fraction</code> 可对整个系列重新计算。 其中 k_r 乘以 Purcell 因子 F，因为微腔会改变辐射速率。</p>
+<h2 id="t10-3-预测-θ">3 预测 Θ</h2>
+<p>S1 优化的 log 里有跃迁偶极，以及它所对应的几何结构：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat theta --log MOL_02_S1_optfreq.out --cif MOL.cif
+..\..\Tools\MobilisCLI.bat theta --log MOL_02_S1_optfreq.out --film film/final_frames.gro --resname MOL --out theta.json</code></pre>
+<p>第一条命令给出各低指数晶面平行于衬底时的 Θ，只适用于结晶或有织构的薄膜。第二条命令用于蒸镀薄膜。蒸镀薄膜由下面两步得到：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat film-setup --guest-itp MOL.itp --guest-geom MOL_01_S0_optfreq.fchk --host-itp HOST.itp --host-geom HOST.fchk --wt 3 --n 400 --outdir film
+..\..\Tools\MobilisCLI.bat film-run film</code></pre>
+<h2 id="t10-31-θ-的校准-必要步骤">3.1 Θ 的校准 (必要步骤)</h2>
+<blockquote>
+<p><strong>蒸镀 MD 算出的 Θ 绝对值不能直接用。</strong> 全原子 MD 的沉积速率比实验快约 10⁹ 倍，薄膜表面来不及弛豫，算出的 Θ 系统地偏向 “平躺” (Scherer 等，Adv. Energy Mater. 14, 2403124 (2024))。必须用同一系列、有实验 Θ 的分子校准后再预测；<strong>没有校准分子时， 计算的 Θ 只能用于同系列分子之间的排序和相对比较</strong>，不能代入 <code>outcouple</code> 当作绝对值。</p>
+</blockquote>
+<p><strong>校准的数学形式。</strong> 把 Θ 换成跃迁偶极的取向序参数 S (<code>theta --S</code> 用的同一个定义)：</p>
+<p>S = 1 − 3Θ/2，Θ = (2 − 2S)/3</p>
+<p>各向同性时 Θ = 2/3、S = 0，完全水平时 Θ = 1、S = −1/2。MD 的偏差表现为取向的各向异性被放大，因此用一个比例因子 k 缩放 S：</p>
+<p>S_exp ≈ k · S_calc，k = Σ S_exp S_calc / Σ S_calc² (对校准分子求和，过原点的最小二乘)</p>
+<p>Θ_校准 = (2 − 2k · S_calc)/3 = 2/3 + k (Θ_calc − 2/3)</p>
+<p>也就是把计算值偏离各向同性的部分按 k 缩小 (MD 偏向平躺时 k &lt; 1)。单参数形式只要 1 个校准分子就能定出 k，并保证各向同性的 分子校准后仍是各向同性；校准分子 ≥ 4 个且 Θ_calc 跨度足够大时，也可以拟合两参数的直线 S_exp = a + b S_calc 作比较。</p>
+<p><strong>操作步骤：</strong></p>
+<ol type="1">
+<li>选校准分子：同一类骨架、同一主体、同一掺杂浓度，实验 Θ 用同一种方法 (角分辨 PL) 测得，最好 3 个以上，并覆盖目标分子 可能的 Θ 范围。下面用虚构的 REF1–REF6 (78%、82%、85%、88%、91%、94%) 和待预测的 EMT1–3 演示，名称与数值都不对应真实分子。</li>
+<li>校准分子与待预测分子 (例如 EMT1–3) 用<strong>完全相同</strong>的 <code>film-setup</code> 参数 (<code>--host-itp</code>、<code>--wt</code>、<code>--n</code>、<code>--box</code>、<code>--T-sub</code>、 <code>--cycle-ps</code>、<code>--final-ps</code>) 运行 <code>film-run</code>，再分别 <code>theta --film … --resname … --out MOL_theta.json</code>。</li>
+<li>用 <code>theta-calib</code> 求 k、留一法误差与校准后的 Θ (实验值可写小数或百分数)：</li>
+</ol>
+<pre><code>..\..\Tools\MobilisCLI.bat theta-calib --ref REF1_theta.json=78 REF2_theta.json=82 REF3_theta.json=85 REF4_theta.json=88 REF5_theta.json=91 REF6_theta.json=94 --predict EMT1_theta.json EMT2_theta.json EMT3_theta.json --out theta_calib.json --write-dir theta_cal</code></pre>
+<p>输出 k、留一法误差 (均方根、平均与最大 |ΔΘ|)、Spearman ρ，以及每个分子的 Θ_calc → Θ_校准；参照分子太少、计算值饱和或 留一法误差相对实验值的分布不够小时会给出提示。分子较多时也可以写成表格 (<code>--table theta_calib.csv</code>，列 name、theta_calc、 theta_exp，待预测的分子 theta_exp 留空)。校准分子 ≥ 4 个且计算值有跨度时，可加 <code>--model linear</code> (或 <code>auto</code>) 与单参数结果比较。</p>
+<ol start="4" type="1">
+<li>判断能否用绝对值：留一法的平均 |ΔΘ| 明显小于校准分子实验 Θ 的分布宽度时，校准后的 Θ 可以作为预测值，并把留一法误差作为 它的不确定度；否则 (或校准分子的 Θ_calc 几乎相同、都接近 100%) 只报告排序。</li>
+<li>应用：<code>outcouple --theta-json theta_cal/EMT1_theta_cal.json</code> (校准后的值；不要直接用 <code>theta --out</code> 写出的未校准 JSON)， 同时加 <code>--scan-theta</code> 给出 η_out 对 Θ 的敏感性；论文中写明校准分子、k 与留一法误差 (都在 <code>theta_calib.json</code> 中)。</li>
+</ol>
+<p>减小偏差本身的办法是更长的沉积周期 (<code>--cycle-ps</code>) 和更高的衬底温度 (<code>--T-sub</code>)；但即使这样，校准仍然需要。</p>
+<h2 id="t10-4-与实验-eqe-对照">4 与实验 EQE 对照</h2>
+<p>对每个器件分别计算 η_out(Θ)、η_激子 和 EQE，与 EQE_max 比较；EQE_max / (η_out · PLQY) 给出隐含的 γ·χ。比值明显低于 1 时，说明还有激子猝灭 (TTA / STA)、电荷不平衡，或者器件的光学参数不准。遇到这种情况时按第 6 节的顺序排查。</p>
+<h2 id="t10-5-消融分析滚降与汇总">5 消融分析、滚降与汇总</h2>
+<p>哪一项物理决定了速率，以及速率与实验的吻合程度：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat tadf --s0 s0.fchk --s1 s1.fchk --t1 t1.fchk --soc-file soc.csv --e-t2 2.75 --ablate --exp k_RISC=1.0e5,k_r_S1=1.5e8 --out tadf_MOL.json</code></pre>
+<p>程序从完整模型出发，依次关闭 Duschinsky 混合、HT、自旋–振动耦合、T2/T3 和高精度能量校正，列出每种情况下的速率、 k_RISC 相对完整模型的倍数，以及与实验值的对数偏差。</p>
+<p>效率滚降 (k_TT、k_ST 是参数；给出实验点时拟合 k_TT)：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat rolloff --tadf tadf_MOL.json --d 20 --exp 0.01:30.4,10:24.5 --plot rolloff.png</code></pre>
+<p>输出里的稳态三重态寿命 τ_T 是分子本身的指标：RISC 越快，τ_T 越短，滚降越小。模型不含电荷不平衡和极化子猝灭， 适合比较同一系列分子的趋势。</p>
+<p>每个器件用 <code>outcouple --name MOL --exp-eqe 30.4 --out MOL_oc.json</code> 计算一次，然后汇总：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat eqe-series A_oc.json B_oc.json C_oc.json --out eqe_series
+..\..\Tools\MobilisCLI.bat shape A_02_S1_optfreq.out B_02_S1_optfreq.out --out shape.csv</code></pre>
+<p><code>eqe-series</code> 给出每个分子的 Θ、η_out、η_激子、计算与实验 EQE，以及隐含的 γ·χ。<code>shape</code> 给出长宽比、平面度和分子平躺时的 Θ，用来寻找 Θ、FWHM 与分子形状之间的关系。</p>
+<h2 id="t10-6-常见异常与处理">6 常见异常与处理</h2>
+<p>隐含的 γ·χ = EQE_max / (η_out · PLQY) 偏离 1 时，按“光学 → 激子 → 电学”的顺序排查：前两项可以用已有的数据核对，最后一项只能在 排除前两项之后推断。</p>
+<table>
+<thead>
+<tr class="header">
+<th>输出特征</th>
+<th>可能原因</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>γ·χ &lt; 0.8</td>
+<td>① 光学参数：层厚、折射率、发光位置、Θ 不准</td>
+<td>核对 <code>--stack</code> 的层厚与器件文献一致；有椭偏数据时用 <code>--nk</code>；用 <code>--spectrum</code> 换成实测 PL；看 <code>--scan-theta</code> 中 η_out 对 Θ 的变化，用第 3.1 节校准后的 Θ</td>
+</tr>
+<tr class="even">
+<td>(接上)</td>
+<td>② η_激子 被高估：计算的 PLQY、k_RISC 偏离实验</td>
+<td>用实验的薄膜 PLQY (<code>--plqy</code>) 代替 <code>--tadf</code> 计算一次；两者差别大时回到教程 07 的检查点 (ΔE_ST、k_RISC 的不确定度区间)</td>
+</tr>
+<tr class="odd">
+<td>(接上)</td>
+<td>③ 电荷不平衡或激子猝灭 (TTA、STA、极化子猝灭)</td>
+<td>①② 都排除之后才这样判断；<code>rolloff</code> 拟合 k_TT，<code>device-diagram</code> 检查注入势垒与发光体陷阱；EQE_max 出现在很低亮度时多为电荷不平衡</td>
+</tr>
+<tr class="even">
+<td>γ·χ &gt; 1 (不物理)</td>
+<td>η_out 被低估：Θ 偏低、ETL 厚度或阴极距离不对；或实验 EQE 用了出光增强 (半球透镜、微结构)</td>
+<td>核对层厚与 Θ；确认实验 EQE 的测量条件；薄膜 PLQY 高于所用值时更新 <code>--plqy</code></td>
+</tr>
+<tr class="odd">
+<td>η_out 比同类器件低很多 (&lt; 20%，Θ &gt; 0.85)</td>
+<td>发光层离金属阴极太近，表面等离激元比例大</td>
+<td>看输出的“表面等离激元/倏逝”比例；检查 ETL 厚度与 <code>--z</code> 发光位置</td>
+</tr>
+<tr class="even">
+<td>Purcell 因子 F ≫ 1 而 η_激子 明显变化</td>
+<td>微腔改变了 k_r，k_r 与 k_RISC、k_nr 竞争</td>
+<td>正常的物理效应 (k_r 已乘 F)；与 F = 1 (<code>--plqy</code> 模式) 比较说明微腔的作用</td>
+</tr>
+<tr class="odd">
+<td>计算 Θ 对所有分子都接近 100% (<code>theta-calib</code> 提示取向饱和)</td>
+<td>沉积太快造成的饱和，分子之间无法区分</td>
+<td>增大 <code>--cycle-ps</code>、<code>--T-sub</code>；Θ 只用于排序，或换用晶面 Θ (只限结晶 / 织构薄膜)</td>
+</tr>
+<tr class="even">
+<td><code>theta --cif</code> 与 <code>--film</code> 相差很大</td>
+<td>晶面 Θ 只对结晶或有织构的薄膜成立</td>
+<td>无定形蒸镀膜用 <code>--film</code> 的结果</td>
+</tr>
+<tr class="odd">
+<td><code>rolloff</code> 拟合的 k_TT 不合理</td>
+<td>模型不含电荷不平衡和极化子猝灭</td>
+<td>只比较同系列分子的趋势与 τ_T，不报告 k_TT 的绝对值</td>
+</tr>
+<tr class="even">
+<td><code>eqe-series</code> 中计算与实验 EQE 秩相关好、绝对值系统偏高</td>
+<td>系统性的 γ·χ &lt; 1 (各器件相同的电学损失)</td>
+<td>可以接受；报告平均的 γ·χ 与秩相关 ρ</td>
+</tr>
+</tbody>
+</table>
+<h2 id="t10-检查点">检查点</h2>
+<p>第 1 步的器件 (<code>--lam 455 --theta 0.92 --plqy 0.96</code>) 在 Mobilis 2.26.1 上实测：</p>
+<table>
+<thead>
+<tr class="header">
+<th>输出</th>
+<th>实测值</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Purcell 因子 F</td>
+<td>1.376</td>
+</tr>
+<tr class="even">
+<td>能量去向</td>
+<td>空气 28.8%，衬底模 33.4%，波导模与吸收 23.7%，表面等离激元/倏逝 14.0%</td>
+</tr>
+<tr class="odd">
+<td>η_out、EQE (γ = 1)</td>
+<td>28.8%、28.0% (q_eff = 97.1%)</td>
+</tr>
+<tr class="even">
+<td><code>--scan-theta</code></td>
+<td>Θ = 0.67 时 η_out = 19.9%，Θ = 1.00 时 31.9% (与开头“各向同性约 20%、完全水平约 34%”的量级一致，具体值取决于器件结构)</td>
+</tr>
+</tbody>
+</table>
+<p>第 2 步用教程 04 的演示 <code>tadf.json</code> (<code>--tadf tadf.json --exp-eqe 24.2</code>，其余同第 1 步)：η_激子 = 100%，EQE (γ = 1) = 28.8%， 对应隐含的 γ·χ = 24.2 / 28.8 ≈ 0.84。</p>
+</article><article id="t11" style="margin-bottom:24px"><h1 id="t11-11-无定形薄膜迁移率全流程从蒸镀膜到-tof-与-sclc">11 无定形薄膜迁移率全流程：从蒸镀膜到 TOF 与 SCLC</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 10 第 3 节的蒸镀薄膜 (<code>film-setup</code> / <code>film-run</code>，本教程第 1 节重复了命令)；每种分子一个量子化学作业文件夹， 布局与教程 09 第 4 步 <code>batch1-gen</code> / <code>batch2-gen</code> 相同 (见第 0 节)。迁移率模型的背景见教程 02 (跳跃与 TLT) 与 03 (重组能)。 <strong>外部程序</strong>：GROMACS (🟡)、Gaussian (🔴)；第 5、6 步的 <code>film-kmc</code> 本身是 🟢。计算文件夹用英文、无空格的路径。</p>
+</blockquote>
+<p>本教程从一个蒸镀得到的 (掺杂) 无定形薄膜出发，依次得到能量无序、近邻转移积分、重组能，再算出面内与垂直膜面的迁移率，最后按 TOF 与 SCLC 实验的方法提取迁移率，与实验值对照。六步对应的命令：</p>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>命令</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 薄膜</td>
+<td><code>film-setup</code>、<code>film-run</code></td>
+<td>蒸镀 MD 的平衡帧 (.gro)</td>
+</tr>
+<tr class="even">
+<td>2 能量无序</td>
+<td><code>site-disorder</code></td>
+<td>每个分子的位点能、σ、空间相关 C(r)</td>
+</tr>
+<tr class="odd">
+<td>3 转移积分</td>
+<td><code>film-couplings</code></td>
+<td>全部近邻对的 J、非对角无序、动态无序</td>
+</tr>
+<tr class="even">
+<td>4 重组能</td>
+<td><code>film-lambda</code></td>
+<td>内重组能 (按分子)、外重组能 (薄膜)、气相 IP / EA</td>
+</tr>
+<tr class="odd">
+<td>5 迁移率</td>
+<td><code>film-kmc</code></td>
+<td>零场与有电场时的迁移率，对照与诊断</td>
+</tr>
+<tr class="even">
+<td>6 器件</td>
+<td><code>film-kmc --tof-… --sclc-…</code></td>
+<td>TOF 瞬态与渡越时间、SCLC 的 J–V 与提取值</td>
+</tr>
+</tbody>
+</table>
+<p><code>film-workflow</code> 把第 2–6 步写成一个批处理 <code>run_film.bat</code>，双击即可依次运行 (第 8 节)。</p>
+<p><strong>第一次做，先看第 10 节</strong>：那里按实际操作的顺序，把一个材料从 Gaussian 作业到迁移率的每一条命令、每个外部程序的按键、 每一步要检查什么、常见的错误都列了出来 (以 400 个分子的体相玻璃为例，TAPC、NPB、mCP、CBP、MTDATA 都按这个流程算)。 第 1–9 节是各步的原理和选项。</p>
+<h2 id="t11-0-需要准备的量子化学结果">0 需要准备的量子化学结果</h2>
+<p>每种分子 (主体、客体) 一个批处理文件夹 (batch1-gen / batch2-gen 的布局)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>作业</th>
+<th>用于</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01 S0 opt+freq</td>
+<td>参考结构、中性的 Hessian</td>
+</tr>
+<tr class="even">
+<td>04 / 05 阳离子 / 阴离子 opt+freq</td>
+<td>内重组能 (简谐)、MLJ 的量子 / 经典拆分</td>
+</tr>
+<tr class="odd">
+<td>08–11 四点法单点</td>
+<td>内重组能 (四点法)、气相 IP / EA</td>
+</tr>
+<tr class="even">
+<td>12 极化率</td>
+<td>Thole 模型的原子极化率</td>
+</tr>
+<tr class="odd">
+<td>17–21 CHELPG 电荷 (<code>site-charges-gen</code>)</td>
+<td>中性与离子的电荷 → 位点能</td>
+</tr>
+</tbody>
+</table>
+<p>没有 17–21 时程序用内置电荷，位点能只能定性。没有 08–11 时用简谐重组能，并在输出中注明。</p>
+<h2 id="t11-1-蒸镀薄膜">1 蒸镀薄膜</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-setup --guest-itp EMT1.itp --guest-geom EMT1_01_S0_optfreq.fchk --host-itp mCBP.itp --host-geom mCBP.fchk --wt 3 --n 400 --outdir film
+..\..\Tools\MobilisCLI.bat film-run film</code></pre>
+<p>后面的计算都用最终弛豫阶段的平衡帧 (例如 20–50 帧，间隔 ≥ 10 ps)。帧太少时，静态无序 σ_static 偏大 (仍含 σ_dyn²/N_帧)， 外重组能的误差也大 (10 帧时方差的相对误差约 45%)。</p>
+<h2 id="t11-2-能量无序与空间相关">2 能量无序与空间相关</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat site-disorder --gro film/eq_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --z-period auto --trim-z 10 --out film</code></pre>
+<ul>
+<li><code>--geometry</code> 用默认的 <code>auto</code>：刚性分子把参考结构叠合到 MD 分子上 (<code>qm</code>，力场的分子内振动不重复计入)；柔性分子 (与参考结构的 RMSD 中位数 &gt; 0.5 Å，三芳胺、咔唑类几乎都是) 自动用 MD 坐标。<strong>柔性分子不要强制 <code>--geometry qm</code></strong>：叠上去的刚性结构会和近邻重叠， 耦合与位点能的涨落会虚高一到两个数量级 (程序会警告)。</li>
+<li><code>--r-dd 10</code> (默认)：偶极–偶极相互作用截断在 10 Å，稀疏求解，比稠密求解快约 10 倍，逐位点误差约 3 meV。截断只给同一种电荷的 全部位点一个整体偏移 (至多约 0.1 eV)，σ 与跳跃的能量差不受影响。</li>
+<li><strong>要绝对的固态 IP / EA 时</strong> (例如与 UPS / IPES 或器件能级对比)，不能用默认的截断结果：改用 <code>--r-dd 0</code> (稠密求解) 或 <code>film-sites</code>。</li>
+<li><code>--z-period</code>、<code>--trim-z</code>：垂直膜面输运 (第 6 步) 需要 z 方向周期，见第 6 节。</li>
+<li><code>--jobs 32</code>：多进程并行，所有帧的分子分给各进程，结果与单进程完全相同。取机器的物理核数左右 (2 核上 2 个进程实测快 2.1 倍)。</li>
+</ul>
+<p>读输出：σ 分成静态、动态两部分 (迁移率用静态部分)；静电项与诱导项各自的宽度；C(r) 与相关长度 ξ；近邻能量差的宽度 σ_ΔE 与 √2σ 之比 (小于 1 说明能量有空间相关，跳跃实际感受到的无序比 σ 小)。</p>
+<h2 id="t11-3-近邻转移积分">3 近邻转移积分</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-couplings --gro film/eq_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --z-period auto --trim-z 10 --out film_cpl --export-dimers dimers --calib-pairs 20</code></pre>
+<p><code>--z-period</code>、<code>--trim-z</code> 必须与第 2 步完全相同 (两个 CSV 的分子序号要对得上)。EHT 只给出 J 的相对大小，需要用少量 DFT 二聚体校准。</p>
+<p><code>--export-dimers</code> 与 <code>--calib-pairs</code> 的关系：EHT 照常计算<strong>全部</strong>近邻对 (写入 <code>film_cpl_pairs.csv</code>)；<code>--export-dimers dimers</code> 另外 只为 <code>--calib-pairs</code> 个<strong>代表性的对</strong>写出 Gaussian 投影法输入 (默认 20，常用 15–30)。这些对按 |J_h| + |J_e| 排序后在整个分布上 等间隔挑选 (从弱到强，|J_h| + |J_e| ≤ 1 meV 的对不选)，并附 <code>run_all_dimers.bat</code> (可续算)。导出的不是全部的对，校准用的也只是这几十个对； 得到的比例因子再作用到全部近邻对上。<code>--engine adf</code> 改用 ADF 片段法作参照。算完之后：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat film-couplings --gro film/eq_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --z-period auto --trim-z 10 --out film_cpl --pairs film_cpl_pairs.csv --calibrate dimers</code></pre>
+<p>程序对空穴、电子分别拟合 |J_DFT| ≈ k|J_EHT| (过原点，用全部已算完、|J_DFT| &gt; 1 meV 的参照对)，并给出 R² 与校准前后 |J| 的平均相对误差。 全部近邻对的 J 都乘以 k；参照对本身直接换成 DFT 值 (加 <code>--calib-no-replace</code> 则参照对也用 k·J_EHT)。没有二聚体计算时，也可以用 <code>--scale-h</code>、<code>--scale-e</code> 手动给出 k。校准后的结果另存为 <code>film_cpl_calib_pairs.csv</code>，后面改用这个文件。转移积分用单独的前缀 (<code>film_cpl</code>)：它也会写 <code>&lt;前缀&gt;.json</code>， 与第 2 步同名时会覆盖 site-disorder 的 JSON，而 SCLC 要从那个 JSON 读晶胞尺寸。 前线轨道近简并的分子 (苯、三亚苯类核) 会有提示：这时单个轨道的 J 没有确定的意义。</p>
+<h2 id="t11-4-重组能">4 重组能</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-lambda --species HST=jobs/mCBP GST=jobs/EMT1 --sites film_sites.csv --pairs film_cpl_pairs.csv --out lam</code></pre>
+<ul>
+<li>内重组能：有 08–11 时用四点法，否则用 01 与 04 / 05 的简正模式；两者都有时都列出来，差别大说明有非简谐的软模。</li>
+<li>MLJ 拆分：频率高于 1000 cm⁻¹ 的模式合并为一个量子模式 (ħω_eff)，其余为经典部分。</li>
+<li>外重组能：λ_out = ⟨δΔE²⟩/2kT，ΔE 是近邻两分子位点能之差，在各帧之间的涨落。电子极化是瞬时的，已经包含在位点能里，不算重组能。</li>
+</ul>
+<h2 id="t11-5-迁移率">5 迁移率</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-kmc --sites film_sites.csv --pairs film_cpl_calib_pairs.csv --lambda-json lam.json --fields 1e4 1e5 3e5 --out film_kmc</code></pre>
+<ul>
+<li>速率默认用有限温度的 MLJ 公式。文献中常见的 T = 0 形式不满足细致平衡：上坡跳跃无法吸收热振动量子，陷阱中的载流子几乎出不来。</li>
+<li>零场迁移率用周期网络的精确解，没有统计噪声；电场下的迁移率用稳态主方程精确求解。<code>--kmc</code> 另跑 KMC 作检查。</li>
+<li>两个对照：同种分子的能量取平均 (去掉能量无序)、同种分子内打乱能量 (保留 σ、去掉空间相关)。与正式结果相比，可直接看出能量无序 与空间相关各自的影响。</li>
+<li>诊断：客体上的平衡占据 (客体是否为陷阱)、平衡能量与 −σ²/kT 的比较、有效占据位点数。有效占据位点数小于 20 时，结果取决于少数 几个深位点 (薄膜太小)，程序会提示。</li>
+</ul>
+<h2 id="t11-6-垂直膜面z-周期tof-与-sclc">6 垂直膜面：z 周期、TOF 与 SCLC</h2>
+<p>蒸镀膜在 z 方向是有限的薄片，器件方向的输运需要 z 方向周期：</p>
+<ul>
+<li><code>--z-period box</code>：MD 本身是三维周期的体相盒子。</li>
+<li><code>--z-period auto --trim-z 10</code>：去掉上下各 1 nm 的粗糙表面，把剩下的部分沿 z 叠起来。交界面是人为的：film-couplings 会报告 跨交界面的最短原子距离，小于 2.5 Å 时原子相撞，用 <code>--z-period &lt;Å&gt;</code> 给出更大的周期。</li>
+</ul>
+<p>film-kmc 自动识别 z 周期，给出 μ_zz 与 μ_zz / μ_面内。</p>
+<p>TOF：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat film-kmc --sites film_sites.csv --pairs film_cpl_calib_pairs.csv --lambda-json lam.json --tof-thickness 100 1000 --tof-fields 1e5 2.5e5 5e5 1e6 --out film_kmc</code></pre>
+<p>周期单元沿 z 重复到器件厚度，载流子在底部 1 nm 内产生，在顶部被收集。渡越时间按三种方式给出：平均渡越时间、收集一半电荷的时间 t½、双对数瞬态两条渐近线的交点 (弥散输运时实验通常用这个)。多个电场时拟合 Poole–Frenkel 斜率 γ。薄器件的 μ 偏高，因为载流子 还没有在态密度中弛豫；要与实验比较，就用实验的厚度。</p>
+<p>SCLC：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat film-kmc --sites film_sites.csv --pairs film_cpl_calib_pairs.csv --lambda-json lam.json --sclc-thickness 100 --eps-r 3.0 --sclc-barrier 0.2 --out film_kmc</code></pre>
+<p>程序先算 μ(F, n) 表 (考虑位点占据排斥的平均场主方程；能量无序时 μ 随载流子密度升高)，再解单载流子器件的漂移–扩散与泊松方程得到 J–V，最后像实验那样用 Mott–Gurney (斜率 ≈ 2 的区间) 与 Murgatroyd (高压部分) 提取迁移率。与实验比较时用这两个提取值，而不是 μ(F, n) 表。注意：</p>
+<ul>
+<li>ε_r 与接触势垒是假设值，要在文中写明。</li>
+<li>即使迁移率为常数，欧姆接触注入的载流子扩散也会使 Mott–Gurney 拟合偏高 10–30%，Murgatroyd 拟合会低估 γ。这是提取方法本身的 偏差，实验数据同样受影响。</li>
+</ul>
+<h3 id="t11-温度依赖-μt">温度依赖 μ(T)</h3>
+<pre><code>..\..\Tools\MobilisCLI.bat film-kmc --sites film_sites.csv --pairs film_cpl_calib_pairs.csv --lambda-json lam.json --temperatures 200 225 250 275 300 325 350 --out film_kmc</code></pre>
+<p>每个温度都求零场精确解。薄膜按“冻结”处理：位点能、J²、λ_out 都取 MD 温度下的值，只有速率和玻尔兹曼占据随温度变化。程序像 处理实验数据那样拟合：GDM 的 σ、相关无序的 σ、Arrhenius 活化能，以及三参数拟合 (极化子 + 无序)，并与计算的态密度宽度 σ 列在一起。实验文献常从 μ(T) 用 GDM 拟合出 σ，这样可以直接对比；但 GDM 的系数 (2/3)² 是针对 Miller–Abrahams 速率、无相关的 无序推出的，有重组能和空间相关时，拟合出的 σ 不等于态密度的真实宽度。低温时载流子集中到少数深位点，有效占据位点数小于 20 的温度点结果取决于薄膜大小，不参与拟合 (图中为空心点)。</p>
+<p>室温下有效占据位点数就小于 20 时 (σ 大于约 3 kT，400 个分子)，加 <code>--nondispersive</code>：程序在 300–1000 K 求解冻结的薄膜，取有效 占据位点数 ≥ 20 (<code>--nd-neff</code>) 的最低 5 个温度，用 ln μ = a − (2σ/3kT)² 拟合并外推到 <code>--temperature</code> 和 <code>--temperatures</code>， 得到大体系 (非色散) 极限的迁移率 (Lukyanov 和 Andrienko 2010；Mondal 等 2021 用同样的做法)。输出同时列出外推值和直接解。 外推跨度大 (例如从 550 K 外推到 300 K) 时结果依赖 GDM 的 1/T² 形式，只作为有限尺寸的估计，与直接解一起报告。</p>
+<p>2.0 起，室温下有效占据位点数小于 20 时 film-kmc 会自动做这一外推 (不必再加 <code>--nondispersive</code>)，并在最后给出一行 “结论”：μ 在直接解与外推值之间的区间。σ/kT 大于约 4 时 400 个分子的盒子里只有一两个有效占据位点，单个数值不收敛，与实验 比较时用这个区间。不想自动外推时加 <code>--no-auto-range</code>。界面中运行后在输出下方显示“迁移率结论”表。</p>
+<h2 id="t11-61-常见异常与处理">6.1 常见异常与处理</h2>
+<p>第 5 节的诊断与第 2–4 步的输出出现下面的特征时，先判断是“薄膜模型的问题”(帧数、尺寸、表面、电荷) 还是“真实的物理”， 再决定下一步。</p>
+<table>
+<thead>
+<tr class="header">
+<th>输出特征</th>
+<th>可能原因</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>客体上的平衡占据远大于掺杂比例 (例如 3 wt% 的客体占据 &gt; 50%)；site-disorder 报告的陷阱深度 &gt; 0</td>
+<td>客体的 HOMO (空穴) / LUMO (电子) 落在主体的能隙内，是载流子陷阱</td>
+<td>先核对是否真实：看 <code>lam.json</code> 与 site-disorder 输出中主客体的气相 / 固态 IP、EA 差，并与实验能级 (CV、UPS) 对照。确认是陷阱时，结果就是陷阱限制的迁移率，这本身是结论；需要看浓度依赖时，用不同 <code>--wt</code> 各做一个薄膜 (低浓度：孤立陷阱，μ 随浓度下降；高浓度：客体之间形成通路，μ 回升)。材料设计上，浅化陷阱要换能级更匹配的主体，降低浓度只减少陷阱数目</td>
+</tr>
+<tr class="even">
+<td>有效占据位点数 &lt; 20 (程序提示“集中在少数几个深位点”)</td>
+<td>薄膜太小，平衡占据由少数几个最深的位点决定</td>
+<td>① 检查这几个深位点是否是假象：在 <code>film_sites.csv</code> 中找到它们，看是否靠近上下表面 (增大 <code>--trim-z</code>)、是否构象异常、是否因为缺少 17–21 作业而用了内置电荷；② 加帧 (≥ 20 帧)：σ_static 中的 σ_dyn²/N_帧 部分随帧数减小，深尾变浅；③ 根本的办法是更大的薄膜 (<code>film-setup --n</code> 与 <code>--box</code> 加大)；④ 都做不到时报告结果并注明“有限尺寸，μ 由少数深位点决定”，μ(T) 拟合中这些温度点已自动去掉</td>
+</tr>
+<tr class="odd">
+<td>平衡能量明显低于高斯态密度的 −σ²/kT</td>
+<td>态密度有深尾 (非高斯)，或存在客体陷阱</td>
+<td>看客体的平衡占据；没有客体时检查 site-disorder 的位点能分布是否有离群值</td>
+</tr>
+<tr class="even">
+<td>最大连通簇只占平衡占据的一小部分</td>
+<td>近邻截断太小或 J 太小，网络没有渗流</td>
+<td>film-couplings 增大 <code>--cutoff</code>；检查校准后的 J 是否合理</td>
+</tr>
+<tr class="odd">
+<td>σ_static 偏大，帧数 &lt; 10</td>
+<td>σ_static 中仍含 σ_dyn²/N_帧</td>
+<td>用 20–50 帧、间隔 ≥ 10 ps (第 1 节)</td>
+</tr>
+<tr class="even">
+<td>外重组能 λ_out 的误差大</td>
+<td>帧数太少 (10 帧时方差的相对误差约 45%)</td>
+<td>加帧；报告 λ_out 时给出帧数</td>
+</tr>
+<tr class="odd">
+<td><code>film-lambda</code> 中四点法与简谐的内重组能相差很大</td>
+<td>软的非简谐模式 (扭转)</td>
+<td>以四点法为准，并在文中说明</td>
+</tr>
+<tr class="even">
+<td>σ_ΔE / (√2σ) 明显小于 1</td>
+<td>能量有空间相关，跳跃实际感受到的无序比 σ 小</td>
+<td>正常；用第 5 节的“打乱能量”对照量化空间相关的影响</td>
+</tr>
+<tr class="odd">
+<td>DFT 校准的 R² &lt; 0.8</td>
+<td>EHT 与 DFT 的轨道不对应 (前线轨道近简并、两个弱耦合的发色团)</td>
+<td>看程序的近简并提示；1 个和 2 个轨道都算，比较 R² (第 10.6 节)；增加 <code>--calib-pairs</code> 到 30；柔性分子用默认的 <code>--geometry auto</code></td>
+</tr>
+<tr class="even">
+<td>film-couplings 报告跨交界面的最短原子距离 &lt; 2.5 Å</td>
+<td><code>--z-period auto</code> 叠起来时原子相撞</td>
+<td>用 <code>--z-period &lt;Å&gt;</code> 给出更大的周期 (两步保持一致)</td>
+</tr>
+<tr class="odd">
+<td>μ_zz / μ_面内 很小 (≪ 0.1)</td>
+<td>分子平躺、π 堆积在面内，或交界面附近的耦合被截断</td>
+<td>与 Θ (教程 10) 对照判断是否真实；比较不同 <code>--trim-z</code>、<code>--z-period</code> 的结果</td>
+</tr>
+<tr class="even">
+<td>TOF 的 μ 随厚度减小而升高</td>
+<td>薄器件中载流子还没有在态密度中弛豫</td>
+<td>正常；与实验比较时用实验的厚度；弥散瞬态用两条渐近线的交点</td>
+</tr>
+<tr class="odd">
+<td>SCLC 的 Mott–Gurney 值比 μ(F, n) 表高 10–30%</td>
+<td>提取方法本身的偏差 (欧姆接触注入的扩散)</td>
+<td>正常；与实验比较时用提取值，并写明 ε_r 与接触势垒</td>
+</tr>
+<tr class="even">
+<td><code>--kmc</code> 的结果与精确解不一致</td>
+<td>平衡占据只在少数位点上，KMC 统计误差被低估</td>
+<td>以精确解为准 (程序会提示)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="t11-7-结果文件">7 结果文件</h2>
+<table>
+<thead>
+<tr class="header">
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>film_sites.csv</code></td>
+<td>帧、残基、分子、质心、各态位点能</td>
+</tr>
+<tr class="even">
+<td><code>film.json</code>、<code>film.png</code></td>
+<td>σ (静态 / 动态 / 分项)、C(r)、σ_ΔE</td>
+</tr>
+<tr class="odd">
+<td><code>film_cpl_pairs.csv</code> / <code>film_cpl_calib_pairs.csv</code></td>
+<td>帧、i、j、镜像、质心矢量、最短距离、J_h、J_e (meV)</td>
+</tr>
+<tr class="even">
+<td><code>lam.json</code></td>
+<td>内重组能 (四点 / 简谐、量子 / 经典)、ħω_eff、外重组能、气相 IP / EA</td>
+</tr>
+<tr class="odd">
+<td><code>film_kmc.json</code></td>
+<td>迁移率张量、电场依赖、对照、诊断、TOF 与 SCLC 结果</td>
+</tr>
+<tr class="even">
+<td><code>film_kmc_tof.png</code>、<code>film_kmc_sclc.png</code></td>
+<td>瞬态光电流、J–V 曲线与 Mott–Gurney 拟合</td>
+</tr>
+<tr class="odd">
+<td><code>film_kmc_mu_n.csv</code>、<code>film_kmc_mu_n_profile.csv</code></td>
+<td>(v1.70) μ 随载流子密度 n 与电场 F 的表 (<code>--sclc-fracs</code> 改密度网格)，以及最高电压下器件内的 n(x)、F(x)、μ(x)；平均场近似，n/N 超过约 0.05 只作趋势参考</td>
+</tr>
+<tr class="even">
+<td><code>film_kmc_muT.png</code></td>
+<td>ln μ 对 1/T² 与 GDM 拟合</td>
+</tr>
+</tbody>
+</table>
+<h2 id="t11-8-一键批处理">8 一键批处理</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-workflow --gro eq_frames.gro --species HST=jobs\mCBP GST=jobs\EMT1 --z-period auto --trim-z 10 --frames 20 --tof-thickness 100 1000 --tof-fields 1e5 5e5 1e6 --sclc-thickness 100 --jobs 32 --outdir film_run</code></pre>
+<p>写出 <code>film_run\run_film.bat</code> (GBK 编码、CRLF 换行)，内容是第 2–6 步的四条命令。已有结果文件的步骤自动跳过，要重算某一步就删掉 它的结果文件；日志写入 <code>film_workflow.log</code>。DFT 校准 (第 3 节) 需要先算二聚体，不在批处理里。</p>
+<h2 id="t11-9-耗时参考-2-核实测32-核服务器上更快">9 耗时参考 (2 核实测，32 核服务器上更快)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>实测</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>site-disorder，含极化 (R = 20 Å，r_dd = 10 Å)</td>
+<td>约 1 s / 分子 / 帧 (约 2500 个原子的团簇)</td>
+</tr>
+<tr class="even">
+<td>site-disorder，仅永久电荷</td>
+<td>约 0.006 s / 分子 / 帧</td>
+</tr>
+<tr class="odd">
+<td>film-couplings (48 原子的分子)</td>
+<td>约 0.012 s / 对</td>
+</tr>
+<tr class="even">
+<td>film-kmc 精确解 + 对照 (1 万个位点)</td>
+<td>约 10 s；每个电场点约 1.5 s</td>
+</tr>
+<tr class="odd">
+<td>TOF (约 1.6 万个位点，含瞬态)</td>
+<td>约 40 s</td>
+</tr>
+</tbody>
+</table>
+<p>1000 个分子、10 帧的薄膜，含极化的位点能单进程约 3 h；用 <code>--jobs</code> 并行时大致按核数缩短 (2 核实测 2.1 倍；32 核未实测)。 其余步骤合计在一小时以内。</p>
+<h2 id="t11-检查点">检查点</h2>
+<p>这一篇没有演示文件。完成一个薄膜后，用下面几条判断结果是否可以放进论文：</p>
+<table>
+<thead>
+<tr class="header">
+<th>检查</th>
+<th>可以接受</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>帧数</td>
+<td>site-disorder 与 film-couplings 都用 ≥ 20 帧，间隔 ≥ 10 ps</td>
+</tr>
+<tr class="even">
+<td>分子序号</td>
+<td>第 2、3 步的 <code>--z-period</code>、<code>--trim-z</code>、<code>--frames</code> 完全相同 (否则两个 CSV 的分子序号对不上)</td>
+</tr>
+<tr class="odd">
+<td>DFT 校准</td>
+<td>空穴、电子的 R² ≥ 0.8，参照对 ≥ 15 个</td>
+</tr>
+<tr class="even">
+<td>诊断</td>
+<td>有效占据位点数 ≥ 20；最大连通簇占平衡占据的大部分</td>
+</tr>
+<tr class="odd">
+<td>对照</td>
+<td>去掉能量无序的对照 μ 通常高于正式结果 (能量无序降低迁移率)；反过来时检查位点能；打乱能量的对照与正式结果的差别说明空间相关的作用</td>
+</tr>
+<tr class="even">
+<td>与实验</td>
+<td>TOF 用实验厚度、SCLC 用 Mott–Gurney / Murgatroyd 的提取值；同时报告 σ 与 GDM 拟合的 σ (第 6 节温度依赖)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="t11-10-实际操作清单一个材料从头算到迁移率">10 实际操作清单：一个材料从头算到迁移率</h2>
+<p>这一节按实际操作的顺序写，以 CBP 的 400 分子体相玻璃为例；换成别的分子，只把 <code>CBP</code> 换成自己的名字。每一步都写了要检查 什么，检查不过就先不要往下走。本节的流程就是论文中 TAPC、NPB、mCP、CBP、MTDATA 用的流程。</p>
+<h3 id="t11-100-文件夹与路径">10.0 文件夹与路径</h3>
+<ul>
+<li>每个材料一个文件夹，例如 <code>E:\MD\CBP</code>。<strong>路径只用英文，不要有空格</strong> (Mobilis、GROMACS 和 bat 文件都会出错)；不要放在 桌面上带空格的文件夹里。</li>
+<li>起始结构 <code>CBP.pdb</code> 放在 <code>E:\MD\CBP</code>。以后的子文件夹都由命令自动生成：<code>E:\MD\CBP\CBP\</code> (Gaussian 作业)、 <code>E:\MD\CBP\bulk_CBP_400\</code> (体相 MD 与全部输运计算)。</li>
+<li>源码包 <code>tools</code> 文件夹里的 <code>flat_jobs.py</code> 和 <code>restore_jobs.py</code> 复制一份到 <code>E:\MD\CBP</code> (第 10.5 步用)。</li>
+</ul>
+<h3 id="t11-101-单分子-gaussian-作业">10.1 单分子 Gaussian 作业</h3>
+<pre><code>..\..\Tools\MobilisCLI.bat batch1-gen E:\MD\CBP\CBP.pdb --name CBP --transport --nproc 32 --mem 40GB --newline lf --outdir E:\MD\CBP</code></pre>
+<p>前线轨道近简并的分子 (两三个弱耦合的单元，如 mCP、MTDATA) 加 <code>--xqc</code>：离子作业 (04、05、08、09、20、21) 的 SCF 会在 几个单元之间振荡，默认的 DIIS 走满 128 圈报 <code>Convergence failure</code>；<code>scf=xqc</code> 在 DIIS 不收敛时自动改用二次收敛法，能正常 收敛的作业不受影响。拿不准时也可以加。</p>
+<p>写出 11 个输入 (B3LYP-D3BJ/6-31G(d))。后面的作业通过 <code>%oldchk</code> 读前面的 chk，所以<strong>必须放在同一个文件夹、按顺序提交</strong>：</p>
+<ol type="1">
+<li>先跑 01；</li>
+<li>01 结束后跑 04、05、08、09、12、17、20、21；</li>
+<li>04 结束后跑 10，05 结束后跑 11。</li>
+</ol>
+<p>结束后在节点上把 01、04、05 转成 fchk，其余作业只要 log：</p>
+<pre><code>formchk CBP_01_S0_optfreq.chk CBP_01_S0_optfreq.fchk
+formchk CBP_04_cation_optfreq.chk CBP_04_cation_optfreq.fchk
+formchk CBP_05_anion_optfreq.chk CBP_05_anion_optfreq.fchk</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>作业</th>
+<th>拷回本机</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01</td>
+<td>log + fchk</td>
+<td>力场 (ff-build、bulk-setup)、film-lambda 的 Hessian</td>
+</tr>
+<tr class="even">
+<td>04、05</td>
+<td>log + fchk</td>
+<td>film-lambda 的模式分解</td>
+</tr>
+<tr class="odd">
+<td>08–12、17、20、21</td>
+<td>log</td>
+<td>四点法能量、极化率、三个电荷态的 CHELPG 电荷</td>
+</tr>
+</tbody>
+</table>
+<p>chk 都不用拷回；但同一材料的作业全部结束之前，01、04、05 的 chk 不能删。</p>
+<p><strong>01 结束后先检查，再做下一步</strong>：</p>
+<ul>
+<li>两次 <code>Normal termination</code> (优化 + 频率)，频率里没有负值 (虚频)。</li>
+<li>结构合理 (例如咔唑–苯二面角约 50°；手绘结构往往太平)。</li>
+<li>前线轨道是否近简并：看 log 最后一组 <code>Alpha occ. / virt. eigenvalues</code>，HOMO 与 HOMO−1、LUMO 与 LUMO+1 的间隔。间隔只有 几十 meV (例如 mCP：25 / 4 meV) 时第 10.4 步用 2 个轨道；几百 meV (例如 CBP：181 / 463 meV) 时 1 个轨道就够。两种都算， 最后由 DFT 校准的 R² 决定。</li>
+</ul>
+<h3 id="t11-102-力场">10.2 力场</h3>
+<p>体相 MD 用 GROMACS，需要每种分子的 itp。最简单的做法是由优化结构直接生成，电荷取自 Gaussian 的 CHELPG 作业：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat ff-build E:\MD\CBP\CBP\CBP_01_S0_optfreq.fchk --name CBP --charges E:\MD\CBP\CBP\CBP_17_S0_chelpg.log --out E:\MD\CBP\ff</code></pre>
+<p>把 <code>ff</code> 文件夹中的 itp 复制为 <code>E:\MD\CBP\CBP.itp</code>，核对总电荷、原子数和原子顺序。</p>
+<p>另一条路线是先由波函数算 CHELPG 电荷，再用拓扑程序由 Hessian 拟合键和键角。两步的按键如下。</p>
+<table>
+<thead>
+<tr class="header">
+<th>输入</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>E:\MD\CBP\CBP\CBP_01_S0_optfreq.fchk</code></td>
+<td>载入 01 的波函数</td>
+</tr>
+<tr class="even">
+<td><code>7</code></td>
+<td>Population analysis and calculation of atomic charges</td>
+</tr>
+<tr class="odd">
+<td><code>12</code></td>
+<td>CHELPG ESP fitting atomic charge</td>
+</tr>
+<tr class="even">
+<td><code>1</code></td>
+<td>用默认设置开始计算 (中性分子，总电荷 0)</td>
+</tr>
+<tr class="odd">
+<td><code>y</code></td>
+<td>导出 <code>CBP_01_S0_optfreq.chg</code></td>
+</tr>
+</tbody>
+</table>
+<p>用记事本打开 .chg：每行“元素 x y z 电荷”，行数等于原子数，电荷有 8 位以上小数。</p>
+<table>
+<thead>
+<tr class="header">
+<th>输入</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>CBP_01_S0_optfreq.mol2</code></td>
+<td>载入结构</td>
+</tr>
+<tr class="even">
+<td><code>7</code>，再 <code>10</code></td>
+<td>读入 <code>CBP_01_S0_optfreq.chg</code>；<strong>确认显示的电荷不是 0</strong> (是 0 说明没读进去)</td>
+</tr>
+<tr class="odd">
+<td><code>0</code></td>
+<td>返回主菜单</td>
+</tr>
+<tr class="even">
+<td><code>2</code></td>
+<td>导出 .gro</td>
+</tr>
+<tr class="odd">
+<td><code>1</code></td>
+<td>生成拓扑</td>
+</tr>
+<tr class="even">
+<td><code>2</code></td>
+<td>原子类型：GAFF</td>
+</tr>
+<tr class="odd">
+<td><code>7</code></td>
+<td>键、键角从 Hessian 拟合 (modified Seminario)，其余取 GAFF 库</td>
+</tr>
+<tr class="even">
+<td><code>E:\MD\CBP\CBP\CBP_01_S0_optfreq.fchk</code></td>
+<td>Hessian 来源</td>
+</tr>
+<tr class="odd">
+<td>回车、回车</td>
+<td>默认的 .top、.itp 路径</td>
+</tr>
+</tbody>
+</table>
+<p>生成的 itp 复制为 <code>E:\MD\CBP\CBP.itp</code>。<strong>检查 itp</strong>：</p>
+<ul>
+<li><code>[ atoms ]</code> 的电荷总和为 0，原子数与化学式一致，原子顺序与 01 作业一致。</li>
+<li><code>[ bonds ]</code>、<code>[ angles ]</code> 每行注释都是 <code>mSeminario method</code>；<code>[ dihedrals ]</code> 是 <code>prebuilt</code> (少数反常二面角为 <code>guess</code>，正常)。</li>
+<li>原子类型合理：三芳胺 N 为 <code>nh</code>，咔唑 N 为 <code>na</code>，甲基为 <code>c3</code>/<code>hc</code> (甲基转动的二面角势垒为 0，是 GAFF 原值)。</li>
+</ul>
+<h3 id="t11-103-400-分子体相玻璃">10.3 400 分子体相玻璃</h3>
+<pre><code>..\..\Tools\MobilisCLI.bat bulk-setup --itp E:\MD\CBP\CBP.itp --geom E:\MD\CBP\CBP\CBP_01_S0_optfreq.fchk --n 400 --T 300 --T-melt 600 --rho0 0.3 --melt-ps 1000 --cool-ps 3000 --prod-ps 2000 --seed 2 --outdir E:\MD\CBP\bulk_CBP_400
+..\..\Tools\MobilisCLI.bat bulk-run E:\MD\CBP\bulk_CBP_400</code></pre>
+<ul>
+<li>600 K 熔融，3 ns 降到 300 K (100 K/ns)，300 K 生产 2 ns。中断后同一条 <code>bulk-run</code> 接着算。</li>
+<li>开始时自动测速约 40 秒选线程数，太慢会停下提醒；要固定线程数就加 <code>--nt 32</code>。</li>
+<li>在另一台电脑上算：<code>job-pack --md E:\MD\CBP\bulk_CBP_400 --out E:\MD\CBP\job --zip</code>，拷过去先运行 <code>1_check.bat</code>，再运行 <code>2_run.bat</code>；末尾 20 帧会自动取好（<code>--frames</code>、<code>--frame-ps</code>）。</li>
+<li>结束后看 <code>bulk.json</code>：300 K 密度与 Tg。MD 的 Tg 比 DSC 高约 100 K，是降温速率太快的正常结果。</li>
+<li>生产段每 10 ps 存一帧。取最后 200 ps 的 21 帧 (bulk-run 不自动生成这个文件)：</li>
+</ul>
+<pre><code>cd /d E:\MD\CBP\bulk_CBP_400
+echo 0 | gmx trjconv -s prod.tpr -f prod.xtc -o bulk_frames.gro -b 1800</code></pre>
+<p>所有材料用同一条命令；下一步 site-disorder 的输出第一行应显示 21 frames。</p>
+<h3 id="t11-104-位点能转移积分重组能">10.4 位点能、转移积分、重组能</h3>
+<p>在 <code>E:\MD\CBP\bulk_CBP_400</code> 中依次运行 (输出重定向到 txt 时，txt 要等程序结束才有内容)：</p>
+<pre><code>..\..\Tools\MobilisCLI.bat site-disorder --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --z-period box --mode full --radius 20 --out cbpbulk
+..\..\Tools\MobilisCLI.bat film-couplings --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --z-period box --orbitals 2 --out cbpbulk_cpl
+..\..\Tools\MobilisCLI.bat film-couplings --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --z-period box --orbitals 1 --out cbpbulk_cplh1
+..\..\Tools\MobilisCLI.bat film-lambda --species CBP=E:\MD\CBP\CBP --sites cbpbulk_sites.csv --pairs cbpbulk_cpl_pairs.csv --out cbpbulk_lambda
+..\..\Tools\MobilisCLI.bat film-kmc --sites cbpbulk_sites.csv --pairs cbpbulk_cpl_pairs.csv --lambda-json cbpbulk_lambda.json --carriers hole electron --temperatures 200 225 250 275 300 325 350 --tof-thickness 100 --tof-fields 2e5 4e5 --out cbpbulk_kmc_eht</code></pre>
+<ul>
+<li><code>--species CBP=E:\MD\CBP\CBP</code> 指向 Gaussian 作业文件夹：参考结构、三个电荷态的 CHELPG 电荷、极化率都从这里读。</li>
+<li><code>--species</code> 等号左边是 MD 中的<strong>残基名</strong>：bulk-setup 会打印出来，也写在 <code>bulk.json</code> 的 <code>names</code> 里。v1.98.3 起， itp 中的分子名 <code>CBP_01_S0_optfreq</code> 对应残基名 <code>CBP</code> (去掉作业后缀，最多 5 个字符，MTDATA 为 <code>MTDAT</code>)； v1.98.2 及更早版本生成的体相、薄膜取前 5 个字符，是 <code>CBP_0</code>。名字不对时程序会列出帧中实际的残基名。</li>
+<li>柔性分子自动用 MD 坐标 (输出中有 “MD coordinates used”)，不要加 <code>--geometry qm</code>。</li>
+<li>1 个轨道和 2 个轨道的两次 film-couplings 给出顺序相同的近邻对，同一批 DFT 二聚体可以分别校准两者。</li>
+<li>film-lambda 报告“虚频 (结构未到极小点)”时，只影响简谐的量子 / 经典拆分，四点法的 λ 不受影响；在文中注明即可。</li>
+<li>最后一条是未校准的迁移率，先看量级。</li>
+</ul>
+<h3 id="t11-105-校准二聚体与构象单点-学校节点">10.5 校准二聚体与构象单点 (学校节点)</h3>
+<pre><code>..\..\Tools\MobilisCLI.bat film-couplings --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --z-period box --orbitals 2 --pairs cbpbulk_cpl_pairs.csv --export-dimers cbp_dimers --calib-pairs 20 --level &quot;B3LYP/6-31G(d)&quot; --nproc 32 --mem 40GB --out cbp_export
+..\..\Tools\MobilisCLI.bat site-conf --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --export cbp_conf --n-conf 12 --repeat-frames 4 --level &quot;wB97XD/6-31G(d)&quot; --nproc 32 --mem 40GB</code></pre>
+<p>导出的作业分散在 <code>pair_xxxxx/</code> 和 <code>conf_xxx/</code> 子文件夹里，作业名也重复 (dimer_A、neutral…)。先平铺成一个文件夹再上传 (<code>flat_jobs.py</code>、<code>restore_jobs.py</code> 在 App\tools 中，复制到材料文件夹)：</p>
+<pre><code>python E:\MD\CBP\flat_jobs.py E:\MD\CBP\bulk_CBP_400 E:\MD\CBP\CBP_gaussian_flat cbp_dimers cbp_conf</code></pre>
+<p>第 10.1 节用了 <code>--xqc</code> 的分子，这里也加 <code>--xqc</code>：给 144 个构象作业的路由行加上 <code>scf=xqc</code> (已有的 <code>scf=</code> 选项保留并合并， 例如 <code>scf=(tight,xqc)</code>)；MD 构象偏离极小点，离子 SCF 比单分子作业更容易振荡。二聚体作业是中性的，不改。</p>
+<p>得到 <code>dimers\D001–D060.gjf</code> (20 对 × A、B、AB) 和 <code>conformers\C001–C144.gjf</code> (48 个构象 × 中性、阳离子、阴离子)，每个作业一个 文件、各自的 %chk 名、LF 换行，<code>job_map.csv</code> 记录每个作业原来的位置。二聚体作业结束后在节点上：</p>
+<pre><code>for f in D*.chk; do formchk $f ${f%.chk}.fchk; done</code></pre>
+<p>拷回 <code>dimers\*.log</code>、<code>dimers\*.fchk</code>、<code>conformers\*.log</code> (二聚体必须有 fchk，投影法要读轨道系数；构象只要 log)，然后：</p>
+<pre><code>python E:\MD\CBP\restore_jobs.py E:\MD\CBP\CBP_gaussian_flat E:\MD\CBP\bulk_CBP_400</code></pre>
+<p>最后列出缺失和没有正常结束的作业；有缺失时补算后再运行一次。</p>
+<h3 id="t11-106-校准构象项迁移率">10.6 校准、构象项、迁移率</h3>
+<pre><code>..\..\Tools\MobilisCLI.bat film-couplings --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --orbitals 2 --pairs cbpbulk_cpl_pairs.csv --calibrate cbp_dimers --out cbpbulk_cplcal
+..\..\Tools\MobilisCLI.bat film-couplings --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --orbitals 1 --pairs cbpbulk_cplh1_pairs.csv --calibrate cbp_dimers --out cbpbulk_cplh1cal
+..\..\Tools\MobilisCLI.bat site-conf --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --calibrate cbp_conf --conf-model auto --seed 0 --sites cbpbulk_sites.csv --out cbpbulk_conf_s0
+..\..\Tools\MobilisCLI.bat film-kmc --sites cbpbulk_conf_s0_sites.csv --pairs cbpbulk_cplcal_pairs.csv --lambda-json cbpbulk_lambda.json --carriers hole --temperatures 200 225 250 275 300 325 350 --tof-thickness 100 --tof-fields 2e5 4e5 --out cbpbulk_kmc_conf</code></pre>
+<ul>
+<li><code>--orbitals</code> 必须与 <code>--pairs</code> 文件的轨道数一致，否则报 CPL_ORB_MISMATCH。</li>
+<li>参照对少于 20 个是正常的：|J_DFT| ≤ 1 meV 的对不参与拟合。比较两种轨道数的 R²，取 R² 高的那个用于迁移率。</li>
+<li>site-conf 的 <code>auto</code>：EHT 能级与 DFT 电离能的映射 R² ≥ 0.5 时用映射 (与种子无关)；否则用 DFT 构象的静态 σ 抽高斯偏移 (<code>--seed</code> 换几个种子看离散)。也可以用 <code>--conf-model gauss</code> 作为上限对照。</li>
+<li>环境中的构象项 (2.0)：导出构象单点时加 <code>--embed 15</code> (同时写出嵌入点电荷的单点)，算完后加 <code>--conf-source env</code>。 程序用嵌入单点的 IP 减去 site-disorder 对同一分子、同一帧算出的静电与诱导位移，剩下的才是薄膜中实际起作用的构象项 (被邻居屏蔽)，并列出气相与薄膜中的静态 σ。TAPC 的气相静态 σ 66 meV 在嵌入单点中只有 27 meV，气相值 (<code>gas</code>，默认) 可看作上限、<code>env</code> 看作更接近薄膜的估计。嵌入用的点电荷不极化，所以 <code>env</code> 中仍含少量诱导误差。</li>
+<li>盒子太小 (σ/kT &gt; 4) 时用 film-network 估计大体系极限，并在大网络上算 μ(T)，得到不受有限尺寸影响的 GDM σ 与 E_a (<code>--lambda-json</code> 直接取 film-lambda 的 λ 与 λ_out；不给时 λ_out 默认 0.1 eV，通常偏大)：</li>
+</ul>
+<pre><code>..\..\Tools\MobilisCLI.bat site-conf --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --calibrate cbp_conf --conf-source env --conf-model gauss --seed 0 --sites cbpbulk_sites.csv --out cbpbulk_confenv_s0
+..\..\Tools\MobilisCLI.bat film-network --sites cbpbulk_conf_s0_sites.csv --pairs cbpbulk_cplcal_pairs.csv --lambda-json cbpbulk_lambda.json --carriers hole --sizes 1,2,3 --seeds 3 --temperatures 250 275 300 325 350 --out cbpbulk_net</code></pre>
+<ul>
+<li><p>误差范围 (2.26.4)：film-kmc 和 film-network 默认在迁移率后面给出 95% 数值误差范围。它只包含计算本身的统计误差 (σ 的取样、随机网络、 盒子尺寸)，不是与实验的误差。提示“还没有算够”时加大 <code>--sizes</code> 或 <code>--seeds</code>；提示“只能看数量级”时不要用来给相近的材料排序。 不同形貌之间的差别用 film-ensemble 比较。</p></li>
+<li><p>分子内跳跃单元 (2.1)：TAPC 这类由两个弱耦合单元组成的分子，先看载流子是否定域在一个单元上。film-units 自动在 sp³ 碳处拆分， 报告定域在一个单元上的分子比例；≥ 50% 时用它输出的单元位点与近邻对计算迁移率 (λ 与原来相同)，否则保持整个分子为一个位点。 CBP 没有 sp³ 碳，自动拆分会提示只有一个单元，这时不需要这一步。下面以 TAPC 为例：</p></li>
+</ul>
+<pre><code>..\..\Tools\MobilisCLI.bat film-units --gro bulk_frames.gro --species TAPC=E:\MD\TAPC\TAPC --frames 0 --units TAPC=auto --sites tapcbulk_sites.csv --pairs tapcbulk_cplcal_pairs.csv --carriers hole --z-period box --out tapcbulk_units
+..\..\Tools\MobilisCLI.bat film-kmc --sites tapcbulk_units_sites.csv --pairs tapcbulk_units_pairs.csv --lambda-json tapcbulk_lambda.json --carriers hole --temperatures 200 225 250 275 300 325 350 --out tapcbulk_kmc_units</code></pre>
+<ul>
+<li>构象项的可靠性 (2.2)：site-conf 的 <code>--calibrate</code> 输出最后有“构象样本”一行：静态 σ 的自举 68% 区间与标准误差，以及标准误差降到 10 meV (<code>--sampling-target</code>) 大约需要多少个分子。12 个分子时标准误差通常 20–35 meV；样本不足时用 <code>--extend-molecules</code> 在同一导出 文件夹里按 EHT 分布的空缺补新分子 (每个 <code>--repeat-frames</code> 帧，已算完的作业不变)。<code>--relax</code> 同时导出局部弛豫作业 (中性分子只优化 键长键角、可转动键的二面角冻结在 MD 值，离子在该几何上算单点)，用 <code>--conf-source relax</code> 读取，可去掉力场键长带来的噪声。 <code>--conf-polarize</code> 让每个构象用自己的离子电荷分布，在可极化环境中重算能量 (新导出的单点自带 ESP 电荷)：</li>
+</ul>
+<pre><code>..\..\Tools\MobilisCLI.bat site-conf --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --export cbp_conf --extend-molecules 12 --repeat-frames 4 --relax --out cbpbulk_conf_more
+..\..\Tools\MobilisCLI.bat site-conf --gro bulk_frames.gro --species CBP=E:\MD\CBP\CBP --frames 0 --calibrate cbp_conf --conf-source relax --conf-polarize --conf-model gauss --seed 0 --sites cbpbulk_sites.csv --out cbpbulk_confrlx_s0</code></pre>
+<ul>
+<li>单元的重组能与诱导能 (2.3)：电荷定域在一个单元上时，单元的 λ 比整分子 λ 大 (DFT 离子若离域在两个单元上，约为 2 倍)，邻居的极化 也更强。<code>--unit-lambda TAPC=中性freq输出,阳离子freq输出</code> 由整分子 λ 的原子分解按各单元上的离子电荷换算 (需要 <code>--lambda-json</code>)， 也可直接给值 <code>TAPC=0.20,0.21</code>；<code>--induction</code> 把定域电荷的诱导能计入单元位点能 (每帧每个分子一次团簇计算，400 分子一帧约 10 分钟)。 写出的 <code>_lambda.json</code> 直接给 film-kmc：</li>
+</ul>
+<pre><code>..\..\Tools\MobilisCLI.bat film-units --gro bulk_frames.gro --species TAPC=E:\MD\TAPC\TAPC --frames 1 --units TAPC=auto --sites tapcbulk_sites.csv --pairs tapcbulk_cplcal_pairs.csv --carriers hole --z-period box --induction --unit-lambda TAPC=TAPC_01_S0_optfreq.log,TAPC_04_cation_optfreq.log --lambda-json tapcbulk_lambda.json --out tapcbulk_unitsl
+..\..\Tools\MobilisCLI.bat film-kmc --sites tapcbulk_unitsl_sites.csv --pairs tapcbulk_unitsl_pairs.csv --lambda-json tapcbulk_unitsl_lambda.json --carriers hole --temperatures 200 225 250 275 300 325 350 --out tapcbulk_kmc_unitsl</code></pre>
+<ul>
+<li>再分别跑“校准、无构象项”(<code>--sites cbpbulk_sites.csv</code>) 和电子 (<code>--carriers electron</code>，电子没有构象项时用原位点能)，就是论文表中的几列。</li>
+</ul>
+<h3 id="t11-107-耗时-双路-amd-epyc-7c13-工作站npb-400-分子实测">10.7 耗时 (双路 AMD EPYC 7C13 工作站，NPB 400 分子实测)</h3>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>体相 MD (3.1 万原子，7 ns，32 线程)</td>
+<td>15.8 h (分子原子数越多越慢：52 原子约 13 h，109 原子约 22 h)</td>
+</tr>
+<tr class="even">
+<td>site-disorder (21 帧，8400 个位点能，16 进程)</td>
+<td>33 min</td>
+</tr>
+<tr class="odd">
+<td>film-couplings (5.4 万对，EHT)</td>
+<td>77 min</td>
+</tr>
+<tr class="even">
+<td>film-lambda</td>
+<td>15 s</td>
+</tr>
+<tr class="odd">
+<td>film-kmc (两种载流子，零场、电场、两个 TOF 器件)</td>
+<td>约 5 min</td>
+</tr>
+<tr class="even">
+<td>Gaussian：每种材料约 11 + 60 + 144 个作业</td>
+<td>节点上并行，与 MD 同时进行</td>
+</tr>
+</tbody>
+</table>
+<p>一个材料的 01、17 作业结束、力场做好后就可以开始 MD；MD 运行的十几个小时里，其余 Gaussian 作业在节点上跑完。</p>
+<h3 id="t11-108-实际遇到过的错误">10.8 实际遇到过的错误</h3>
+<table>
+<thead>
+<tr class="header">
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GROMACS / bat 报找不到文件</td>
+<td>路径有空格或中文</td>
+<td>移到 <code>E:\MD\分子名</code> 这样的路径</td>
+</tr>
+<tr class="even">
+<td>程序还在运行，txt 却是空的</td>
+<td><code>&gt; 文件 2&gt;&amp;1</code> 的输出要等程序结束才写入</td>
+<td>正常，等程序结束</td>
+</tr>
+<tr class="odd">
+<td>CPL_ORB_MISMATCH</td>
+<td><code>--orbitals</code> 与 pairs 文件的轨道数不一致</td>
+<td>1 轨道的 pairs 用 <code>--orbitals 1</code>，2 轨道的用 <code>--orbitals 2</code></td>
+</tr>
+<tr class="even">
+<td>校准的参照对少于 20</td>
+<td>J_DFT 绝对值 ≤ 1 meV 的对不参与拟合</td>
+<td>正常；不是二聚体没算完</td>
+</tr>
+<tr class="odd">
+<td>film-lambda：2 imaginary frequencies</td>
+<td>01 / 04 / 05 结构不在极小点</td>
+<td>四点法 λ 不受影响；只影响简谐拆分，文中注明</td>
+</tr>
+<tr class="even">
+<td>site-disorder 的 σ 虚高几百 meV，程序警告</td>
+<td>柔性分子强制用了 <code>--geometry qm</code></td>
+<td>去掉该选项 (默认 auto 用 MD 坐标)</td>
+</tr>
+<tr class="odd">
+<td>restore_jobs.py 列出缺失作业</td>
+<td>节点上作业失败或没拷回</td>
+<td>补算、拷回后再运行一次</td>
+</tr>
+<tr class="even">
+<td>Gaussian：<code>Convergence failure -- run terminated</code> (离子作业，SCF 走满 128 圈)</td>
+<td>前线轨道近简并，多出的电子 / 空穴在几个单元之间振荡</td>
+<td>路由行加 <code>scf=xqc</code> 后重交 (batch1-gen、flat_jobs.py 的 <code>--xqc</code>)</td>
+</tr>
+<tr class="odd">
+<td>Gaussian 优化：能量在两个值之间逐步交替，几百步不收敛</td>
+<td>离子的电子态在几个单元之间切换，势能面不连续</td>
+<td>停掉；从当前 chk 用 <code>opt=(calcfc,maxstep=10) geom=check guess=read scf=xqc</code> 继续 (路由行后面要有空行)</td>
+</tr>
+<tr class="even">
+<td>site-disorder：none of the residue names given in --species …</td>
+<td><code>--species</code> 的名字不是 MD 中的残基名</td>
+<td>用程序列出的残基名 (bulk.json 的 <code>names</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>'gmx' 不是内部或外部命令</code></td>
+<td>GROMACS 不在 PATH 中</td>
+<td>写全路径，例如 <code>E:\gromacs2026\bin\gmx.exe</code></td>
+</tr>
+</tbody>
+</table>
+</article><article id="t12" style="margin-bottom:24px"><h1 id="t12-12-示例案例-mcp非晶主体的空穴迁移率与实验对比">12 示例案例 mCP：非晶主体的空穴迁移率与实验对比</h1>
+<blockquote>
+<p><strong>前置</strong>：教程 01 (安装)。薄膜流程的背景见教程 11，重组能见教程 03。 <strong>外部程序</strong>：不需要。案例附带了需要 GROMACS (🟡) 和 Gaussian (🔴) 的步骤的结果，其余各步都是 🟢。想自己重做那几步时， 命令也都写在下面。 <strong>两个版本</strong> (2.26.2 起)：<strong>演示版</strong>从手绘结构出发，在 4 核电脑上约 20 分钟跑完 (第 2–9 节)；<strong>正式版</strong>用案例附带的 生产级输入 (40 帧平衡 MD、DFT 四点法 λ、二聚体校准的耦合、分布多极的 σ)，按 TOF 实验条件与实验逐点比较 (第 11 节)， 软件内步骤约 10 分钟。</p>
+</blockquote>
+<p>mCP (1,3-双(9-咔唑基)苯，C30H20N2) 是蓝光磷光和 TADF 器件里常用的宽带隙主体，在器件中是<strong>非晶薄膜</strong>。这个案例从一个 手绘、没有优化的结构出发，走完“分子 → 力场 → 非晶体相 → 转移积分 → 能量无序 → 迁移率”，最后和实测值放在一起。 它也是一个模板：把文件换成自己的分子，同样的命令就能用。</p>
+<blockquote>
+<p><strong>关于晶体</strong>：早先测试 mCP 时用过一个人工搭的 P1 晶胞 (每胞一个分子，密度 0.85 g/cm³，远低于真实值)，只用来检查晶体 相关命令能不能跑，数值没有物理意义，所以没有放进案例。mCP 在器件里是非晶的，案例因此用非晶体相 MD。要算真实晶体， 请从晶体结构数据库取 CIF，按教程 02 进行。</p>
+</blockquote>
+<h2 id="t12-0-三条命令跑完整个案例">0 三条命令跑完整个案例</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh case open mcp
+cd mcp_case
+..\..\Tools\MobilisCLI.bat --lang zh case run mcp --dir .
+..\..\Tools\MobilisCLI.bat --lang zh case compare mcp --dir .</code></pre>
+<ul>
+<li><code>case open</code> 把案例复制到 <code>mcp_case</code> 文件夹 (<code>--to</code> 指定别的位置)，并列出全部步骤和每步的命令。</li>
+<li><code>case run</code> 依次运行全部 🟢 步骤；<code>--only cpl,sd</code> 只运行其中几步，<code>--quiet</code> 不显示各步输出。</li>
+<li><code>case compare</code> 读取文件夹中的结果，与 <code>bench-ref --dataset exp4</code> 中 mCP 的实测值并列；还没有结果时用案例附带的参考结果 (也可以加 <code>--reference</code> 直接看)。<code>--out mcp_results</code> 同时写出 <code>bench-ref --results</code> 能读的 csv。</li>
+<li><code>case list</code> 列出全部案例，<code>case info mcp</code> 只列步骤不复制。</li>
+<li><code>--track formal</code> 换成正式版：<code>case run mcp --dir . --track formal</code> 运行正式版的软件内步骤，<code>case compare mcp --dir . --track formal</code> 按 TOF 条件逐点对比 (见第 11 节)；不加时是演示版，<code>case info mcp --track all</code> 列出两个版本的全部步骤。</li>
+</ul>
+<p><strong>图形界面</strong>：文件 → 打开示例案例… (或首页“mCP 薄膜 · 与实验对比”、帮助 → 示例案例)。选好文件夹后点“复制案例到此文件夹”，工作目录 会切到这里；每一步的“打开”按钮打开对应的命令窗口，参数已经填好，点“运行”即可；“运行全部软件内步骤”一次跑完， “与实验值对比”给出对照表。需要外部程序的步骤标为橙色 / 红色，打开时会提示案例中已附带它的结果。窗口上方的“计算版本” 可在演示版、正式版和全部之间切换，步骤列表、“运行全部软件内步骤”和“与实验值对比”都按所选版本进行。</p>
+<h2 id="t12-1-案例里有什么">1 案例里有什么</h2>
+<table>
+<thead>
+<tr class="header">
+<th>文件</th>
+<th>内容</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>mol/mCP_handdrawn.pdb</code></td>
+<td>手绘结构，没有优化 (咔唑–苯二面角 20°)</td>
+<td>起始结构</td>
+</tr>
+<tr class="even">
+<td><code>mol/mCP_S0.xyz</code>、<code>mCP_cation.xyz</code>、<code>mCP_anion.xyz</code></td>
+<td>中性、阳离子、阴离子的优化结构 (二面角 46°)</td>
+<td>GFN2 半经验优化</td>
+</tr>
+<tr class="odd">
+<td><code>mCP/</code></td>
+<td>批处理文件夹：参考结构 + 中性 / 阳离子 / 阴离子的 ESP 电荷表 (<code>*_chelpg.chg</code>)</td>
+<td>B3LYP/6-31G(d)，在 S0 结构上</td>
+</tr>
+<tr class="even">
+<td><code>reference/lambda.json</code></td>
+<td>四点法 λ、气相垂直 IP / EA</td>
+<td>B3LYP/6-31G(d)，在上面三个结构上的单点</td>
+</tr>
+<tr class="odd">
+<td><code>md/mCP_bulk_frames.gro</code>、<code>md/bulk.json</code></td>
+<td>250 个分子的体相 MD，300 K 生产段最后 4 帧 (间隔 10 ps)；降温时的 ρ(T)</td>
+<td><code>ff-build</code> + <code>bulk-setup</code> + GROMACS</td>
+</tr>
+<tr class="even">
+<td><code>reference/</code> 其余文件</td>
+<td>第 4–6 步的参考输出 (json、csv、图)</td>
+<td>本版本的 Mobilis</td>
+</tr>
+</tbody>
+</table>
+<p><strong>理论水平</strong>：附带的几何是半经验优化，λ 与电荷是在这些几何上的 B3LYP 单点，不是完整的 DFT 优化；它们足够让整个流程 跑通、给出量级正确的结果。正式发表前，用第 2 步写出的 Gaussian 作业 (B3LYP-D3BJ 优化 + 四点法 + CHELPG + 极化率) 的输出 替换 <code>mCP/</code> 中的文件，再重跑第 4–6 步 (见第 9 节)。</p>
+<p><strong>演示版是快速演示用的简化流程。</strong> 为了在普通电脑上几十分钟内跑完，演示版在下面几处做了简化；正式版 (第 11 节) 把 这些都换成了生产级输入：</p>
+<table>
+<thead>
+<tr class="header">
+<th>项目</th>
+<th>演示版</th>
+<th>正式版 (案例附带，第 11 节)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>内重组能 λ</td>
+<td>2λ1 估计 0.09 eV (半经验结构上的单点)</td>
+<td>B3LYP-D3BJ/6-31G(d) 四点法 0.075 eV</td>
+</tr>
+<tr class="even">
+<td>外重组能 λ_out</td>
+<td><code>--lam-out 0</code></td>
+<td>40 帧平衡 MD 的能隙涨落，0.034 eV (<code>film-outer</code> 给 0.032)</td>
+</tr>
+<tr class="odd">
+<td>体相 MD</td>
+<td>250 个分子，快速降温后 300 K 生产 200 ps，取 4 帧</td>
+<td>同一盒子再做 5 ns 平衡 MD (ρ = 1.160 g/cm³)，取 40 帧</td>
+</tr>
+<tr class="even">
+<td>转移积分</td>
+<td>EHT，未校准</td>
+<td>EHT × k，k_h = 2.28 (20 个 DFT 二聚体，R² = 0.97)</td>
+</tr>
+<tr class="odd">
+<td>位点能</td>
+<td>ESP 点电荷 + Thole 极化，σh 117 meV</td>
+<td>分布多极 (DMA) + 极化，σh 137 meV (静态 135 meV)</td>
+</tr>
+<tr class="even">
+<td>与实验比较</td>
+<td>零场 μ∞ 对 PF 外推的零场值</td>
+<td>1.2 µm 膜的 TOF 瞬态，在实验的 4 个场强下逐点比较</td>
+</tr>
+</tbody>
+</table>
+<p>所以演示版的数值只用来熟悉命令和检查程序，不应当作 mCP 的计算结果引用；要引用请用正式版。</p>
+<h2 id="t12-2-第-1-步先检查结构">2 第 1 步：先检查结构</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh shape mol/mCP_handdrawn.pdb mol/mCP_S0.xyz --out shape.csv
+..\..\Tools\MobilisCLI.bat --lang zh geom-diff mol/mCP_S0.xyz mol/mCP_handdrawn.pdb --top 4</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>L1 / L2 / L3 (Å)</th>
+<th>咔唑–苯二面角</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>手绘结构</td>
+<td>17.6 / 8.8 / 2.9</td>
+<td>20°</td>
+</tr>
+<tr class="even">
+<td>优化结构</td>
+<td>16.5 / 7.2 / 6.2</td>
+<td>46° (DFT 文献约 50–55°)</td>
+</tr>
+</tbody>
+</table>
+<p>手绘结构几乎是平的 (L3 只有 2.9 Å)，两种结构的 RMSD 为 1.08 Å，咔唑的 C–N 键短了约 0.06 Å。**直接拿手绘结构建力场或算 耦合，堆积和 J 都会错。**任何分子都应先做 S0 优化 (第 2 步的 01 作业)。</p>
+<h2 id="t12-3-第-2-步量子化学作业-案例已附带结果">3 第 2 步：量子化学作业 (🔴，案例已附带结果)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh batch1-gen mol/mCP_S0.xyz --name mCP --transport --outdir gaussian_jobs --newline lf</code></pre>
+<p>写出 11 个作业：01 S0、04 / 05 离子优化，08–11 四点法单点，12 极化率，17 / 20 / 21 CHELPG 电荷 (后面的作业从前一个 chk 读结构)。Windows 上去掉 <code>--newline lf</code>。算完后把输出放进 <code>mCP/</code> (文件名不变)，第 5 步就会改用它们。</p>
+<p>案例附带的结果 (<code>reference/lambda.json</code>)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>量</th>
+<th>数值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>λh</td>
+<td>约 0.09 eV (2 × λ1 = 2 × 0.044)</td>
+<td>阳离子弛豫的一半乘 2；正电荷分在两个咔唑上，λ 小</td>
+</tr>
+<tr class="even">
+<td>λe</td>
+<td>约 0.23 eV (2 × 0.113)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>气相垂直 IP / EA</td>
+<td>6.59 / −0.44 eV</td>
+<td>绝热值 6.55 / −0.33 eV；B3LYP 的 IP 系统偏低 (M06-2X 文献值 7.38 eV)</td>
+</tr>
+<tr class="even">
+<td>中性分子偶极矩</td>
+<td>1.18 D</td>
+<td>ESP 电荷</td>
+</tr>
+</tbody>
+</table>
+<p>四点法的另一半 λ2 (中性分子在离子结构上的能量升高) 在这里接近 0，空穴甚至略为负值：半经验结构不是 B3LYP 的极小点， 四点法要求四个结构都在同一理论水平上优化。所以案例取 2λ1 作估计，<code>lambda.json</code> 中两种数都有。λ 对结果的影响见第 7 节 (λh 从 0.09 换成 0.15 eV，μ 只降 30%)。</p>
+<h2 id="t12-4-第-3-步力场与非晶体相---">4 第 3 步：力场与非晶体相 (🟢 + 🟡)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh ff-build mol/mCP_S0.xyz --name mCP --out ff
+..\..\Tools\MobilisCLI.bat --lang zh bulk-setup --itp ff/mCP.itp --geom ff/mCP.gro --n 250 --T-melt 700 --melt-ps 150 --cool-ps 400 --prod-ps 200 --outdir bulk
+..\..\Tools\MobilisCLI.bat --lang zh bulk-run bulk --nt 4</code></pre>
+<p>最后一条需要 GROMACS，案例已附带它的结果。</p>
+<ul>
+<li><code>ff-build</code> 不需要外部拓扑程序：52 个原子，58 个键，152 个二面角；两个咔唑–苯的 N–C 键是软二面角，先用通用势垒 (报告里列出，可以用 <code>torsion-gen</code> / <code>torsion-fit</code> 精修)。电荷默认用快速的 Gasteiger 电荷；有 17 号作业的输出时加 <code>--charges</code> 读 ESP 电荷。</li>
+<li><code>bulk-setup</code> / <code>bulk-run</code>：250 个分子 (13000 个原子) 松散堆积 → 700 K 熔融与 1000 bar 压缩 → 400 ps 降到 300 K → 300 K NPT 200 ps，共约 1 ns。4 核约 1.2 h。</li>
+<li>结果：300 K 密度 <strong>1.107 ± 0.010 g/cm³</strong>。最后 4 帧 (170–200 ps) 存为 <code>md/mCP_bulk_frames.gro</code>。</li>
+<li><code>bulk-run</code> 顺带用 ρ(T) 拟合了 Tg = 579 K。这里降温速率约 1000 K/ns，比 DSC 快十几个数量级，所以远高于实测的 55–66 °C； 要预测 Tg，请慢降温并用 <code>tg-calib</code> 以已知材料校准 (帮助 → 常见问题)。案例不把这个数和实验比较。</li>
+</ul>
+<h2 id="t12-5-第-4-步近邻转移积分-约-2-分钟">5 第 4 步：近邻转移积分 (🟢，约 2 分钟)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh film-couplings --gro md/mCP_bulk_frames.gro --species mCP=mCP --z-period box --frames 4 --orbitals 2 --out mcp_cpl</code></pre>
+<ul>
+<li><code>--z-period box</code>：MD 盒子三个方向都是周期的。</li>
+<li><code>--orbitals 2</code>：mCP 有两个咔唑，HOMO / HOMO−1 只差约 0.1 eV，LUMO / LUMO+1 几乎简并 (EHT 中相差 2 meV)。只用一个轨道时 J 取决于两个简并轨道怎样混合，没有确定意义 (程序会提示)。用 2 个轨道的 √(ΣJ²/n²)，结果与轨道混合无关。</li>
+<li>柔性分子 (94% 的分子与参考结构 RMSD &gt; 0.5 Å) 自动用 MD 坐标。</li>
+</ul>
+<p>结果：4 帧 4601 个近邻对，每个分子 9.2 个近邻；空穴 rms J = 6.4 meV，|J| 中位数 2.4 meV；电子 rms J = 9.1 meV。 J 是 EHT 值，<strong>没有用 DFT 校准</strong> (见第 9 节)。</p>
+<h2 id="t12-6-第-5-步位点能与能量无序-约-15-分钟">6 第 5 步：位点能与能量无序 (🟢，约 15 分钟)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh site-disorder --gro md/mCP_bulk_frames.gro --species mCP=mCP --z-period box --frames 4 --jobs 4 --gas mCP:IP=6.60,EA=-0.44 --out mcp_sd</code></pre>
+<ul>
+<li><code>--species mCP=mCP</code>：参考结构和三个电荷态的 ESP 电荷都从 <code>mCP/</code> 文件夹读 (<code>*_01_S0_optfreq.xyz</code> 与 <code>*_chelpg.chg</code>)。没有 12 号极化率作业时，Thole 极化率用内置值。</li>
+<li>几何用默认的 <code>auto</code>：mCP 在 MD 中的构象和参考结构差别大 (RMSD 中位数 1.96 Å)，程序自动用 MD 坐标。<strong>不要用 <code>--geometry qm</code></strong>：把刚性的参考结构叠到这样的分子上会和近邻重叠，σ 会虚高到 340 meV 以上 (程序会警告)。</li>
+<li><code>--gas</code>：第 2 步的气相垂直 IP / EA，用来给出固态能级。</li>
+</ul>
+<p>结果 (4 帧 × 250 个分子)：</p>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>空穴 (阳离子)</th>
+<th>电子 (阴离子)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>σ 总宽度</td>
+<td><strong>117 meV</strong></td>
+<td>135 meV</td>
+</tr>
+<tr class="even">
+<td>静态 / 动态</td>
+<td>110 / 47 meV</td>
+<td>126 / 54 meV</td>
+</tr>
+<tr class="odd">
+<td>近邻能量相关 C</td>
+<td>0.17</td>
+<td>0.16</td>
+</tr>
+<tr class="even">
+<td>固态能级</td>
+<td>IE 均值 5.95 eV，<strong>起始值 5.72 eV</strong></td>
+<td>EA 均值 0.05 eV，起始值 0.32 eV</td>
+</tr>
+<tr class="odd">
+<td>极化能 (静电 + 诱导)</td>
+<td>−0.16 − 0.49 eV</td>
+<td>−0.16 + 0.65 eV</td>
+</tr>
+</tbody>
+</table>
+<p>对照：不用 DFT 电荷 (<code>--species mCP=mCP/mCP_01_S0_optfreq.xyz</code>，内置电荷 + 前线轨道 Δq) 时 σh = 161 meV，偏大。含氮分子 请务必用 ESP 电荷。</p>
+<p>注意：默认的偶极–偶极截断 (<code>--r-dd 10</code>) 会让绝对能级整体偏移至多约 0.1 eV，σ 不受影响；要精确的 IE / EA 时加 <code>--r-dd 0</code> (教程 11 第 2 节)。</p>
+<h2 id="t12-7-第-6-步迁移率与尺寸外推-约-1-分钟">7 第 6 步：迁移率与尺寸外推 (🟢，约 1 分钟)</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh film-kmc --sites mcp_sd_sites.csv --pairs mcp_cpl_pairs.csv --lam 0.09 --rate marcus --carriers hole --temperatures 250 275 300 325 350 --out mcp_kmc
+..\..\Tools\MobilisCLI.bat --lang zh film-network --sites mcp_sd_sites.csv --pairs mcp_cpl_pairs.csv --lam 0.09 --lam-out 0 --rate marcus --carriers hole --out mcp_net</code></pre>
+<p><strong>film-kmc</strong> (250 个分子的盒子，零场精确解)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>T / K</th>
+<th>250</th>
+<th>275</th>
+<th>300</th>
+<th>325</th>
+<th>350</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>μh 面内 (cm²/Vs)</td>
+<td>4.6e-5</td>
+<td>1.1e-4</td>
+<td><strong>2.3e-4</strong></td>
+<td>4.4e-4</td>
+<td>7.7e-4</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>300 K 各向平均 1.9e-4、垂直膜面 1.3e-4；λh 取 0.15 eV 时 300 K 面内为 1.6e-4。</li>
+<li>按实验的做法拟合 μ(T)：GDM σ = 77 meV，Arrhenius E_a = 213 meV。拟合的 σ 比态密度宽度 (110 meV) 小，这是有重组能与 空间相关时的正常现象 (程序有说明)，和 TSL 比较要用第 5 步的 σ。</li>
+<li>程序提示“有效占据位点数 3”：250 个分子的盒子里，平衡时载流子只停在几个最深的位点上，结果取决于这几个位点。 所以下一条命令要做尺寸外推。</li>
+</ul>
+<p><strong>film-network</strong> (与薄膜统计相同的大网络，每种尺寸 3 个随机网络)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>超胞</th>
+<th>1×</th>
+<th>2×</th>
+<th>3×</th>
+<th>4×</th>
+<th>5×</th>
+<th>6×</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>位点数</td>
+<td>250</td>
+<td>2000</td>
+<td>6750</td>
+<td>16000</td>
+<td>31250</td>
+<td>54000</td>
+</tr>
+<tr class="even">
+<td>μh (cm²/Vs)</td>
+<td>3.5e-4</td>
+<td>4.5e-4</td>
+<td>1.2e-4</td>
+<td><strong>8.8e-5</strong></td>
+<td>0.2–1.1e-4</td>
+<td>1.7e-4 (1 个网络)</td>
+</tr>
+</tbody>
+</table>
+<p>默认的 1–4× 约 1 分钟，μ∞ = 8.8e-5 cm²/Vs，但最大两个尺寸差 39%，程序标为“尚未收敛”；5×、6× (另算，各需十几分钟) 在 1e-4 附近来回波动。σ = 110 meV 时深陷阱位点很少，大网络里每次抽到的最深位点不同，所以结果波动大。演示版的 μ∞ 只能 看数量级 (约 1e-4 cm²/Vs)。2.26.4 起 film-network 会直接给出 95% 数值范围并提醒：对正式版的 mCP 位点能 (σ/kT ≈ 5.2)， 2× 超胞、3 个网络的试算范围是 2.3e-5 – 6.2e-4，仅 σ 的统计误差就让 μ ÷3.6 / ×2.9。<strong>这个范围是数值 (抽样) 误差， 不是与实验的误差</strong>；与实验的比较见第 8 节和第 11 节。</p>
+<h2 id="t12-8-第-7-步与实验对比">8 第 7 步：与实验对比</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh case compare mcp --dir . --out mcp_results
+..\..\Tools\MobilisCLI.bat --lang zh bench-ref --dataset exp4 --detail</code></pre>
+<p>第二条列出实验值的测量方法与出处。</p>
+<table>
+<thead>
+<tr class="header">
+<th>量</th>
+<th>Mobilis</th>
+<th>实验</th>
+<th>比较</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>空穴迁移率 μh (300 K)</td>
+<td>8.8e-5 (μ∞)；2.3e-4 (250 分子盒子)</td>
+<td>1.0e-4 (TOF 外推到零场)；2.8–4.9e-4 (1.66–4.13e5 V/cm)</td>
+<td>零场下 μ∞ 看起来与实验接近，但这部分是误差抵消 (见下文)；盒子值高约 2 倍</td>
+</tr>
+<tr class="even">
+<td>空穴能量无序 σh</td>
+<td>0.117 eV</td>
+<td>0.140 eV (TSL)</td>
+<td>小 23 meV</td>
+</tr>
+<tr class="odd">
+<td>薄膜电离能 IE (起始值)</td>
+<td>5.72 eV</td>
+<td>5.9 (UPS) / 5.98 (PESA)</td>
+<td>低 0.2 eV</td>
+</tr>
+</tbody>
+</table>
+<p><code>case compare</code> 的输出就是这张表；实验值的方法、条件与出处用 <code>bench-ref --dataset exp4 --detail</code> 查看 (mCP 的 μh 来自 TOF，室温，1.2 µm 厚的薄膜，四个场强点由原文图 7b 读出，零场值由这四点外推；本例的 μ 是零场值，应与零场值比较。σh 是文献表中的 TSL 值，没有原始出处，可信度为 B 级)。</p>
+<p><strong>为什么演示版的零场值“对上了”</strong>：演示版有两个方向相反的误差。点电荷给的 σh (117 meV) 偏小约 20 meV，单这一项就让 μ 偏高一个数量级以上；未校准的 EHT 耦合偏小 (k = 1 而不是 2.28)，μ ∝ k²，又让 μ 偏低约 5 倍；再加上 λ_out = 0。三者大部分 相互抵消，所以零场值碰巧接近实验。把它们都换成生产级输入后 (正式版)，再在实验的场强下模拟 TOF：单个形貌的结果在实验 的 0.12–2.5 倍之间，4 个独立形貌的平均为 0.76–0.84 倍 (95% 范围 0.2–3 倍，第 11 节)。评价方法应看这个结果。另外，实验的 零场值本身是从 1.66e5 V/cm 以上的四个点按 Poole–Frenkel 外推的，误差也不小。</p>
+<p>文献中同类模拟 (同一组 12 种主体材料，DFT 多极 + 极化) 给 mCP 的是 σh 127 meV、IE 6.14 eV、μh 2.4e-4，见 <code>bench-ref --dataset mondal2021</code>。</p>
+<h2 id="t12-9-偏差从哪里来怎样改进">9 偏差从哪里来，怎样改进</h2>
+<p>按对结果的影响排序：</p>
+<ol type="1">
+<li><strong>转移积分没有校准</strong>。EHT 和 DFT 之间有一个比例系数 k，μ ∝ k²。用 <code>film-couplings ... --export-dimers calib --calib-pairs 20</code> 写出 20 个代表性二聚体的 Gaussian 输入，算完后 <code>film-couplings ... --pairs mcp_cpl_pairs.csv --calibrate calib</code> 定 k。各分子自己的 20 个二聚体给出的空穴 k：mCP 2.28、 TAPC 2.34、NPB 2.07、CBP 2.00 (19 种晶体的基准是 2.27)，μ 因此升高 4–5 倍。不要把这当成“补上差距”：它和第 3 条 方向相反，要一起做。四个分子都用自己的 k、λ_out 和分布多极的 σ 后，与 TOF 实验在相同场强下比较：TAPC 高 1.0–1.6 倍， NPB 高 2.7–3.6 倍，CBP 高 1.0–2.3 倍，mCP 为 0.76–0.84 倍 (4 个独立形貌的平均，第 11 节)。</li>
+<li><strong>λ 只是估计</strong>。用第 2 步的 Gaussian 作业得到真正的四点法 λ。λh 从 0.09 换到 0.15 eV，μ 降约 30%。</li>
+<li><strong>σ 偏小 20 meV</strong>。μ 对 σ 是指数敏感的 (σ 从 117 升到 140 meV，按 GDM 公式 μ 会再降一个数量级以上)。主要原因是 点电荷：ESP 点电荷表示不出咔唑的四极矩，四个分子的 σ 都因此偏小约 30%。改用分布多极 (Gaussian 的 fchk 经 Mobilis 的 <code>dma</code> 命令得到 punch 文件，<code>site-disorder --multipoles mCP=…punch --ion-multipoles mCP:cation=…punch</code>) 后 mCP 的 σh 为 137 meV (原来的盒子) 和 122 meV (4 个独立形貌的平均)，TSL 为 140 meV (TAPC 66 / 实验 67，NPB 76 / 88，CBP 107 / 100–125 meV)。多极计算慢约 10 倍，正式版只用 2 帧。 其它可改进处：两个 N–C 软二面角的通用势垒 (<code>torsion-gen</code> / <code>torsion-fit</code>)、极化率作业 (12)、构象项 (<code>site-conf</code>，教程 11)。</li>
+<li><strong>外重组能</strong>。演示版用 λ_out = 0；正式版由 40 帧平衡 MD 的能隙涨落得到 λ_out = 0.034 eV (<code>film-lambda</code> 或 <code>film-outer</code>)。λ_out 与 λ 是否重复计入：两者来自不同的自由度，不直接重复；即使按最坏情况扣除，μ 也只变约 1.3 倍。</li>
+<li><strong>尺寸外推不收敛</strong>。mCP 的 σ/kT ≈ 5.2，平衡时载流子只停在少数最深的位点上 (有效占据位点数 3–12)，周期超胞越大 抽到的深陷阱越多，稳态 μ 一直在降 (正式版输入：4× 4.4e-5，6× 1.4e-5 cm²/Vs)。所以正式版不用稳态 μ∞，而是直接模拟 实验：1.2 µm 膜的 TOF 瞬态电流，载流子在飞行时间内来不及走到最深的陷阱，与实验的读法一致。</li>
+<li><strong>IE 低 0.2 eV</strong>。主要来自 B3LYP 的气相 IP；用 <code>omega-gen --eps 3</code> 做 ω 调优，或加 <code>--r-dd 0</code> 算精确的绝对能级。</li>
+</ol>
+<p>演示版只用软件内的方法和单点 DFT，μ 与实验差 2–6 倍、σ 差 20%、IE 差 0.2 eV。这个“接近”部分来自简化之间的抵消； 做完第 1–5 条并用 4 个独立形貌平均 (即正式版) 后，在实验场强下为实验的 0.76–0.84 倍，95% 范围 0.2–3 倍。</p>
+<h2 id="t12-10-换成自己的分子">10 换成自己的分子</h2>
+<ol type="1">
+<li>把优化好的结构放在 <code>mol/</code>，第 2 步的 <code>--name</code> 改成自己的分子名，在 Gaussian 中算完后把输出放进同名文件夹。</li>
+<li>第 3 步 <code>ff-build --name</code>、<code>bulk-setup --n</code>；盒子至少 250 个分子，更大更好 (第 6 步的有限尺寸)。</li>
+<li>第 4–6 步只需改 <code>--species 名称=文件夹</code>；分子有两个或多个弱耦合的生色团时用 <code>--orbitals 2</code>。</li>
+<li><code>bench-ref --dataset exp4</code> 只收录 TAPC、NPB、CBP、mCP；其它分子把实测值写进一个 csv，用 <code>bench-ref --results</code> 对比。</li>
+</ol>
+<h2 id="t12-11-正式版生产级输入按-tof-实验条件对比">11 正式版：生产级输入，按 TOF 实验条件对比</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh case info mcp --track formal
+..\..\Tools\MobilisCLI.bat --lang zh case run mcp --dir . --track formal
+..\..\Tools\MobilisCLI.bat --lang zh case compare mcp --dir . --track formal --out mcp_formal_results</code></pre>
+<p>正式版的输入都在 <code>formal/</code> 和 <code>ensemble/</code> 文件夹，需要外部程序的四步 (🔴 / 🟡) 附带结果，三步 🟢 在本机约 10 分钟：</p>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>内容</th>
+<th>附带的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>f_lam 🔴</td>
+<td>B3LYP-D3BJ/6-31G(d) 四点法 λ</td>
+<td><code>formal/lambda_dft.json</code>：λh = 0.075 eV</td>
+</tr>
+<tr class="even">
+<td>f_md 🟡</td>
+<td>演示版的盒子再做 5 ns、300 K 平衡 MD，取 40 帧</td>
+<td><code>formal/mCP_eq_last2.gro</code> (最后 2 帧)、<code>formal/eq_density.xvg</code> (ρ = 1.160 g/cm³)</td>
+</tr>
+<tr class="odd">
+<td>f_cal 🔴</td>
+<td>20 个二聚体的 DFT 转移积分，校准 EHT 系数</td>
+<td><code>formal/mcp_cpl_dft.json</code>：k_h = 2.28 (R² 0.97)，k_e = 1.50；<code>formal/cpl_eq_pairs.csv</code> (40 帧，已乘 k)</td>
+</tr>
+<tr class="even">
+<td>f_sd 🔴</td>
+<td>分布多极位点能，2 帧 × 250 个分子</td>
+<td><code>formal/sd_eq_dma_sites.csv</code>：σh = 137 meV (静态 135)，IE 起始值 5.65 eV</td>
+</tr>
+<tr class="odd">
+<td>f_outer 🟢</td>
+<td>40 帧点电荷位点能的能隙涨落 → λ_out</td>
+<td><code>mcp_formal_outer_lambda.json</code>：中位数 0.032 eV</td>
+</tr>
+<tr class="even">
+<td>f_tof 🟢</td>
+<td>1.2 µm 膜、4 个场强的 TOF 模拟 (每个场强 4 个膜)</td>
+<td><code>mcp_formal_tof.json</code></td>
+</tr>
+<tr class="odd">
+<td>f_ens 🟢</td>
+<td>4 个独立形貌的汇总与 95% 范围 (<code>film-ensemble</code>)</td>
+<td><code>ensemble/form_1…4/</code>：各形貌的 TOF 结果与多极 σ；输出 <code>mcp_formal_ens_ensemble.json</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code>..\..\Tools\MobilisCLI.bat --lang zh film-outer --sites formal/sd_eq_sites.csv --pairs formal/cpl_eq_pairs.csv --geometry md --out mcp_formal_outer
+..\..\Tools\MobilisCLI.bat --lang zh film-network --sites formal/sd_eq_dma_sites.csv --pairs formal/cpl_eq_last2_pairs.csv --lam 0.075 --lam-out 0.034 --rate marcus --carriers hole --sizes 1 --seeds 1 --no-ablation --fields 1.66e5 2.5e5 3.33e5 4.13e5 --experiment tof --thickness 1200 --tof-films 4 --out mcp_formal_tof
+..\..\Tools\MobilisCLI.bat --lang zh film-ensemble --plan ensemble/seeds.json --filename mcp_formal_tof.json --out mcp_formal_ens</code></pre>
+<ul>
+<li><code>film-outer</code> 的 few_frames 表示部分近邻对只在少于 20 帧中接触，geometry_unverified 表示位点能用的是 MD 坐标 (柔性分子)， 在这里都在预期之内；它的 0.032 eV 与 <code>film-lambda</code> 的 0.034 eV 一致，TOF 一步用 0.034。</li>
+<li><code>--experiment tof --thickness 1200</code> 按实验的膜厚和电压模拟瞬态电流，μ 由电流曲线 (双对数) 的两条切线交点读出，和实验 的读法相同；同时给出 t½ 读法的值。输出前面的“1× 网络稳态 μ”(约 1.8e-3) 是 250 个分子的周期盒子，不收敛，不和实验比。</li>
+</ul>
+<p><strong>单个形貌 (案例原来的盒子)</strong> 的结果 (4 个随机膜；程序同时给出 4 个膜之间的散布约 ×/÷ 1.3，这是数值误差，不是与实验的误差)：</p>
+<table>
+<thead>
+<tr class="header">
+<th>场强 (V/cm)</th>
+<th>1.66e5</th>
+<th>2.50e5</th>
+<th>3.33e5</th>
+<th>4.13e5</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>计算 μh (TOF，切线)</td>
+<td>4.05e-5</td>
+<td>4.56e-5</td>
+<td>6.27e-5</td>
+<td>8.02e-5</td>
+</tr>
+<tr class="even">
+<td>实验 (Wu 2007 图 7b)</td>
+<td>2.8e-4</td>
+<td>3.9e-4</td>
+<td>4.4e-4</td>
+<td>4.9e-4</td>
+</tr>
+<tr class="odd">
+<td>计算 / 实验</td>
+<td>0.14 (低 6.9 倍)</td>
+<td>0.12 (低 8.6 倍)</td>
+<td>0.14 (低 7.0 倍)</td>
+<td>0.16 (低 6.1 倍)</td>
+</tr>
+</tbody>
+</table>
+<p>更多的膜让结果更稳：24 个随机器件的平均为 1.66e5 V/cm 4.2e-5、4.13e5 V/cm 8.1e-5 cm²/Vs，<strong>低 6.6 / 6.1 倍</strong>；场强比 1.9 (实验 1.75)，场依赖的斜率基本对上。</p>
+<p><strong>一个形貌不够</strong>：μ 对 σ 极其敏感，σ 降 10% (约 14 meV) μ 就升 5–6 倍；250 个分子、2 帧的多极位点能只有 500 个能量， 最深的几个位点决定了 TOF 的拖尾，所以不同形貌之间 σ 就能差十几 meV。为此又做了 4 个<strong>独立形貌</strong> (随机种子 2101–2104， 各自建盒，700 K 熔融后 2 ns 降到 300 K，再做 3 ns 生产，取 20 帧)，每个都按同一流程 (k_h 2.28 耦合、多极位点能、λ 0.075、 λ_out 0.034、1.2 µm TOF) 计算：</p>
+<table>
+<thead>
+<tr class="header">
+<th>形貌</th>
+<th>ρ (g/cm³)</th>
+<th>σh (meV)</th>
+<th>μh 1.66e5</th>
+<th>μh 4.13e5</th>
+<th>计算 / 实验</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>原来的盒子</td>
+<td>1.160</td>
+<td>137</td>
+<td>4.1e-5</td>
+<td>8.0e-5</td>
+<td>0.12–0.16</td>
+</tr>
+<tr class="even">
+<td>形貌 1</td>
+<td>1.164</td>
+<td>125</td>
+<td>9.5e-5</td>
+<td>1.9e-4</td>
+<td>0.34–0.39</td>
+</tr>
+<tr class="odd">
+<td>形貌 2</td>
+<td>1.162</td>
+<td>126</td>
+<td>1.8e-4</td>
+<td>3.3e-4</td>
+<td>0.61–0.68</td>
+</tr>
+<tr class="even">
+<td>形貌 3</td>
+<td>1.163</td>
+<td>123</td>
+<td>2.5e-4</td>
+<td>4.7e-4</td>
+<td>0.82–0.96</td>
+</tr>
+<tr class="odd">
+<td>形貌 4</td>
+<td>1.163</td>
+<td>115</td>
+<td>7.1e-4</td>
+<td>9.2e-4</td>
+<td>1.9–2.5</td>
+</tr>
+<tr class="even">
+<td><strong>4 个独立形貌的几何均值</strong></td>
+<td></td>
+<td><strong>122 ± 5</strong></td>
+<td><strong>2.4e-4</strong></td>
+<td><strong>4.1e-4</strong></td>
+<td><strong>0.76–0.84</strong></td>
+</tr>
+<tr class="odd">
+<td>实验</td>
+<td></td>
+<td>140 (TSL，B 级)</td>
+<td>2.8e-4</td>
+<td>4.9e-4</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>film-ensemble</code> 屏幕上先显示的 μ (约 9.6e-4) 是零场稳态值，不和实验比。表中的 TOF 值在 <code>mcp_formal_ens_ensemble.json</code> 的 <code>by_field</code> 里，<code>case compare --track formal</code> 会直接读取它们。</li>
+<li><code>film-ensemble</code> 给出的 95% 范围 (t 分布，4 个形貌) 是实验值的 0.2–3 倍，程序提示 morphology_unresolved：4 个形貌之间还 没有收敛到 25% 以内。这个范围是形貌之间的数值误差，<strong>不是与实验的误差</strong>。</li>
+<li>4 个独立形貌之间相差 5–7 倍，加上原来的盒子相差 12–17 倍，σh 与 μ 的关系很一致 (σ 越大 μ 越低)。σ/kT ≈ 5 的材料，必须用多个独立形貌再平均。</li>
+<li>原来的盒子来自演示版的快速降温 (约 1000 K/ns)，制备条件不同，所以不并入平均。它的 σh 最高，TOF 最低；这来自降温快还是 抽样，一个盒子分不清。把它也算进去，5 个形貌的平均为实验的 0.52–0.60 倍。</li>
+<li>4 个独立形貌的平均 σh 为 122 meV，比 TSL 的 140 meV 小；但这个 TSL 值没有原始出处 (B 级)，而 μ 在 4 个场强下都与 TOF 接近 (场强比 1.7，实验 1.75)，所以目前不把这 18 meV 当作方法的偏差。也不能排除 σ 偏小与其它误差相互抵消。</li>
+<li>形貌 1 自己的 λ_out (20 帧) 为 0.033 eV，与所用的 0.034 一致。</li>
+</ul>
+<p>和其它三个分子的对比 (同样的正式流程、相同场强)：TAPC 1.0–1.6 倍、NPB 2.7–3.6 倍、CBP 1.0–2.3 倍，mCP 0.76–0.84 倍 (4 个独立形貌)。TAPC、NPB、CBP 目前各只有一个形貌。</p>
+<h2 id="t12-检查点">检查点</h2>
+<table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>应该看到</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>case open</code></td>
+<td><code>mcp_case</code> 中有 <code>mol/</code>、<code>mCP/</code>、<code>md/</code>、<code>reference/</code> 和 <code>case.json</code></td>
+</tr>
+<tr class="even">
+<td><code>shape</code></td>
+<td>手绘结构 L3 = 2.9 Å，优化结构 6.2 Å</td>
+</tr>
+<tr class="odd">
+<td><code>film-couplings</code></td>
+<td>4601 个近邻对；空穴 rms J = 6.4 meV</td>
+</tr>
+<tr class="even">
+<td><code>site-disorder</code></td>
+<td>σh 117 meV (静态 110，动态 47)；IE 起始值 5.72 eV</td>
+</tr>
+<tr class="odd">
+<td><code>film-kmc</code> / <code>film-network</code></td>
+<td>300 K 面内 2.3e-4 cm²/Vs，有效占据位点数 3；μ∞ 8.8e-5 (1–4×，提示未收敛)</td>
+</tr>
+<tr class="even">
+<td><code>case compare</code></td>
+<td>三行对照：μh、σh、IE；实验值 1.0e-4 cm²/Vs (零场)、0.14 eV、5.9 eV</td>
+</tr>
+<tr class="odd">
+<td><code>case run --track formal</code></td>
+<td>f_outer：λ_out 中位数 0.032 eV，40 帧；f_tof：4 个场强的 TOF μh；f_ens：4 个形貌，提示 morphology_unresolved</td>
+</tr>
+<tr class="even">
+<td><code>case compare --track formal</code></td>
+<td>六行对照：4 个场强的 μh (计算 / 实验 0.76–0.84)、σh 0.122 eV、IE 5.68 eV</td>
+</tr>
+</tbody>
+</table>
+</article><article id="t13" style="margin-bottom:24px"><h1 id="t13-13-从通用案例开始">13　从通用案例开始</h1>
+<p>在软件主目录打开命令提示符。下面的练习都不需要 Gaussian、ADF 或 GROMACS。先看参考输出，再在独立目录复算。教学输入位于 examples/teaching。合成数值仅供练习，不能用于评价真实分子。</p>
+<h2 id="t13-1-如何区分两种无序来源">1　如何区分两种无序来源</h2>
+<p>双击 Tools/Film_Design.bat 打开<a href="../App/examples/teaching/film_reference/report.html">参考报告</a>。把 <a href="../App/examples/teaching/synthetic/manifest.csv">manifest.csv</a> 拖到同一批处理即可复算。也可运行</p>
+<pre><code>..\..\Tools\MobilisCLI.bat film-design examples/teaching/synthetic/manifest.csv --out my_film</code></pre>
+<p>清单中每行对应一个合成周期网络。36、64、100 个位点各有 3 组独立随机场，几何形状用同一示例分子表示。每行都在同一网络上计算四种方案。A 是原始位点能，B 加入构象偏移，C 更换静电位点能，D 同时启用两项。查看 summary.csv 的首行，A 约为 0.17463，D 约为 0.13939 cm² V⁻¹ s⁻¹。η 约为 0.568，说明该样本两项响应量级接近。逐方案的有效位点数、能量相关和迁移率张量见 results.json。</p>
+<h2 id="t13-2-只有汇总表时能得到什么">2　只有汇总表时能得到什么</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat film-design examples/teaching/contrast.csv --summary --ip-stats examples/teaching/statistics.csv --out my_contrast</code></pre>
+<p>Demo-1 的两项在乘法尺度上独立，交互项约为零，η 为 1/3。Demo-2 缺 C，软件保留空缺。统计表由三个假想分子组成，平均帧数校正后的气相和嵌入静态宽度分别约 18.71 与 7.07 meV。修改 statistics.csv 的副本，增大分子内标准差，观察校正静态宽度的变化。</p>
+<h2 id="t13-3-如何判断超胞尺寸是否足够">3　如何判断超胞尺寸是否足够</h2>
+<pre><code>..\..\Tools\MobilisCLI.bat size-scan examples/teaching/network.json --carrier hole --sizes 3,4,5,6 --realizations 1 --out my_sizes</code></pre>
+<p><a href="../App/examples/teaching/size_reference/report.html">萘网络参考结果</a> 来自 tests/data/naphthalene_benchmark.cif 的静态 EHT 网络。L=3 和 L=6 时最大主迁移率分别约为 5.46 和 4.33。此组刻意采用少量采样，平台判据未通过，外推值为空。练习时将 --realizations 增大到 4，比较误差和趋势。详见 <a href="../App/docs/TRANSPORT_2180_zh.md">三维输运</a> 和 <a href="../App/docs/SPARSE_2190_zh.md">稀疏算法</a>。</p>
+<h2 id="t13-4-规则比较与结构计算">4　规则比较与结构计算</h2>
+<p>第一条使用三个有效合成样本及一条排除记录，窗口规则的误差倍数为 1。第二条从晶体结构、量化输入到耦合和迁移率依次做五步回归，判断标准见 <a href="../App/examples/test_run/README.md">案例说明</a>。需要一次完整的薄膜流程时，参阅 <a href="#t12">mCP 250 分子教学案例</a>。</p>
+<h2 id="t13-5-把案例换成自己的数据">5　把案例换成自己的数据</h2>
+<p>复制清单与输入到单独项目目录，保持相对路径，核实温度、能量单位、重组能和耦合是否已缩放。操作见 <a href="../App/docs/DESIGN_2200_zh.md">非晶输运指南</a> 及 <a href="../App/docs/TEST_RESULTS_zh.md">项目归档</a>。不要将项目结果写回教学参考目录。</p>
+<h2 id="t13-时间关联练习--2206">时间关联练习 · 2.20.6</h2>
+<p>从薄膜菜单选择 film-time，载入演示数据并运行。打开 lags.csv，核对相同滞后下 uninterrupted + returned = endpoint。比较 61.54% 的相邻帧保留率与 62.82% 的整帧乱序期望。再用 film-tail 演示数据观察同一材料的空间关联。两者的统计对象见<a href="02_Manual_CN.html">使用说明书</a>。</p>
+<h2 id="t13-独立验证练习--2207">独立验证练习 · 2.20.7</h2>
+<p>运行 Examples/Experiment_Demo.bat。检查 9 个匹配点、3 个留出材料以及 by_protocol.csv 中分开的 TOF 和 SCLC 记录。把模板复制到临时目录，在预测表中只改一行膜厚，重新冻结、验证。预期 8 行匹配、1 行进入 excluded.csv，归档状态为 partial。参见<a href="../App/docs/EXPERIMENT_2207_zh.md">完整步骤</a>。</p>
+</article><article id="command_requirements" style="margin-bottom:24px"><h1 id="command_requirements-命令依赖等级">命令依赖等级</h1>
+<p>🟢 纯内置：只需 Mobilis 本身 (输入是 CIF、xyz、表格或 Mobilis 自己写出的文件)。 🟡 需要免费程序的结果：ORCA (学术免费)、GROMACS。 🔴 需要商业程序的结果：Gaussian (fchk / log)、ADF。 “生成输入”一列为 ✓ 的命令只写出外部程序的输入文件，本身是 🟢；结果要等外部程序算完、再由右边“读回”的命令读入。</p>
+<p>没有任何外部程序时，🟢 的命令已经可以完成：晶体迁移率 (EHT 耦合 + TLT / KMC / 诊断 / 方法对比)、 KMC 精度自检、形变势的拟合 (表格自己填)、器件出光与色度、项目文件。</p>
+<h2 id="command_requirements-晶体输运">晶体输运</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>生成输入</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>crystal</code></td>
+<td>🟢</td>
+<td>✓</td>
+<td>近邻二聚体与对称分组；写出 Gaussian / ADF 二聚体输入</td>
+</tr>
+<tr class="even">
+<td><code>diagnose</code></td>
+<td>🟢</td>
+<td></td>
+<td>内置 EHT × k (k 由四晶体 B3LYP 基准标定) 与刚体晶格动力学</td>
+</tr>
+<tr class="odd">
+<td><code>tlt</code>、<code>kmc</code>、<code>kmc-validate</code>、<code>eht-ti</code></td>
+<td>🟢</td>
+<td></td>
+<td>内置 EHT 耦合 (<code>--eht-scale bench</code> 乘基准比例)；<code>kmc --rate fgr --modes</code> 需要 03 的模式表 (🔴)</td>
+</tr>
+<tr class="even">
+<td><code>compare-ti</code></td>
+<td>🟢 / 🔴</td>
+<td></td>
+<td>EHT、ZINDO 内置；DFT 一栏需要 Gaussian / ADF 结果</td>
+</tr>
+<tr class="odd">
+<td><code>mobility --dimers</code></td>
+<td>🔴</td>
+<td></td>
+<td>读 Gaussian 投影法 / ADF 片段法的 J；<code>--path</code> 手填 J 时为 🟢</td>
+</tr>
+<tr class="even">
+<td><code>mobility --table</code> (旧命令 <code>mobility2d</code>、<code>mobility3d</code>)</td>
+<td>🟢</td>
+<td></td>
+<td>输入为表格 (J 可来自任何程序)；d、theta 列为二维，x、y、z 列为三维</td>
+</tr>
+<tr class="odd">
+<td><code>ceds run / md --source eht</code></td>
+<td>🟢</td>
+<td></td>
+<td>内置 EHT 耦合曲面 + 局域 MC / 刚体 MD</td>
+</tr>
+<tr class="even">
+<td><code>ceds local / al / snapshots</code></td>
+<td>🔴</td>
+<td>✓</td>
+<td>DFT 耦合曲面 (ADF)</td>
+</tr>
+<tr class="odd">
+<td><code>ceds traj</code></td>
+<td>🟡</td>
+<td></td>
+<td>外部 MD 轨迹 (GROMACS 等)；耦合可用 <code>--source eht</code></td>
+</tr>
+<tr class="even">
+<td><code>hopping</code></td>
+<td>🟢</td>
+<td></td>
+<td>读 <code>ceds</code> 的结果文件或自己整理的表格</td>
+</tr>
+<tr class="odd">
+<td><code>dp-gen</code></td>
+<td>🟢</td>
+<td>✓</td>
+<td>应变晶胞 (POSCAR / CIF)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="command_requirements-分子性质">分子性质</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>生成输入</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>reorg-gen</code></td>
+<td>🟢</td>
+<td>✓</td>
+<td>四点法输入</td>
+</tr>
+<tr class="even">
+<td><code>reorg-analyze</code>、<code>ipea</code>、<code>reorg-decomp</code></td>
+<td>🔴</td>
+<td></td>
+<td>Gaussian log / fchk</td>
+</tr>
+<tr class="odd">
+<td><code>tunneling</code></td>
+<td>🔴</td>
+<td></td>
+<td>读 <code>reorg-decomp</code> 的模式表</td>
+</tr>
+<tr class="even">
+<td><code>isotope</code></td>
+<td>🔴</td>
+<td></td>
+<td>读中性 / 离子的频率 fchk (与 <code>reorg-decomp</code> 相同)</td>
+</tr>
+<tr class="odd">
+<td><code>fcht-gen</code> / <code>fcht-read</code></td>
+<td>🔴</td>
+<td>✓</td>
+<td>Gaussian FCHT</td>
+</tr>
+<tr class="even">
+<td><code>batch1-gen</code>、<code>batch2-gen</code></td>
+<td>🟢</td>
+<td>✓</td>
+<td>第一 / 第二批 Gaussian 作业 (<code>batch2-gen</code> 另写 ORCA NAC 输入)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="command_requirements-激发态与光物理">激发态与光物理</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>生成输入</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>tvcf</code>、<code>tadf</code>、<code>spectrum</code>、<code>modes</code></td>
+<td>🔴</td>
+<td></td>
+<td>各态的 freq fchk (Gaussian)；<code>examples/tvcf_demo</code> 可直接运行</td>
+</tr>
+<tr class="even">
+<td><code>--soc</code> / <code>--soc-file</code></td>
+<td>🟡</td>
+<td></td>
+<td>数值可手填；表格由 <code>orca-soc</code> 从 ORCA 输出得到</td>
+</tr>
+<tr class="odd">
+<td><code>--nac</code></td>
+<td>🟡 / 🔴</td>
+<td></td>
+<td>ORCA <code>nacme</code> 或 Gaussian <code>TD(NAC)</code></td>
+</tr>
+<tr class="even">
+<td><code>hl-gen</code> / <code>hl-energies</code></td>
+<td>🟡 + 🔴</td>
+<td>✓</td>
+<td>ORCA STEOM-DLPNO-CCSD + Gaussian TD</td>
+</tr>
+<tr class="odd">
+<td><code>aggregate</code>、<code>optoel</code></td>
+<td>🔴</td>
+<td></td>
+<td>S0/S1/T1 (及离子) 的 fchk；跃迁电荷默认用内置 INDO/S–CIS</td>
+</tr>
+<tr class="even">
+<td><code>oniom-gen</code></td>
+<td>🔴</td>
+<td>✓</td>
+<td>Gaussian ONIOM 输入</td>
+</tr>
+<tr class="odd">
+<td><code>rolloff</code>、<code>series</code>、<code>eqe-series</code></td>
+<td>🟢</td>
+<td></td>
+<td>读 Mobilis 自己写出的 JSON</td>
+</tr>
+</tbody>
+</table>
+<h2 id="command_requirements-oled-器件与薄膜">OLED 器件与薄膜</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>生成输入</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>outcouple</code>、<code>color</code>、<code>device-diagram</code></td>
+<td>🟢</td>
+<td></td>
+<td>内置折射率与能级；<code>--nk</code>、<code>--levels</code> 可换成自己的数据</td>
+</tr>
+<tr class="even">
+<td><code>theta --log</code></td>
+<td>🔴</td>
+<td></td>
+<td>S1 优化的 Gaussian TD log；<code>--S</code> 直接给序参数时为 🟢</td>
+</tr>
+<tr class="odd">
+<td><code>theta-calib</code></td>
+<td>🟢</td>
+<td></td>
+<td>读 <code>theta --out</code> 的 JSON 或数值与实验 Θ (教程 10 第 3.1 节)</td>
+</tr>
+<tr class="even">
+<td><code>film-setup</code> / <code>film-run</code></td>
+<td>🟡</td>
+<td>✓</td>
+<td>GROMACS 蒸镀 MD；itp 可由 <code>ff-build</code> 生成</td>
+</tr>
+<tr class="odd">
+<td><code>site-disorder</code>、<code>film-couplings</code>、<code>film-lambda</code></td>
+<td>🔴</td>
+<td></td>
+<td>Gaussian 作业文件夹 (电荷、极化率、四点法)；缺少时用内置电荷 / 简谐重组能，并在输出中注明</td>
+</tr>
+<tr class="even">
+<td><code>film-couplings --export-dimers</code> / <code>--calibrate</code></td>
+<td>🔴</td>
+<td>✓</td>
+<td>Gaussian 投影法 (或 <code>--engine adf</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>film-kmc</code></td>
+<td>🟢</td>
+<td></td>
+<td>读前几步的 CSV / JSON</td>
+</tr>
+<tr class="even">
+<td><code>md-setup</code>、<code>cif-clean</code></td>
+<td>🟢</td>
+<td>✓</td>
+<td><code>md-setup</code> 写 GROMACS 输入 (需要力场 itp 🟡)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="command_requirements-工作流">工作流</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>project new / check / run / show</code></td>
+<td>与其中的步骤相同</td>
+<td><code>crystal</code> 模板全部 🟢</td>
+</tr>
+<tr class="even">
+<td><code>run</code></td>
+<td>🔴</td>
+<td>在本机运行 Gaussian 作业</td>
+</tr>
+<tr class="odd">
+<td><code>gui</code></td>
+<td>🟢</td>
+<td>图形界面；各功能页的等级与对应命令相同</td>
+</tr>
+</tbody>
+</table>
+<p>完整的参数说明见 <code>docs/USER_MANUAL.md</code> 第 7 节或 <code>..\..\Tools\MobilisCLI.bat &lt;命令&gt; -h</code>。</p>
+<h2 id="command_requirements-示例案例">示例案例</h2>
+<table>
+<thead>
+<tr class="header">
+<th>命令</th>
+<th>等级</th>
+<th>生成输入</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>case list / info / open / run / compare</code></td>
+<td>🟢</td>
+<td></td>
+<td>内置的真实分子算例 (mCP)：需要 GROMACS / Gaussian 的步骤附带结果，<code>case run</code> 只运行软件内步骤 (教程 12)</td>
+</tr>
+</tbody>
+</table>
+</article><article id="benchmarks" style="margin-bottom:24px"><h1 id="benchmarks-基准与验证">基准与验证</h1>
+<p>这一页把散在更新日志里的精度检验集中起来，回答“这个方法在我的体系上大概能差多少”。每一项都给出出处 (测试脚本、<code>examples/test_run</code> 的输出或更新日志的版本号)，可以自己重跑。</p>
+<h2 id="benchmarks-1-kmc-与精确解-kmc-validatetest_run-第-1-步">1. KMC 与精确解 (<code>kmc-validate</code>，test_run 第 1 步)</h2>
+<p>12 个有解析或数值精确解的情形：一维链、二维 (Ir-BB 电子)、三维弱耦合方向、多分子晶胞的晶体图、温度依赖、 漂移迁移率与 Einstein 关系、能量无序 σ = 30 / 60 / 90 meV (与 Derrida 一维环精确解比较)。</p>
+<table>
+<thead>
+<tr class="header">
+<th>情形</th>
+<th>精确 / cm² V⁻¹ s⁻¹</th>
+<th>KMC</th>
+<th>偏差</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>一维链 μxx</td>
+<td>1.309</td>
+<td>1.301 ± 0.036</td>
+<td>−0.6%</td>
+</tr>
+<tr class="even">
+<td>二维 μxx (Ir-BB 电子)</td>
+<td>26.23</td>
+<td>26.9 ± 0.7</td>
+<td>+2.6%</td>
+</tr>
+<tr class="odd">
+<td>多分子晶胞晶体图 (并五苯)</td>
+<td>1.041</td>
+<td>1.014 ± 0.016</td>
+<td>−2.6%</td>
+</tr>
+<tr class="even">
+<td>能量无序 σ = 60 meV</td>
+<td>0.0618</td>
+<td>0.0607 ± 0.0020</td>
+<td>−1.8%</td>
+</tr>
+<tr class="odd">
+<td>能量无序 σ = 90 meV</td>
+<td>0.00361</td>
+<td>0.00376 ± 0.00027</td>
+<td>+4.2%</td>
+</tr>
+</tbody>
+</table>
+<p>全部 12 项都在 3 倍统计误差之内 (并五苯晶体图一行在 2.26.1 上实测，其余与 <code>expected_output/kmc_validation.csv</code> 相同)。 自己的晶体用 <code>kmc-validate --cif 晶体.cif</code> 加入晶体图一项，CSV 与 300 dpi 对照图可直接作为论文补充材料。</p>
+<h2 id="benchmarks-2-内置-eht--zindo-耦合与-b3lyp-二聚体投影-test_run-第-5-步">2. 内置 EHT / ZINDO 耦合与 B3LYP 二聚体投影 (test_run 第 5 步)</h2>
+<p>萘、蒽、苝、菲四种晶体的 26 组二聚体，参照为 B3LYP/6-31G(d) 的 Gaussian 二聚体投影法。下表只统计 |J_DFT| &gt; 1 meV 的组， k 为过原点拟合 |J_DFT| ≈ k |J_方法| 的比例因子：</p>
+<table>
+<thead>
+<tr class="header">
+<th>方法</th>
+<th>载流子</th>
+<th>组数</th>
+<th>k</th>
+<th>皮尔逊 r</th>
+<th>乘 k 之后的平均相对误差</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>EHT</td>
+<td>空穴</td>
+<td>17</td>
+<td>2.87</td>
+<td>0.988</td>
+<td>21%</td>
+</tr>
+<tr class="even">
+<td>EHT</td>
+<td>电子</td>
+<td>20</td>
+<td>2.14</td>
+<td>0.893</td>
+<td>40%</td>
+</tr>
+<tr class="odd">
+<td>ZINDO</td>
+<td>空穴</td>
+<td>17</td>
+<td>0.95</td>
+<td>0.978</td>
+<td>27%</td>
+</tr>
+<tr class="even">
+<td>ZINDO</td>
+<td>电子</td>
+<td>20</td>
+<td>1.18</td>
+<td>0.872</td>
+<td>50%</td>
+</tr>
+</tbody>
+</table>
+<p>由 <code>examples/test_run/expected_output/couplings.json</code> 计算。2.14.1 起默认比例来自更大的 <strong>19 种晶体：k_h = 2.27、k_e = 2.67</strong>，<code>diagnose</code> 始终使用， <code>tlt</code>、<code>kmc</code>、<code>ceds</code> 加 <code>--eht-scale bench</code> 时使用；上表四种晶体的值可用 <code>--eht-scale hc4</code> 选用。排序与趋势可靠，单个二聚体的绝对值可能差几十个百分点，电子比空穴差。 定量结论前，至少用几组主要二聚体的 DFT 耦合校准 (<code>compare-ti</code>、<code>optoel --j-scale</code>、薄膜中 <code>film-couplings --calibrate</code>)。 对应的图：<code>Fig4_coupling_parity.png</code>。</p>
+<h2 id="benchmarks-3-并五苯δ-学习耦合曲面与动态无序-v1200v1203v1210">3. 并五苯：Δ-学习耦合曲面与动态无序 (v1.20.0、v1.20.3、v1.21.0)</h2>
+<p>检验集：400 个 MD 快照上直接的 ADF 二聚体计算，四个近邻对。</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>Δ-GP (默认)</th>
+<th>普通 GP</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>耦合 RMSE &lt; 1 meV 所需 DFT 点 / 对</td>
+<td>16</td>
+<td>40</td>
+</tr>
+<tr class="even">
+<td>σ_V 误差 &lt; 5% 所需 DFT 点 / 对</td>
+<td>24</td>
+<td>32</td>
+</tr>
+<tr class="odd">
+<td>TLT 迁移率误差 &lt; 5% 所需 DFT 点 / 对</td>
+<td>12</td>
+<td>20</td>
+</tr>
+<tr class="even">
+<td>按收敛判据自动停止时，四对合计 DFT 二聚体</td>
+<td>138 (停止时 σ_V 误差 ≤ 1.3%)</td>
+<td>218</td>
+</tr>
+<tr class="odd">
+<td>σ_V 95% 区间 (放大 2.0 倍) 覆盖 DFT 值的比例 (52 次检查)</td>
+<td>98%</td>
+<td>96%</td>
+</tr>
+</tbody>
+</table>
+<p>以迁移率为目标的主动学习 (<code>--al-goal mu</code>)：128 个 DFT 二聚体时两种载流子的 μ 误差都小于 0.3%。</p>
+<h2 id="benchmarks-4-激发态速率-tvcfteststest_v52py">4. 激发态速率 (TVCF，<code>tests/test_v52.py</code>)</h2>
+<p>FC、HT 与促进模式的速率与精确的振动态求和比较 (一维与二维，含频率变化与 Duschinsky 转动)，偏差 1e-13 至 3e-5； 正反速率满足细致平衡。与实验的对照用速率基准测试集 <code>bench-gen</code> / <code>bench-run</code> (蒽的 k_r 与 k_ISC、薁的 k_IC、 二苯甲酮的 k_ISC、4CzIPN 与 DABNA 类 MR-TADF，参考值附出处)。</p>
+<h2 id="benchmarks-5-薄膜">5. 薄膜</h2>
+<ul>
+<li>零场迁移率的精确解 (周期网络上可逆随机行走的均匀化) 与 Derrida 一维环、稳态主方程核对 (v1.49.0)。</li>
+<li>含极化的位点能：<code>--r-dd 10</code> 截断与稠密 R = 25 Å 参照相比，逐位点偏差 2.8 / 3.2 meV (空穴 / 电子)，快约 10 倍 (v1.50.0)。</li>
+<li>聚集体光谱：单粒子近似与 H/J 链、Clark–Spano 公式的吸收比相差在 1% 以内 (教程 08)。</li>
+</ul>
+<h2 id="benchmarks-6-与实验比较时的建议">6. 与实验比较时的建议</h2>
+<ul>
+<li>晶体迁移率：先用 <code>diagnose</code> 确认输运区间，再选模型；跳跃模型在 2|J|/λ 接近或大于 1 时不适用。</li>
+<li>k_RISC：与实验比较时用 <code>tadf</code> 输出中“按实验方法提取”的那一行 (教程 07 第 7 步)。</li>
+<li>Θ：蒸镀 MD 的绝对值偏高，必须用同系列有实验值的分子校准 (教程 10 第 3.1 节)。</li>
+<li>一组分子的计算与实验：秩相关 (Spearman ρ，<code>series</code> 与 <code>eqe-series</code> 输出) 比绝对误差更能说明问题。</li>
+</ul>
+</article></main><a class="up" href="#top">↑</a></body></html>

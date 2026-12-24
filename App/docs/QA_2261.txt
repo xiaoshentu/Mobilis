@@ -1,0 +1,9 @@
+Mobilis 2.26.1 | 2026-12-23 | Linux
+tests/test_fix2261.py
+PASS  Calibrated, unscaled and older crystal projects archived; restored project reproduces the archived mobility
+PASS  Changing one setting keeps the source note and the EHT scale
+PASS  Lost queue job released, run and archived
+Projects written by 2.24.1, 2.25.2 and 2.26.0 themselves archived in a database created by 2.26.0
+Related scripts: test_vault (with test_workbench), test_fix2242, test_fix2251, test_mrtadf, test_gui_mrtadf, test_gui_menus, test_cli_docs
+Release checks: check_layout, check_release, verify_install in a separate environment
+Not exercised: native Windows, network storage.

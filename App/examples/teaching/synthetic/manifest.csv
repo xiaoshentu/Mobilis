@@ -1,0 +1,10 @@
+material,replicate,point,multipole,levels,pairs,T,lambda_int,lambda_q,lambda_out,hw,J_scale,model,conf_model,structure
+SYNTHETIC,0,36_0_a.csv,36_0_c.csv,36_0_levels.csv,36_0_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,1,36_1_a.csv,36_1_c.csv,36_1_levels.csv,36_1_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,2,36_2_a.csv,36_2_c.csv,36_2_levels.csv,36_2_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,0,64_0_a.csv,64_0_c.csv,64_0_levels.csv,64_0_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,1,64_1_a.csv,64_1_c.csv,64_1_levels.csv,64_1_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,2,64_2_a.csv,64_2_c.csv,64_2_levels.csv,64_2_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,0,100_0_a.csv,100_0_c.csv,100_0_levels.csv,100_0_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,1,100_1_a.csv,100_1_c.csv,100_1_levels.csv,100_1_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz
+SYNTHETIC,2,100_2_a.csv,100_2_c.csv,100_2_levels.csv,100_2_pairs.csv,300,0.15,0.05,0.03,0.18,1.0,mlj,gauss,geometry.xyz

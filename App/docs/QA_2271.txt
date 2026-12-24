@@ -1,0 +1,1 @@
+2.27.1 | Linux | Tcl simulated controls. All six guides constructed at 80%, 100%, 130%, 150%, 180%. Checked title > step > body for these scales and step counts. Native Windows DPI and visual appearance require validation on hardware.

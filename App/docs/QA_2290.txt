@@ -1,0 +1,6 @@
+Mobilis 2.29.0 | 2026-12-23 | Linux, simulated display
+PASS tests/test_result_card.py: value, range, measured value found / absent / typed in, unfinished run, crystal run in both languages,
+     results page, home questions, light and dark theme, exported pictures stay light
+PASS related: test_270, test_scene262, test_screen272, test_studio263, test_vault, test_gui_menus, test_v50, test_cli_docs, test_check_private
+Screens of the changed pages checked at 1366 x 768 in Chinese and English, light and dark.
+Not tested: native Windows, hardware graphics.

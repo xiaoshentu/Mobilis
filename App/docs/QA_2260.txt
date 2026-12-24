@@ -1,0 +1,10 @@
+Mobilis 2.26.0 | 2026-12-23 | Linux, generic examples
+Run from App: tests/test_vault.py (includes tests/test_workbench.py)
+PASS  Crystal, film and orbital pipelines
+PASS  Queue snapshot, single claim, capacity, changed input, cache and lock
+PASS  One damaged result rejected without discarding valid history
+PASS  History lookup, repeated archive, parameter comparison and metric range
+PASS  Two-frame sample flagged for review and orbital gap extracted
+PASS  Source project moved, fresh run from restored inputs matched seeded KMC mean
+PASS  History modification rejected and archive corruption detected
+Limitations: No native Windows UI, network storage or experimental accuracy tests.

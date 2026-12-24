@@ -1,0 +1,5 @@
+name,carrier,ratio,flag_k,mu_hop,mu_tlt,mu_exp,exclude
+Sample1,hole,1.6,0,1,4,4,
+Sample2,hole,0.2,1,2,1,2,
+Sample3,electron,0.7,0,1,9,3,
+Sample4,electron,0.4,0,1,9,1,missing context

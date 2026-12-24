@@ -1,0 +1,6 @@
+Mobilis 2.25.2 | 2026-12-23 | Linux
+Four original ωB2GP-PLYP outputs (two molecules, S1 and T1 geometries): all five singlets and triplets read, sum of the
+four (D) terms equals Total within 0.001 eV, unit eV. Three original SOS outputs: unit hartree, unchanged results.
+tests/test_mrtadf.py (new: test_plain_layout, test_tabulated), tests/test_gui_mrtadf.py, test_v171, test_v172, test_gui_v2110,
+test_cli_docs, test_gui_menus: PASS
+Not exercised: native Windows.

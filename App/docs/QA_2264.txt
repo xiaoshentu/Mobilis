@@ -1,0 +1,11 @@
+Mobilis 2.26.4 | 2026-12-23 | Linux
+tests/test_error_range.py, tests/test_gui_error_range.py
+PASS  Mobility and all other results identical with and without --no-error-range (film-network, film-kmc)
+PASS  Interval of sigma holds the true value in 95% of 2000 samples; effective number of correlated sites
+PASS  Warnings and texts in both languages, film-uq grade, film-ensemble, material database, result windows
+Separate check with constructed films of known sigma (3 cases, 30 films each): the range holds the true mobility in 89 of 90.
+A fourth case (sigma 100 meV without correlation) did not finish within its time limit and is not counted.
+Computed films of NPB, CBP and mCP: effect of sigma solved on 2x2x2 and 3x3x3 networks agrees within 11%.
+Related scripts: test_film_reliability, test_film_network, test_film_field, test_film_experiment, test_v159, test_vault,
+test_gui_v200, test_gui_v2208, test_gui_v2210, test_gui_menus, test_cli_docs
+Not exercised: native Windows.

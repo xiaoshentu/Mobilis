@@ -1,0 +1,8 @@
+Mobilis 2.30.0 | 2026-12-24 | Linux, simulated display
+PASS tests/test_dft_j.py: DFT coupling table of crystal-bench, coverage, geometry check, unchanged result without the option
+PASS tests/test_case_formal.py, test_gui_case_formal.py: mCP case with 4 independent morphologies, comparison at 4 fields
+PASS tests/test_close_timers.py: closing a task window or the main window and rebuilding it leaves no timer; the message
+     "invalid command name ... poll" was reproduced with 2.29.0 first
+PASS related: test_v152, test_gui_v1980, test_error_range, test_gui_error_range, test_v50, test_tutorial_commands, test_cli_docs,
+     test_check_private, test_gui_menus, test_screen272, test_studio263, test_vault, test_result_card
+Windows: installation of 2.29.0 passed on Python 3.12.6. Not tested on Windows: the interface of 2.30.0.

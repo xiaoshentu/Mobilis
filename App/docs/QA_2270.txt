@@ -1,0 +1,17 @@
+Mobilis 2.27.0 | 2026-12-23 | Linux
+tests/test_i18n227.py, tests/test_tutorial_commands.py, tests/test_check_private.py
+PASS  All source strings translated in both directions (test_v50)
+PASS  Every command line of the Chinese and English tutorials accepted by the parser, same commands in both languages
+PASS  Package with a registered confidential name refused, also inside a wheel; report does not repeat the name
+After merging: test_v2263, test_gui_v2263, test_error_range, test_gui_error_range, test_film_reliability, test_vault,
+test_case_formal, test_gui_case_formal, test_v152, test_gui_v1980, test_fix2242, test_v97, test_mrtadf
+Release checks: check_layout, check_release, verify_install in a separate environment
+Not exercised: native Windows, network storage, real Gaussian runs in a job package.
+
+---- interface line, same version number ----
+PASS triclinic nearest image, boundary moves, duplicates, angles, strain, 2x3x1 CIF round trip
+PASS typed branches, cycle rejection, two seeded KMCs, reuse, summary, source intact
+PASS home, active structure, workflow dependencies
+PASS GUI drag group, wrap, undo
+PASS GUI wire and disconnect
+Linux. GUI checks used simulated widget events and software rendering. Native Windows, hardware GPU and external solvers were not tested. Repeat numerical checks with python tests/test_270.py from App.

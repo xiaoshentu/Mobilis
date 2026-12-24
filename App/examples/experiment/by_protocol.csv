@@ -1,0 +1,3 @@
+﻿method,carrier,points,materials,macro_MAE_dex,macro_RMSE_dex,macro_bias_dex,bootstrap95_MAE,interval_points,point_coverage
+SCLC,hole,3,1,0.09691001300805624,0.09691001300805624,-0.09691001300805624,,3,1.0
+TOF,hole,6,2,0.10874197210695313,0.12790911988678333,0.10874197210695313,,6,0.5

@@ -1,0 +1,9 @@
+{
+  "width_cm": 17.8,
+  "cols": 2,
+  "dpi": 450,
+  "panels": [
+    "pair_HOMO.png",
+    "pair_LUMO.png"
+  ]
+}

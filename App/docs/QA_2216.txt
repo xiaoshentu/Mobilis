@@ -1,0 +1,13 @@
+Mobilis 2.21.6   2026-12-23
+Generic regression results, Linux host
+PASS  Worker boundary: simulated Windows pool request 126 -> 61. Lower requests retained.
+PASS  Fresh 20-frame, 250 molecules per frame, static periodic model. A request of 126 with a local limit of 2 yielded the same 5000 site rows byte for byte as serial.
+PASS  Small full and static site models: serial versus two workers, 1e-10 eV tolerance.
+PASS  Periodic static neighbour selection vs previous scalar implementation, 50 cases including cut-off ties.
+PASS  Nine size-scan tests.
+PASS  Smooth viewport: rotation, depth shading, antialiasing, atom picking, pan, perspective, orthographic and layer cleanup.
+PASS  72 preview frames and 12 full redraws. Stale callback rejected.
+PASS  Crystal transparency, matched frontier panels, phase colors and orbital indices.
+PASS  Simulated desktop, two languages and seven domains, global search and empty state. 178 command IDs including optional legacy entries.
+PASS  Release metadata, local links and paths.
+Not run: native Windows desktop, physical 61-worker pool or user research data.

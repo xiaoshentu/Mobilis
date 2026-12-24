@@ -1,0 +1,48 @@
+{
+  "n": 250,
+  "edges": 1103,
+  "sigma_meV": 109.71366295876835,
+  "depth_meV": 190.57199999999986,
+  "threshold_eV": -0.8374182499999999,
+  "tail_n": 13,
+  "tail_occupation": 0.9795154602597766,
+  "effective_sites": 2.600341087430897,
+  "decay_from_first_shell_A": 3.235338535824533,
+  "mu_xyz": [
+    6.307144946549029e-05,
+    5.147813722562671e-05,
+    3.781992800327361e-05
+  ],
+  "mu": 5.078983823146354e-05,
+  "mu_clipped": 0.0008515316110356071,
+  "mu_scaled": 8.98108284131965e-05,
+  "sigma_clipped_meV": 103.81434617150211,
+  "clip_ratio": 16.765787029187585,
+  "clip_vs_scaled": 9.48139134312323,
+  "shuffle025": 3.590758985065903e-05,
+  "shuffle_median": 5.004378564854021e-05,
+  "shuffle975": 7.956818271597781e-05,
+  "original_over_shuffle": 1.0149079965325343,
+  "box_A": [
+    53.938072072072146,
+    53.93786458333338,
+    53.9379484536083
+  ],
+  "closure_error_A": 0.0011354166666279752,
+  "energy_frames": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "model": "zero-field Marcus, trace/3, cm^2/(V s)",
+  "frame": 0,
+  "energy": "mean",
+  "carrier": "hole",
+  "temperature": 300,
+  "lam": 0.15,
+  "quantile": 0.05,
+  "bin_width": 2,
+  "draws": 100,
+  "seed": 42
+}

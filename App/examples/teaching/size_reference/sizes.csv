@@ -1,0 +1,5 @@
+﻿record,name,carrier,engine,trace_se_mu,L,mu1,mu2,mu3,se1,se2,se3,plateau,accepted_limit,low,high,reasons
+1,naphthalene_benchmark,hole,dense,0.0,3,5.459388803044228,1.1087820900391727,0.13145848992653564,0.3223415240255289,0.06248913541461553,0.003586426874852498,False,,,,model_spread|sampling|holdout|window|residual|long_range
+1,naphthalene_benchmark,hole,dense,0.0,4,4.096746182977351,0.9675330414776928,0.12449765166385737,0.08216147351008908,0.030491810291476257,0.0017606023586161407,False,,,,model_spread|sampling|holdout|window|residual|long_range
+1,naphthalene_benchmark,hole,dense,0.0,5,4.525373466401034,1.0166240552609345,0.12284230248757352,0.18567929784950354,0.018689472008857556,0.0021394642817634266,False,,,,model_spread|sampling|holdout|window|residual|long_range
+1,naphthalene_benchmark,hole,dense,0.0,6,4.331955595207094,0.9822816801329411,0.12079311004412562,0.06828846867989716,0.008390170485477251,0.0012823725901373912,False,,,,model_spread|sampling|holdout|window|residual|long_range

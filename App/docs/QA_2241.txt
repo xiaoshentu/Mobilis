@@ -1,0 +1,13 @@
+Mobilis 2.24.1 | 2026-12-23 | Linux, generic examples
+tests/test_workbench.py
+PASS  Crystal pipeline, dependency checks, project lock, pause and restart
+PASS  Changed parameters and corrupted output invalidate affected stage
+PASS  Fresh run and changed input guard
+PASS  Two workers on one host, one claim, insufficient capacity excluded
+PASS  Film run from scratch, two frames, eight sites, 126 requested, two used
+PASS  Orbital surfaces and figure layout in two formats
+Additional checks
+PASS  Desktop controller simulation in both languages, three goals
+PASS  Offline geometry logic with simulated display (network and orbital)
+Not exercised: native Windows, display hardware, cross-host shared storage.
+The small systems test execution and data handling only.

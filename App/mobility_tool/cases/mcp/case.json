@@ -1,0 +1,772 @@
+{
+ "key": "mcp",
+ "order": 1,
+ "molecule": "mCP",
+ "formula": "C30H20N2",
+ "short": "mCP 非晶主体",
+ "short_en": "mCP amorphous host",
+ "title": "mCP 非晶主体：从分子到薄膜空穴迁移率，并与实验对比",
+ "title_en": "mCP amorphous host: from the molecule to the film hole mobility, compared with experiment",
+ "summary": "mCP (1,3-双(9-咔唑基)苯) 是常用的宽带隙主体。案例从一个未优化的手绘结构出发：结构检查 → 量子化学输入 → 力场 → 250 分子体相 MD → 近邻耦合与位点能 → 迁移率与尺寸外推 → 与实测 μ、σ、IP 对比。需要 GROMACS / Gaussian 的步骤附带了结果，其余步骤在本机几分钟内完成。",
+ "summary_en": "mCP (1,3-bis(9-carbazolyl)benzene) is a common wide-gap host. The case starts from a hand-drawn structure that was never optimized: structure check → quantum-chemistry inputs → force field → bulk MD of 250 molecules → couplings of neighbours and site energies → mobility and size extrapolation → comparison with the measured μ, σ and IP. The results of the steps that need GROMACS or Gaussian are included; the other steps finish on this computer within minutes.",
+ "tutorial": "docs/tutorials/12_mCP示例案例：非晶主体的迁移率与实验对比.md",
+ "folder": "mcp_case",
+ "steps": [
+  {
+   "key": "shape",
+   "tier": "builtin",
+   "title": "结构检查：手绘结构与优化结构的形状",
+   "cmd": "shape",
+   "args": [
+    "mol/mCP_handdrawn.pdb",
+    "mol/mCP_S0.xyz",
+    "--out",
+    "shape.csv"
+   ],
+   "inputs": [
+    "mol/mCP_handdrawn.pdb",
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Structure check: shape of the hand-drawn and the optimized structure"
+  },
+  {
+   "key": "geom",
+   "tier": "builtin",
+   "title": "结构检查：手绘结构与优化结构的键长和位移",
+   "cmd": "geom-diff",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "mol/mCP_handdrawn.pdb",
+    "--top",
+    "4"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Structure check: bond lengths and displacements, hand-drawn vs optimized"
+  },
+  {
+   "key": "qcin",
+   "tier": "builtin",
+   "title": "写出输运用的 Gaussian 作业 (优化、四点法、电荷、极化率)",
+   "cmd": "batch1-gen",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "--name",
+    "mCP",
+    "--transport",
+    "--outdir",
+    "gaussian_jobs",
+    "--newline",
+    "lf"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Gaussian jobs for transport (optimizations, four-point, charges, polarizability)"
+  },
+  {
+   "key": "qc",
+   "tier": "qc",
+   "title": "运行 Gaussian 作业 (λ、离子电荷)",
+   "cmd": "status",
+   "args": [
+    "gaussian_jobs"
+   ],
+   "bundled": "mCP/ (电荷表) 与 reference/lambda.json",
+   "title_en": "Run the Gaussian jobs (λ, ion charges)",
+   "bundled_en": "mCP/ (charge tables) and reference/lambda.json"
+  },
+  {
+   "key": "ff",
+   "tier": "builtin",
+   "title": "力场：由优化结构直接生成 itp",
+   "cmd": "ff-build",
+   "args": [
+    "mol/mCP_S0.xyz",
+    "--name",
+    "mCP",
+    "--out",
+    "ff"
+   ],
+   "inputs": [
+    "mol/mCP_S0.xyz"
+   ],
+   "minutes": 0.1,
+   "title_en": "Force field: itp directly from the optimized structure"
+  },
+  {
+   "key": "bulk",
+   "tier": "builtin",
+   "title": "体相 MD 输入：250 个分子，700 K 熔融后降温到 300 K",
+   "cmd": "bulk-setup",
+   "args": [
+    "--itp",
+    "ff/mCP.itp",
+    "--geom",
+    "ff/mCP.gro",
+    "--n",
+    "250",
+    "--T-melt",
+    "700",
+    "--melt-ps",
+    "150",
+    "--cool-ps",
+    "400",
+    "--prod-ps",
+    "200",
+    "--outdir",
+    "bulk"
+   ],
+   "inputs": [
+    "ff/mCP.itp"
+   ],
+   "minutes": 0.1,
+   "title_en": "Bulk MD input: 250 molecules, melt at 700 K, cool to 300 K"
+  },
+  {
+   "key": "md",
+   "tier": "md",
+   "title": "运行体相 MD",
+   "cmd": "bulk-run",
+   "args": [
+    "bulk",
+    "--nt",
+    "4"
+   ],
+   "bundled": "md/mCP_bulk_frames.gro (生产段最后 4 帧) 与 md/bulk.json",
+   "title_en": "Run the bulk MD",
+   "bundled_en": "md/mCP_bulk_frames.gro (last 4 production frames) and md/bulk.json"
+  },
+  {
+   "key": "cpl",
+   "tier": "builtin",
+   "title": "全部近邻对的转移积分 (软件内 EHT)",
+   "cmd": "film-couplings",
+   "args": [
+    "--gro",
+    "md/mCP_bulk_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "4",
+    "--orbitals",
+    "2",
+    "--out",
+    "mcp_cpl"
+   ],
+   "inputs": [
+    "md/mCP_bulk_frames.gro",
+    "mCP/mCP_01_S0_optfreq.xyz"
+   ],
+   "minutes": 2,
+   "title_en": "Transfer integrals of all neighbour pairs (built-in EHT)"
+  },
+  {
+   "key": "sd",
+   "tier": "builtin",
+   "title": "位点能与能量无序 σ (DFT 电荷 + 极化)",
+   "cmd": "site-disorder",
+   "args": [
+    "--gro",
+    "md/mCP_bulk_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "4",
+    "--jobs",
+    "4",
+    "--gas",
+    "mCP:IP=6.60,EA=-0.44",
+    "--out",
+    "mcp_sd"
+   ],
+   "inputs": [
+    "md/mCP_bulk_frames.gro",
+    "mCP/mCP_17_S0_chelpg.chg"
+   ],
+   "minutes": 4,
+   "title_en": "Site energies and energetic disorder σ (DFT charges + polarization)"
+  },
+  {
+   "key": "kmc",
+   "tier": "builtin",
+   "title": "迁移率：零场精确解与 μ(T)",
+   "cmd": "film-kmc",
+   "args": [
+    "--sites",
+    "mcp_sd_sites.csv",
+    "--pairs",
+    "mcp_cpl_pairs.csv",
+    "--lam",
+    "0.09",
+    "--rate",
+    "marcus",
+    "--carriers",
+    "hole",
+    "--temperatures",
+    "250",
+    "275",
+    "300",
+    "325",
+    "350",
+    "--out",
+    "mcp_kmc"
+   ],
+   "inputs": [
+    "mcp_sd_sites.csv",
+    "mcp_cpl_pairs.csv"
+   ],
+   "minutes": 0.5,
+   "title_en": "Mobility: zero-field exact solution and μ(T)"
+  },
+  {
+   "key": "net",
+   "tier": "builtin",
+   "title": "尺寸外推：大网络的 μ∞",
+   "cmd": "film-network",
+   "args": [
+    "--sites",
+    "mcp_sd_sites.csv",
+    "--pairs",
+    "mcp_cpl_pairs.csv",
+    "--lam",
+    "0.09",
+    "--lam-out",
+    "0.0",
+    "--rate",
+    "marcus",
+    "--carriers",
+    "hole",
+    "--out",
+    "mcp_net"
+   ],
+   "inputs": [
+    "mcp_sd_sites.csv",
+    "mcp_cpl_pairs.csv"
+   ],
+   "minutes": 3,
+   "title_en": "Size extrapolation: μ∞ of large networks"
+  },
+  {
+   "key": "f_lam",
+   "track": "formal",
+   "tier": "qc",
+   "title": "正式版：DFT 四点法内重组能 λ (B3LYP-D3BJ/6-31G(d))",
+   "title_en": "Formal: internal reorganization energy λ from DFT four-point (B3LYP-D3BJ/6-31G(d))",
+   "cmd": "film-lambda",
+   "args": [
+    "--species",
+    "mCP=gaussian_jobs"
+   ],
+   "bundled": "formal/lambda_dft.json (λh = 0.075 eV，演示版用的估计值是 0.09)",
+   "bundled_en": "formal/lambda_dft.json (λh = 0.075 eV; the demo uses the estimate 0.09)"
+  },
+  {
+   "key": "f_md",
+   "track": "formal",
+   "tier": "md",
+   "title": "正式版：5 ns 平衡 MD (300 K，取 40 帧)",
+   "title_en": "Formal: 5 ns equilibrium MD (300 K, 40 frames)",
+   "cmd": "bulk-run",
+   "args": [
+    "bulk",
+    "--nt",
+    "32"
+   ],
+   "bundled": "formal/mCP_eq_last2.gro (最后 2 帧)、formal/eq_density.xvg (ρ = 1.160 g/cm³)",
+   "bundled_en": "formal/mCP_eq_last2.gro (last 2 frames), formal/eq_density.xvg (ρ = 1.160 g/cm³)"
+  },
+  {
+   "key": "f_cal",
+   "track": "formal",
+   "tier": "qc",
+   "title": "正式版：20 个二聚体的 DFT 转移积分，校准 EHT 系数 k",
+   "title_en": "Formal: DFT transfer integrals of 20 dimers, calibrating the EHT factor k",
+   "cmd": "film-couplings",
+   "args": [
+    "--gro",
+    "md/mCP_bulk_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "4",
+    "--orbitals",
+    "2",
+    "--pairs",
+    "mcp_cpl_pairs.csv",
+    "--calibrate",
+    "."
+   ],
+   "bundled": "formal/mcp_cpl_dft.json (k_h = 2.28，R² = 0.97；k_e = 1.50)；formal/cpl_eq_pairs.csv (40 帧，已乘 k)",
+   "bundled_en": "formal/mcp_cpl_dft.json (k_h = 2.28, R² = 0.97; k_e = 1.50); formal/cpl_eq_pairs.csv (40 frames, scaled by k)"
+  },
+  {
+   "key": "f_sd",
+   "track": "formal",
+   "tier": "qc",
+   "title": "正式版：分布多极位点能，σh ≈ 135 meV (需要 Gaussian 的 fchk)",
+   "title_en": "Formal: site energies from distributed multipoles, σh ≈ 135 meV (needs the Gaussian fchk)",
+   "cmd": "site-disorder",
+   "args": [
+    "--gro",
+    "mCP_eq_frames.gro",
+    "--species",
+    "mCP=mCP",
+    "--z-period",
+    "box",
+    "--frames",
+    "2",
+    "--multipoles",
+    "mCP=formal/mCP_17_S0_chelpg.punch",
+    "--ion-multipoles",
+    "mCP:cation=formal/mCP_20_cation_chelpg.punch",
+    "--radius",
+    "20",
+    "--jobs",
+    "4",
+    "--out",
+    "sd_eq_dma"
+   ],
+   "bundled": "formal/sd_eq_dma_sites.csv 与 formal/sd_eq_dma.json (σh = 137 meV，静态 135 meV；IE 起始值 5.65 eV)",
+   "bundled_en": "formal/sd_eq_dma_sites.csv and formal/sd_eq_dma.json (σh = 137 meV, static 135 meV; IE onset 5.65 eV)",
+   "note": "多极计算比点电荷慢约 10 倍，只用最后 2 帧；40 帧的点电荷位点能 formal/sd_eq_sites.csv 用于下一步 λ_out。",
+   "note_en": "Multipoles are about 10× slower than point charges, so only the last 2 frames are used; the 40-frame point-charge site energies formal/sd_eq_sites.csv feed λ_out in the next step."
+  },
+  {
+   "key": "f_outer",
+   "track": "formal",
+   "tier": "builtin",
+   "title": "正式版：外重组能 λ_out (40 帧平衡 MD 的能隙涨落)",
+   "title_en": "Formal: outer reorganization energy λ_out (energy-gap fluctuations of the 40 equilibrium frames)",
+   "cmd": "film-outer",
+   "args": [
+    "--sites",
+    "formal/sd_eq_sites.csv",
+    "--pairs",
+    "formal/cpl_eq_pairs.csv",
+    "--geometry",
+    "md",
+    "--out",
+    "mcp_formal_outer"
+   ],
+   "inputs": [
+    "formal/sd_eq_sites.csv",
+    "formal/cpl_eq_pairs.csv"
+   ],
+   "minutes": 0.1,
+   "note": "中位数约 0.032 eV (film-lambda 给 0.034，下一步用 0.034)。few_frames 表示部分近邻对只在少于 20 帧中接触，geometry_unverified 表示位点能来自 MD 坐标，两者都在预期之内。",
+   "note_en": "Median about 0.032 eV (film-lambda gives 0.034, used in the next step). few_frames: some pairs are in contact in fewer than 20 frames; geometry_unverified: the site energies use MD coordinates. Both are expected here."
+  },
+  {
+   "key": "f_tof",
+   "track": "formal",
+   "tier": "builtin",
+   "title": "正式版：按实验条件模拟 TOF (1.2 µm 膜，4 个场强)",
+   "title_en": "Formal: time of flight at the measuring conditions (1.2 µm film, 4 fields)",
+   "cmd": "film-network",
+   "args": [
+    "--sites",
+    "formal/sd_eq_dma_sites.csv",
+    "--pairs",
+    "formal/cpl_eq_last2_pairs.csv",
+    "--lam",
+    "0.075",
+    "--lam-out",
+    "0.034",
+    "--rate",
+    "marcus",
+    "--carriers",
+    "hole",
+    "--sizes",
+    "1",
+    "--seeds",
+    "1",
+    "--no-ablation",
+    "--fields",
+    "1.66e5",
+    "2.5e5",
+    "3.33e5",
+    "4.13e5",
+    "--experiment",
+    "tof",
+    "--thickness",
+    "1200",
+    "--tof-films",
+    "4",
+    "--out",
+    "mcp_formal_tof"
+   ],
+   "inputs": [
+    "formal/sd_eq_dma_sites.csv",
+    "formal/cpl_eq_last2_pairs.csv"
+   ],
+   "minutes": 9,
+   "note": "与 Wu 2007 的 TOF 相同的膜厚与场强；μ 由瞬态电流的切线交点读出，与实验的读法一致。零场的 1× 稳态值 (约 1.8e-3) 未做尺寸收敛，不能和实验比。",
+   "note_en": "Same thickness and fields as the measured TOF; μ from the tangent intersection of the transient current, read the same way as the measurement. The zero-field stationary 1× value (about 1.8e-3) is not size-converged and is not compared with experiment."
+  },
+  {
+   "key": "f_ens",
+   "track": "formal",
+   "tier": "builtin",
+   "title": "正式版：4 个独立形貌的汇总与误差范围",
+   "title_en": "Formal: summary and error range over 4 independent morphologies",
+   "cmd": "film-ensemble",
+   "args": [
+    "--plan",
+    "ensemble/seeds.json",
+    "--filename",
+    "mcp_formal_tof.json",
+    "--out",
+    "mcp_formal_ens"
+   ],
+   "inputs": [
+    "ensemble/seeds.json",
+    "ensemble/form_1/mcp_formal_tof.json",
+    "ensemble/form_2/mcp_formal_tof.json",
+    "ensemble/form_3/mcp_formal_tof.json",
+    "ensemble/form_4/mcp_formal_tof.json"
+   ],
+   "minutes": 0.1,
+   "note": "4 个形貌 (种子 2101–2104) 各自按 f_cal、f_sd、f_tof 的同一流程算出 TOF，结果附在 ensemble/form_*/；这一步把它们汇总成几何均值和 95% 范围。",
+   "note_en": "Each of the 4 morphologies (seeds 2101–2104) went through the same f_cal, f_sd, f_tof route; their TOF results are bundled in ensemble/form_*/, and this step combines them into a geometric mean with a 95% range."
+  }
+ ],
+ "compare": {
+  "name": "mCP",
+  "units": {
+   "log10_mu_h": "cm2/Vs",
+   "sigma_h": "eV",
+   "IE_solid": "eV"
+  },
+  "labels": {
+   "log10_mu_h": "空穴迁移率 μh",
+   "sigma_h": "空穴能量无序 σh",
+   "IE_solid": "薄膜电离能 IE"
+  },
+  "quantities": {
+   "log10_mu_h": [
+    {
+     "file": "mcp_net.json",
+     "path": "carriers.hole.mu_inf",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_kmc.json",
+     "path": "carriers.hole.0.mu_isotropic",
+     "transform": "log10"
+    }
+   ],
+   "sigma_h": [
+    {
+     "file": "mcp_sd.json",
+     "path": "stats.0.sigma_total_eV"
+    }
+   ],
+   "IE_solid": [
+    {
+     "file": "mcp_sd.json",
+     "path": "levels.0.onset_eV"
+    }
+   ]
+  },
+  "reference": {
+   "log10_mu_h": -4.05704181,
+   "sigma_h": 0.11686232,
+   "IE_solid": 5.7187146
+  },
+  "note": "μh 取尺寸外推的 μ∞ (没有时取 250 分子盒子的结果)；σh 为空穴位点能的总宽度，对应 TSL；IE 为起始值 (均值 − 2σ)，对应 UPS / PESA。λ 与耦合尚未用完整 DFT 校准，见教程 12 第 9 节。",
+  "note_en": "μh: size-extrapolated μ∞ (else the 250-molecule box); σh: total width of the hole site energies (TSL); IE: onset (mean − 2σ, UPS / PESA). λ and couplings are not yet calibrated with full DFT (tutorial 12, section 9)."
+ },
+ "tracks": {
+  "demo": {
+   "title": "演示版 (约 20 分钟)",
+   "title_en": "Demo (about 20 minutes)",
+   "note": "从手绘结构出发，全部内置步骤在笔记本上约 20 分钟跑完。λ 是估计值、耦合未校准、σ 用点电荷 (约 117 meV，偏小)。零场 μ∞ 与实验 PF 外推的零场值接近，这部分是误差抵消：σ 偏小使 μ 偏高，未校准的耦合偏小又使 μ 偏低。",
+   "note_en": "Starts from a hand-drawn structure; all built-in steps run in about 20 minutes on a laptop. λ is an estimate, the couplings are not calibrated and σ comes from point charges (about 117 meV, too small). The zero-field μ∞ is close to the zero-field value extrapolated from the measurement, partly because errors cancel: the small σ raises μ, the uncalibrated (too small) couplings lower it."
+  },
+  "formal": {
+   "title": "正式版 (生产级输入，约 10 分钟)",
+   "title_en": "Formal (production inputs, about 10 minutes)",
+   "note": "使用随案例附带的生产级输入：平衡 MD、DFT 四点法 λ (0.075 eV)、20 个二聚体校准的 k_h = 2.28、分布多极的 σh、λ_out 0.034 eV。按 TOF 实验条件 (1.2 µm 膜) 在 4 个场强下与实验逐点比较。4 个独立形貌的几何均值为实验的 0.76–0.84 倍 (95% 范围约 0.2–3 倍)；4 个形貌之间相差 5–7 倍 (σh 115–126 meV)，原来快速降温的盒子 σh 为 137 meV、低 6–9 倍，σ/kT 这么大的材料必须用多个形貌。",
+   "note_en": "Uses the production inputs bundled with the case: equilibrium MD, DFT four-point λ (0.075 eV), k_h = 2.28 calibrated on 20 dimers, σh from distributed multipoles, λ_out 0.034 eV. Compared point by point with the measurement at the TOF conditions (1.2 µm film) at 4 fields. The geometric mean over 4 independent morphologies is 0.76–0.84 of the measurement (95% range about 0.2–3×); the 4 morphologies differ by 5–7× (σh 115–126 meV), and the original, quickly cooled box has σh 137 meV and is 6–9× low, so a material with such a large σ/kT needs several morphologies."
+  }
+ },
+ "compare_formal": {
+  "name": "mCP",
+  "units": {
+   "log10_mu_h@1.66e5": "cm2/Vs",
+   "log10_mu_h@2.50e5": "cm2/Vs",
+   "log10_mu_h@3.33e5": "cm2/Vs",
+   "log10_mu_h@4.13e5": "cm2/Vs",
+   "sigma_h": "eV",
+   "IE_solid": "eV"
+  },
+  "labels": {
+   "log10_mu_h@1.66e5": "空穴迁移率 μh (TOF，1.66e5 V/cm)",
+   "log10_mu_h@2.50e5": "空穴迁移率 μh (TOF，2.50e5 V/cm)",
+   "log10_mu_h@3.33e5": "空穴迁移率 μh (TOF，3.33e5 V/cm)",
+   "log10_mu_h@4.13e5": "空穴迁移率 μh (TOF，4.13e5 V/cm)",
+   "sigma_h": "空穴能量无序 σh",
+   "IE_solid": "薄膜电离能 IE"
+  },
+  "labels_en": {
+   "log10_mu_h@1.66e5": "hole mobility μh (TOF, 1.66e5 V/cm)",
+   "log10_mu_h@2.50e5": "hole mobility μh (TOF, 2.50e5 V/cm)",
+   "log10_mu_h@3.33e5": "hole mobility μh (TOF, 3.33e5 V/cm)",
+   "log10_mu_h@4.13e5": "hole mobility μh (TOF, 4.13e5 V/cm)",
+   "sigma_h": "hole energetic disorder σh",
+   "IE_solid": "film ionization energy IE"
+  },
+  "quantities": {
+   "log10_mu_h@1.66e5": [
+    {
+     "file": "mcp_formal_ens_ensemble.json",
+     "path": "by_field.[observable=tof_tangent,field_V_cm=166000].mu",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_formal_tof.json",
+     "path": "carriers.hole.tof.rows.[F=166000].mu_tangent",
+     "transform": "log10"
+    }
+   ],
+   "log10_mu_h@2.50e5": [
+    {
+     "file": "mcp_formal_ens_ensemble.json",
+     "path": "by_field.[observable=tof_tangent,field_V_cm=250000].mu",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_formal_tof.json",
+     "path": "carriers.hole.tof.rows.[F=250000].mu_tangent",
+     "transform": "log10"
+    }
+   ],
+   "log10_mu_h@3.33e5": [
+    {
+     "file": "mcp_formal_ens_ensemble.json",
+     "path": "by_field.[observable=tof_tangent,field_V_cm=333000].mu",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_formal_tof.json",
+     "path": "carriers.hole.tof.rows.[F=333000].mu_tangent",
+     "transform": "log10"
+    }
+   ],
+   "log10_mu_h@4.13e5": [
+    {
+     "file": "mcp_formal_ens_ensemble.json",
+     "path": "by_field.[observable=tof_tangent,field_V_cm=413000].mu",
+     "transform": "log10"
+    },
+    {
+     "file": "mcp_formal_tof.json",
+     "path": "carriers.hole.tof.rows.[F=413000].mu_tangent",
+     "transform": "log10"
+    }
+   ],
+   "sigma_h": [
+    {
+     "file": "ensemble/sd_summary.json",
+     "path": "mean.sigma_total_eV"
+    },
+    {
+     "file": "formal/sd_eq_dma.json",
+     "path": "stats.0.sigma_total_eV"
+    }
+   ],
+   "IE_solid": [
+    {
+     "file": "ensemble/sd_summary.json",
+     "path": "mean.IE_onset_eV"
+    },
+    {
+     "file": "formal/sd_eq_dma.json",
+     "path": "levels.0.onset_eV"
+    }
+   ]
+  },
+  "reference": {
+   "log10_mu_h@1.66e5": -3.62734155,
+   "log10_mu_h@2.50e5": -3.52960086,
+   "log10_mu_h@3.33e5": -3.45458937,
+   "log10_mu_h@4.13e5": -3.38864795,
+   "sigma_h": 0.12225352,
+   "IE_solid": 5.67833839
+  },
+  "note": "μh 为 1.2 µm 膜 TOF 瞬态电流的切线交点值，与实验同场强逐点比较；有 f_ens 的结果时取 4 个独立形貌的几何均值 (实验的 0.76–0.84 倍，95% 范围 0.2–3 倍)，否则取原盒子 (低 6–9 倍)。σh、IE 为 4 个独立形貌分布多极位点能的平均 (原盒子为 137 meV、5.65 eV)。",
+  "note_en": "μh: tangent intersection of the TOF transient of a 1.2 µm film, compared point by point at the measured fields; with the f_ens result it is the geometric mean over 4 independent morphologies (0.76–0.84 of the measurement, 95% range 0.2–3×), otherwise the original box (6–9× low). σh, IE: mean over the multipole site energies of the 4 independent morphologies (original box 137 meV, 5.65 eV)."
+ },
+ "ensemble": {
+  "status": "done",
+  "track": "formal",
+  "date": "2026-12-24",
+  "morphologies": [
+   {
+    "name": "form_1",
+    "status": "done",
+    "folder": "ensemble/form_1",
+    "seed": 2101,
+    "density_g_cm3": 1.164,
+    "sigma_h_eV": 0.1254,
+    "sigma_h_static_eV": 0.1226,
+    "mu_h_tof": {
+     "166000": 9.48e-05,
+     "250000": 0.000134,
+     "333000": 0.000162,
+     "413000": 0.000192
+    },
+    "calc_over_exp": {
+     "166000": 0.34,
+     "250000": 0.34,
+     "333000": 0.37,
+     "413000": 0.39
+    }
+   },
+   {
+    "name": "form_2",
+    "status": "done",
+    "folder": "ensemble/form_2",
+    "seed": 2102,
+    "density_g_cm3": 1.162,
+    "sigma_h_eV": 0.126,
+    "sigma_h_static_eV": 0.1226,
+    "mu_h_tof": {
+     "166000": 0.000183,
+     "250000": 0.000239,
+     "333000": 0.00029,
+     "413000": 0.000334
+    },
+    "calc_over_exp": {
+     "166000": 0.65,
+     "250000": 0.61,
+     "333000": 0.66,
+     "413000": 0.68
+    }
+   },
+   {
+    "name": "form_3",
+    "status": "done",
+    "folder": "ensemble/form_3",
+    "seed": 2103,
+    "density_g_cm3": 1.163,
+    "sigma_h_eV": 0.1227,
+    "sigma_h_static_eV": 0.1192,
+    "mu_h_tof": {
+     "166000": 0.000253,
+     "250000": 0.00032,
+     "333000": 0.000393,
+     "413000": 0.000469
+    },
+    "calc_over_exp": {
+     "166000": 0.9,
+     "250000": 0.82,
+     "333000": 0.89,
+     "413000": 0.96
+    }
+   },
+   {
+    "name": "form_4",
+    "status": "done",
+    "folder": "ensemble/form_4",
+    "seed": 2104,
+    "density_g_cm3": 1.163,
+    "sigma_h_eV": 0.1149,
+    "sigma_h_static_eV": 0.1117,
+    "mu_h_tof": {
+     "166000": 0.000706,
+     "250000": 0.000743,
+     "333000": 0.000821,
+     "413000": 0.000924
+    },
+    "calc_over_exp": {
+     "166000": 2.52,
+     "250000": 1.9,
+     "333000": 1.87,
+     "413000": 1.89
+    }
+   }
+  ],
+  "quantities": {
+   "log10_mu_h@TOF": {
+    "166000": {
+     "mu": 0.000236,
+     "ci95": [
+      6.22e-05,
+      0.000894
+     ],
+     "calc_over_exp": 0.84,
+     "range_over_exp": [
+      0.22,
+      3.19
+     ]
+    },
+    "250000": {
+     "mu": 0.000295,
+     "ci95": [
+      9.49e-05,
+      0.000919
+     ],
+     "calc_over_exp": 0.76,
+     "range_over_exp": [
+      0.24,
+      2.36
+     ]
+    },
+    "333000": {
+     "mu": 0.000351,
+     "ci95": [
+      0.00012,
+      0.00103
+     ],
+     "calc_over_exp": 0.8,
+     "range_over_exp": [
+      0.27,
+      2.34
+     ]
+    },
+    "413000": {
+     "mu": 0.000409,
+     "ci95": [
+      0.000144,
+      0.00116
+     ],
+     "calc_over_exp": 0.83,
+     "range_over_exp": [
+      0.29,
+      2.37
+     ]
+    }
+   }
+  },
+  "range": {
+   "level": 0.95,
+   "note": "t 分布 95% 区间，4 个形貌的几何均值；是形貌之间的数值 (抽样) 误差，不是与实验的误差",
+   "note_en": "95% t interval of the geometric mean over 4 morphologies; the numerical (sampling) error between morphologies, not the error against experiment"
+  },
+  "flags": [
+   "few_networks",
+   "manual_outer",
+   "size_unresolved",
+   "shared_network_seed",
+   "morphology_unresolved"
+  ],
+  "original_box": {
+   "note": "案例原来的盒子 (演示版 MD 快速降温后再做 5 ns 平衡) 的 σh 为 137 meV，比 4 个独立形貌 (115–126 meV，降温 2 ns) 都高，TOF 低 6–9 倍；把它也算进去，5 个形貌的平均为实验的 0.52–0.60 倍。",
+   "note_en": "The original box of the case (the demo MD, quenched fast, then 5 ns equilibration) has σh 137 meV, higher than all 4 independent morphologies (115–126 meV, cooled over 2 ns), and its TOF is 6–9× low; with it the mean over 5 morphologies is 0.52–0.60 of the measurement."
+  },
+  "method": "每个形貌独立建盒 (不同随机种子) ：700 K 熔融，2 ns 降到 300 K，3 ns 生产，再按正式版步骤算 σ、λ_out 和 TOF；film-ensemble 汇总均值与误差范围。",
+  "method_en": "Each morphology is built independently (different random seed) (melt at 700 K, cooling to 300 K in 2 ns, 3 ns production), then σ, λ_out and TOF follow the formal steps; film-ensemble summarizes the mean and the error range."
+ }
+}

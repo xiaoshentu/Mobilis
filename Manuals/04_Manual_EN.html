@@ -1,0 +1,1006 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>User manual · Mobilis 2.30.1</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#1b3046;font:16px/1.75 'Segoe UI','Microsoft YaHei',sans-serif}nav{display:flex;align-items:center;gap:24px;padding:14px max(4%,calc((100% - 1080px)/2));background:#132e45;flex-wrap:wrap;font-size:14px}nav a,nav b{color:white}nav b{letter-spacing:2px;margin-right:auto}main{max-width:1120px;padding:30px 30px 75px;margin:auto}a{color:#056665;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:32px;margin:12px 0 16px}h2{margin:36px 0 8px;border-top:1px solid #c6d8df;padding-top:18px;font-size:22px}h3{font-size:18px;color:#0c6567}article{background:white;border:1px solid #dce6ef;padding:24px 34px;border-radius:14px;overflow-wrap:anywhere;min-width:0}pre,code{background:#eaf2f6;font-size:14px}pre{padding:14px;white-space:pre-wrap}img{max-width:100%}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #dce6ef;padding:10px;text-align:left}th{background:#e9f2f5}small{color:#096961;letter-spacing:1px;font-weight:bold}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:24px 0}.card{background:white;padding:20px;border:1px solid #dce6ef;border-radius:12px}.card:hover{border-color:#0b7877;text-decoration:none}.card b{font-size:19px;display:block;margin:7px 0}.card span{font-size:14px;color:#52677a}.up{position:fixed;bottom:18px;right:16px;background:#096961;color:#fff;padding:6px 14px;border-radius:20px}summary{cursor:pointer;color:#096961}</style></head><body id="top"><nav><b>MOBILIS　2.30.1</b><a href="09_Start_EN.html">Start</a><a href="04_Manual_EN.html">Manual</a><a href="11_Tutorials_EN.html">Tutorials</a><a href="05_Changes_EN.html">Release notes</a><a href="08_Commands_EN.html">Commands</a><a href="01_Start.html">中文</a></nav><main><article><details><summary>目录 / Contents</summary><ol><li><a href="#release-2301">2.30.1 · Research workspace and dockable panels</a></li><li><a href="#2300--four-independent-mcp-morphologies-dft-couplings-in-the-crystal-benchmark--2026-12-24">2.30.0 · Four independent mCP morphologies, DFT couplings in the crystal benchmark · 2026-12-24</a></li><li><a href="#2290--conclusion-first-start-from-a-question-complete-dark-theme--2026-12-23">2.29.0 · Conclusion first, start from a question, complete dark theme · 2026-12-23</a></li><li><a href="#2280--combined-release-new-interface-with-job-packages-error-ranges-and-the-formal-mcp-case--2026-12-23">2.28.0 · Combined release: new interface with job packages, error ranges and the formal mCP case · 2026-12-23</a></li><li><a href="#2272--full-screen-and-menu-cleanup--2026-12-23">2.27.2 · Full screen and menu cleanup · 2026-12-23</a></li><li><a href="#2271--guide-typography--2026-12-23">2.27.1 · Guide typography · 2026-12-23</a></li><li><a href="#2270--atom-dragging-periodic-crystals-and-free-wiring--2026-12-23">2.27.0 · Atom dragging, periodic crystals and free wiring · 2026-12-23</a></li><li><a href="#2263--home-interactive-modeling-and-workflows--2026-12-23">2.26.3 · Home, interactive modeling and workflows · 2026-12-23</a></li><li><a href="#2262--integrated-workspace-and-3d-studio--2026-12-23">2.26.2 · Integrated workspace and 3D studio · 2026-12-23</a></li><li><a href="#2270--jobs-and-reliability-line-english-manual-and-tutorials-formal-mcp-case--2026-12-23">2.27.0 · Jobs and reliability line: English manual and tutorials, formal mCP case · 2026-12-23</a></li><li><a href="#2264--jobs-and-reliability-line-film-mobilities-with-an-error-range-by-default--2026-12-23">2.26.4 · Jobs and reliability line: Film mobilities with an error range by default · 2026-12-23</a></li><li><a href="#2263--jobs-and-reliability-line-job-packages-md-speed-test-and-continuation--2026-12-23">2.26.3 · Jobs and reliability line: Job packages, MD speed test and continuation · 2026-12-23</a></li><li><a href="#2261--two-development-lines-merged--2026-12-23">2.26.1 · Two development lines merged · 2026-12-23</a></li><li><a href="#2260--materials-and-evidence--2026-12-23">2.26.0 · Materials and evidence · 2026-12-23</a></li><li><a href="#2252--d-terms-of-ωb2gp-plyp-and-δe_st-without-the-s0-geometry--2026-12-23">2.25.2 · (D) terms of ωB2GP-PLYP and ΔE_ST without the S0 geometry · 2026-12-23</a></li><li><a href="#2251--orca-and-gromacs-functions-back-in-the-interface--2026-12-23">2.25.1 · ORCA and GROMACS functions back in the interface · 2026-12-23</a></li><li><a href="#2250--mr-tadf-series-functionals-compared-d-by-terms-ranking-tests--2026-12-23">2.25.0 · MR-TADF series: functionals compared, (D) by terms, ranking tests · 2026-12-23</a></li><li><a href="#2242--calibrated-workspace-couplings-and-resume-fixes--2026-12-23">2.24.2 · Calibrated workspace couplings and resume fixes · 2026-12-23</a></li><li><a href="#2241--research-workspace-and-worker-queue--2026-12-23">2.24.1 · Research workspace and worker queue · 2026-12-23</a></li><li><a href="#2216--crystal-view-module-navigation-and-worker-limits--2026-12-23">2.21.6 · Crystal view, module navigation and worker limits · 2026-12-23</a></li><li><a href="#2215--installation-checks-rotation-and-print-rendering--2026-12-22">2.21.5 · Installation checks, rotation and print rendering · 2026-12-22</a></li><li><a href="#2214--launch-and-folder-layout">2.21.4 · Launch and folder layout</a></li><li><a href="#2213--outer-reorganization-and-provenance">2.21.3 · Outer reorganization and provenance</a></li><li><a href="#2212--independent-morphologies">2.21.2 · Independent morphologies</a></li><li><a href="#2211--mobility-uncertainty">2.21.1 · Mobility uncertainty</a></li><li><a href="#version-2210--mobility-at-the-measuring-conditions">Version 2.21.0 · Mobility at the measuring conditions</a></li><li><a href="#version-2208--mobility-at-the-measured-field">Version 2.20.8 · Mobility at the measured field</a></li><li><a href="#version-2207--mobility-validation">Version 2.20.7 · Mobility validation</a></li><li><a href="#version-2206--temporal-disorder-and-tail-persistence">Version 2.20.6 · Temporal disorder and tail persistence</a></li><li><a href="#2-language">2 Language</a></li><li><a href="#3-workflow-mobility-tensor-of-a-molecular-crystal">3 Workflow: mobility tensor of a molecular crystal</a></li><li><a href="#4-angle-resolved-mobility">4 Angle-resolved mobility</a></li><li><a href="#5-output-files">5 Output files</a></li><li><a href="#6-tests">6 Tests</a></li><li><a href="#6a-orbital-figures-holeelectron-analysis-geometry-change">6a Orbital figures, hole–electron analysis, geometry change</a></li><li><a href="#6b-the-molecule-in-its-crystal-hirshfeld-surface-and-crystal-field-excitation-energies">6b The molecule in its crystal: Hirshfeld surface and crystal-field excitation energies</a></li><li><a href="#6c-ω-tuning-solvent-variable-temperature">6c ω tuning, solvent, variable temperature</a></li><li><a href="#6d-doped-films-site-energies-and-exciton-hopping">6d Doped films: site energies and exciton hopping</a></li><li><a href="#6-0-the-interface">6-0 The interface</a></li><li><a href="#6e-job-status-and-the-emitter-report">6e Job status and the emitter report</a></li><li><a href="#6e-imaginary-frequencies-reopt-gen">6e″ Imaginary frequencies: reopt-gen</a></li><li><a href="#6e-inputs-without-a-checkpoint-inline-geom">6e⁗ Inputs without a checkpoint: inline-geom</a></li><li><a href="#6e-transport-inputs-and-the-harmonic-check-of-film-lambda">6e‴ Transport inputs and the harmonic check of film-lambda</a></li><li><a href="#6e-ranking-k_risc-of-a-series">6e′ Ranking k_RISC of a series</a></li><li><a href="#6f-static-disorder-of-the-levels-in-a-film">6f Static disorder of the levels in a film</a></li><li><a href="#6h-duschinsky-rotation-and-emitters-with-soft-aryl-torsions">6h Duschinsky rotation and emitters with soft aryl torsions</a></li><li><a href="#6i-energetic-disorder-and-its-spatial-correlation-in-a-film">6i Energetic disorder and its spatial correlation in a film</a></li><li><a href="#6i-speed-and-accuracy-of-the-polarizable-site-energies">6i′ Speed and accuracy of the polarizable site energies</a></li><li><a href="#6j-transfer-integrals-of-a-film">6j Transfer integrals of a film</a></li><li><a href="#6k-mobility-of-a-film-from-computed-site-energies-and-couplings">6k Mobility of a film from computed site energies and couplings</a></li><li><a href="#6l-reorganization-energies-for-film-kmc">6l Reorganization energies for film-kmc</a></li><li><a href="#6n-one-batch-file-for-a-film">6n One batch file for a film</a></li><li><a href="#6o-temperature-dependence-μt">6o Temperature dependence μ(T)</a></li><li><a href="#6m-across-the-film-z-periodicity-time-of-flight-and-sclc">6m Across the film: z periodicity, time of flight and SCLC</a></li><li><a href="#6g-low-frequency-modes-in-the-environment">6g Low-frequency modes in the environment</a></li><li><a href="#6p-chiroptical-spectra-resonance-raman-two-photon-absorption-hyperfluorescence-167">6p Chiroptical spectra, resonance Raman, two-photon absorption, hyperfluorescence (1.67)</a></li><li><a href="#6q-oled-colour-energy-levels-refractive-indices-bond-dissociation-evaporation-phosphorescence-168">6q OLED: colour, energy levels, refractive indices, bond dissociation, evaporation, phosphorescence (1.68)</a></li><li><a href="#7-command-reference">7 Command reference</a></li><li><a href="#descriptors-screening-and-literature-benchmarks-v1710">Descriptors, screening and literature benchmarks (v1.71.0)</a></li><li><a href="#ct-pairs-and-correlated-ip--ea-v1720">CT pairs and correlated IP / EA (v1.72.0)</a></li><li><a href="#interface-v1750">Interface (v1.75.0)</a></li><li><a href="#excited-state-tracking-diabatic-couplings-large-networks-v1760">Excited-state tracking, diabatic couplings, large networks (v1.76.0)</a></li><li><a href="#distributed-multipoles-in-the-polarizable-site-energies-v1770">Distributed multipoles in the polarizable site energies (v1.77.0)</a></li><li><a href="#unlike-molecule-hopping-rates-v1780">Unlike-molecule hopping rates (v1.78.0)</a></li><li><a href="#many-carriers-with-coulomb-repulsion-v1800">Many carriers with Coulomb repulsion (v1.80.0)</a></li><li><a href="#refractive-index-dispersion-and-depth-profile-v1810">Refractive-index dispersion and depth profile (v1.81.0)</a></li><li><a href="#holes-and-electrons-with-recombination-v1820">Holes and electrons with recombination (v1.82.0)</a></li><li><a href="#torsion-scans-and-force-field-fitting-v1830">Torsion scans and force-field fitting (v1.83.0)</a></li><li><a href="#force-field-charges-and-coarse-grained-models-v1850">Force-field charges and coarse-grained models (v1.85.0)</a></li><li><a href="#coarse-grained-deposition-back-mapping-and-absorption-aware-indices-v1870">Coarse-grained deposition, back-mapping and absorption-aware indices (v1.87.0)</a></li><li><a href="#thermal-motion-from-experiment-band-anisotropy-and-experimental-checks-v1940">Thermal motion from experiment, band anisotropy and experimental checks (v1.94.0)</a></li><li><a href="#non-dispersive-extrapolation-of-film-mobilities-v1984">Non-dispersive extrapolation of film mobilities (v1.98.4)</a></li><li><a href="#mobilis-20-mobility-ranges-and-the-conformational-term-in-the-environment-v200">Mobilis 2.0: mobility ranges and the conformational term in the environment (v2.0.0)</a></li><li><a href="#hopping-units-inside-molecules-ion-multipoles-calibration-check-v210">Hopping units inside molecules, ion multipoles, calibration check (v2.1.0)</a></li><li><a href="#conformational-term-partial-relaxation-conformer-specific-polarization-sample-size-v220">Conformational term: partial relaxation, conformer-specific polarization, sample size (v2.2.0)</a></li><li><a href="#reorganization-and-induction-energy-of-hopping-units-v230">Reorganization and induction energy of hopping units (v2.3.0)</a></li><li><a href="#measured-optical-data-against-the-predictions-v240">Measured optical data against the predictions (v2.4.0)</a></li><li><a href="#solvent-and-host-polarity-fluorescence-anisotropy-v250">Solvent and host polarity, fluorescence anisotropy (v2.5.0)</a></li><li><a href="#isostructural-substitution-crystal-structures-of-new-members-of-a-series-v260">Isostructural substitution: crystal structures of new members of a series (v2.6.0)</a></li><li><a href="#molecular-crystal-mobility-benchmark-v280">Molecular-crystal mobility benchmark (v2.8.0)</a></li><li><a href="#crystal-structure-check-v2140">Crystal structure check (v2.14.0)</a></li><li><a href="#adaptive-eht-coupling-scale-v2140">Adaptive EHT coupling scale (v2.14.0)</a></li><li><a href="#calibration-against-experiment-with-cross-validation-v270">Calibration against experiment with cross-validation (v2.7.0)</a></li><li><a href="#deposition-protocol-per-molecule-polarizable-δn-and-substrate-temperature-scan-v2100">Deposition protocol, per-molecule polarizable Δn and substrate-temperature scan (v2.10.0)</a></li><li><a href="#film-disorder-and-delayed-fluorescence-photophysics-reference-set-v2130">Film disorder and delayed fluorescence; photophysics reference set (v2.13.0)</a></li></ol></details><h1 id="mobilis-user-manual">Mobilis user manual</h1>
+<h2 id="release-2301">2.30.1 · Research workspace and dockable panels · 2026-12-24</h2>
+<p>Extract to a new directory. Run Tools\Install.bat, verify [PASS] Mobilis 2.30.1 and launch Mobilis.bat. Qt is optional. Resize, float, dock and hide the Project, Tools and Log panels. Recover hidden panels from Layout. Some panels start collapsed on small screens. Double-click navigation items. Structure editing and 3D viewing share the tools area. The 2.30.0 mCP ensemble, DFT coupling benchmark and project command remain available.</p><p>Tools\Qt_Preview.bat runs a separate Chinese-language read-only comparison client. First launch requires internet for an isolated per-user environment. Open local CIF and XYZ files, rotate, zoom, switch example layers and export PNG. Drag dock titles to change sides. Use the main application for editing and calculations. Unsaved edits are not shared.</p><p>Compare both clients on the same screen using the pentacene network and formamide HOMO and LUMO examples. Check dock recovery, text legibility, rotation and phase colors.</p><details><summary>Qt · Screenshots</summary><img src="Qt_Network.png" alt="Network"><img src="Qt_HOMO.png" alt="HOMO"></details>
+<h2 id="2300--four-independent-mcp-morphologies-dft-couplings-in-the-crystal-benchmark--2026-12-24">2.30.0 · Four independent mCP morphologies, DFT couplings in the crystal benchmark · 2026-12-24</h2>
+<p>Commands: <code>case</code>, <code>film-ensemble</code>, <code>crystal-bench</code>. The calculation methods are unchanged, and crystal results are the same without the new option.</p>
+<p><strong>Formal mCP case</strong> It now averages 4 independent morphologies instead of using one, and the conclusion changes.</p>
+<ul>
+<li>At the 4 fields of the time-of-flight experiment the computed values are 0.76–0.84 of the measurement. The 95% range between morphologies is 0.2–3 and has not converged.</li>
+<li>The 4 morphologies taken singly give 0.34–2.5, with σh 115–126 meV. The earlier "6–9 times low" came from one quickly cooled box (σh 137 meV). With that box the mean of 5 morphologies is 0.52–0.60.</li>
+<li>Do not rely on one morphology for a material with a large σ/kT (about 5 for mCP). Combine several independent ones with <code>film-ensemble</code>.</li>
+<li><code>case run mcp --track formal</code> has one more step, f_ens, which takes less than a minute. Interface: Home → mCP film vs experiment.</li>
+</ul>
+<p><strong>Crystal benchmark</strong> <code>crystal-bench --dft-j table.csv</code> (interface: Molecular-crystal mobility benchmark → table of DFT couplings) replaces fast couplings by DFT values.</p>
+<ul>
+<li>Columns: name, xyz or group, J_hole, J_electron (meV), the table that <code>eht-scale-fit</code> reads. Dimers missing from the table keep the fast coupling.</li>
+<li>The magnitude comes from DFT and the sign from the fast coupling, because the orbital phases of separate dimer jobs are arbitrary. The thermal fluctuation keeps its absolute size.</li>
+<li>The share of ΣJ²r² with a DFT value is printed, with the missing dimers when it is below 95%. The run stops when a dimer geometry does not belong to the crystal.</li>
+<li>13 crystals with single-crystal measurements: the mean error factor changes from 2.39 to 2.26, within the statistical error. Single crystals change by up to six times: C8-BQQDI from 10.6 to 1.7 times too high, C8-BTBT from 8 to 17 times too low. Use it to check a crystal whose strongest couplings are uncertain; it does not make every crystal more accurate.</li>
+</ul>
+<p><strong>Closing windows</strong> Closing the program or changing the language or theme no longer prints <code>invalid command name … poll</code> or <code>… auto_queue</code> in the console. Timed refreshes now stop with their window. The messages never affected calculated results.</p>
+<h2 id="2290--conclusion-first-start-from-a-question-complete-dark-theme--2026-12-23">2.29.0 · Conclusion first, start from a question, complete dark theme · 2026-12-23</h2>
+<p>Command: <code>project</code>. The calculation methods are unchanged.</p>
+<p><strong>Runs and results</strong> The page starts with the conclusion of the selected run, followed by the files. Without a selection the latest finished run is shown.</p>
+<ul>
+<li>Main value: hole or electron mobility of a crystal, energetic disorder σ and outer reorganization energy of a film, HOMO and LUMO of a molecule.</li>
+<li>95% error range: for mobilities the statistical error of the simulation only, without the errors of J and λ. For σ it follows from the number of molecules. Orbital energies have no statistical error, so no range is shown.</li>
+<li>Measured value: looked up in the built-in reference tables by file name. Crystals use the name of the CIF (pentacene.cif), films the residue name or the name of the molecule folder (mCP). Nothing is shown when there is no entry. Crystals are compared in the fastest direction, because single-crystal devices are usually measured along it.</li>
+<li>Your own measurement: click Measured value and write the value or range, then the source, for example <code>1.2 OFET 295 K</code>. It is kept in measured.json of the project and used before the built-in tables. An empty entry removes it.</li>
+<li>Remarks: unfinished run, missing parameter source, short trajectory, hopping assumption not suitable. With "Result available, read the remarks first" do not quote the value as it stands.</li>
+</ul>
+<p><strong>Home</strong> has a new part "Start from a question": mobility of a crystal, mobility of a film, energetic disorder, frontier orbitals, rates of an emitter, calculated against measured spectra. The previous entries are unchanged. When the goal changes, the previous project is kept and a new folder is asked for at the next run.</p>
+<p><strong>Dark theme</strong> now covers Home, the 3D view, the workflow and the flow canvas. Exported PNG files keep the light background. The canvas of the Structure page and result figures stay white.</p>
+<h2 id="2280--combined-release-new-interface-with-job-packages-error-ranges-and-the-formal-mcp-case--2026-12-23">2.28.0 · Combined release: new interface with job packages, error ranges and the formal mCP case · 2026-12-23</h2>
+<p>Commands: <code>project</code>, <code>case</code>, <code>job-pack</code>, <code>job-run</code>, <code>bulk-run</code>, <code>film-network</code>, <code>film-kmc</code>, <code>film-uq</code>, <code>film-ensemble</code>, and those listed in the sections marked "jobs and reliability line".</p>
+<p>This release joins two development lines that both started from 2.26.1. The calculation methods are unchanged. Unpack to a new folder and run <code>Tools\Install.bat</code> first, as before.</p>
+<ul>
+<li><strong>Interface</strong> as in 2.27.2: home page, 3D view, atom and cell editing, flow canvas, full screen.</li>
+<li><strong>Added</strong> job packages and the MD speed test, error ranges of film mobilities, the formal mCP case, the English manual and 13 English tutorials.</li>
+<li><strong>New entries</strong> Home has "mCP film vs experiment" and "Pack or run long jobs". The page Workflow → TADF / ORCA / GROMACS has three more groups: long jobs, film mobility and error range, complete example. The job window supports full screen (F11).</li>
+<li><strong>English interface</strong> Home, 3D view, flow canvas, historical import and the full-screen buttons are in English, and error messages appear in the interface language only.</li>
+<li><strong>Fixed</strong> The hint at the right of the 3D view no longer shows a literal <code>\n</code>.</li>
+<li><strong>Example data</strong> Emitter examples in the manual, tutorials and tests use invented names and numbers. A check runs before a public package is written.</li>
+</ul>
+<blockquote>
+<p>Version numbers: 2.26.3 and 2.27.0 exist once in each development line, with different contents. Sections marked "jobs and reliability line" belong to the other line.</p>
+</blockquote>
+<h2 id="2272--full-screen-and-menu-cleanup--2026-12-23">2.27.2 · Full screen and menu cleanup · 2026-12-23</h2>
+<p>Use the upper-right button or F11 to toggle full screen in task windows. Esc leaves full screen first. Search (Ctrl+K) supports horizontal and vertical scrolling. Tutorial commands keep their classification without a star prefix. The project command is unchanged.</p>
+<h2 id="2271--guide-typography--2026-12-23">2.27.1 · Guide typography · 2026-12-23</h2>
+<p>Guide headings and steps follow the body font scale. Use A− / A+ to change the application font. Long options wrap and both columns scroll independently. The project command and calculation parameters are unchanged.</p>
+<h2 id="2270--atom-dragging-periodic-crystals-and-free-wiring--2026-12-23">2.27.0 · Atom dragging, periodic crystals and free wiring · 2026-12-23</h2>
+<p>Back up projects and the closed database. Extract to a new directory, run Tools\Install.bat and check for [PASS] Mobilis 2.30.1 and exit code 0. Launch Mobilis.bat. The project command, templates and TADF / ORCA / GROMACS tools remain available.</p>
+<p><strong>Move atoms</strong> In the structure layer select up to four atoms and enable Move atoms / group. Drag a selected atom to translate the group or an unselected one to move it alone. Drag in the screen plane or select X, Y or Z and drag horizontally. Release to commit. Undo restores the previous state. Drag empty space to rotate. Edits invalidate calculated layers on the copy. Save a molecule as XYZ and reopen for calculations. No valence checks or energy minimization are performed.</p>
+<p><strong>Periodic editing</strong> Choose Open periodic CIF. Check the expanded cell and disorder choices. Measurements use minimum images. Moves wrap across boundaries. Edit one fractional position or change cell parameters at fixed fractional coordinates. A 2×3×1 supercell should contain six times the atoms. Export a new CIF and reopen it. P1 output drops symmetry constraints, disorder groups and partial occupancies. Ordinary structure copies remain nonperiodic.</p>
+<p><strong>Compare runs</strong> From Home choose Flow canvas and add a saved work.json project. Drag the right port onto a downstream node. Connect a crystal project to screening, branch into two KMC nodes and join both at Summary. Double-click to set different seed values. Right-click a wire to disconnect. Validate, save as .flow.json and run. Compatible built-in nodes execute sequentially in dependency order. Stop takes effect after the current node. Inspect nodes.json and summary CSV in the new Flow- directory. Graphs reference local projects. Recheck inputs after changes or relocation.</p>
+<h2 id="2263--home-interactive-modeling-and-workflows--2026-12-23">2.26.3 · Home, interactive modeling and workflows · 2026-12-23</h2>
+<p>Back up the closed database. Unpack to a new folder, run Tools\Install.bat and confirm [PASS] Mobilis 2.30.1 and exit code 0. Launch Mobilis.bat. Existing project files and commands are supported.</p>
+<p><strong>Home</strong> offers structures, saved projects, workflows, historical results and examples. Open a file, adjust the structure in Structure and switch to 3D view. Use active structure refreshes edits to the same file. Workflow includes the TADF / ORCA / GROMACS tools.</p>
+<p><strong>View</strong> fits projected geometry to the window. Left drag rotates, right drag pans, scroll zooms and double-click or F refits. Native resolution returns after dragging. PNG 4K renders the current composition with 3840 pixels on the long edge, excluding selection markers. CPU fallback can be slower.</p>
+<p><strong>Cartesian modeling</strong> uses the Structure layer. Click one to four atoms for selection, distance, angle or torsion. Esc clears selections. Coordinates use Å without minimum-image correction. Add, delete or replace atoms and adjust coordinates. Set distance moves only the second atom. Undo retains 25 steps. Save a separate XYZ before closing and reopen it to use the edits. The fragment excludes periodic symmetry and previous computed properties. Bonds are inferred geometrically. No automatic optimization or valence check is performed.</p>
+<p><strong>Workflow</strong> shows prerequisites and product names for the selected node. Drag to reorder, double-click to toggle and use Outputs to locate the latest run with an output path. Check the run and parameters. Invalid dependency orders are blocked. Three built-in recipes are available.</p>
+<h2 id="2262--integrated-workspace-and-3d-studio--2026-12-23">2.26.2 · Integrated workspace and 3D studio · 2026-12-23</h2>
+<p>Back up the closed database and unpack to a fresh folder. Run <code>Tools\Install.bat</code> and confirm <code>[PASS] Mobilis 2.30.1</code> and exit code 0. Start <code>Mobilis.bat</code>. Leave active jobs in place. Both 2.26.1 branches are integrated. The project and mobilis-vault commands remain available.</p>
+<p><strong>3D studio</strong> opens in the main window. Select the pentacene network or formamide orbitals without recomputation. Drag to rotate, scroll to zoom, change layers and save a 4K PNG. Red and blue denote opposite phases. Green widths encode |J|. Scrub the orange zero-field example walk to see hop number and elapsed simulated time. The saved example uses unscaled EHT. New crystal studies use bench calibration. Older projects retain their original settings. The portable pages and figure panels under Examples/Studio3D also support offline viewing. Use the portable crystal page for plane and coordinate editing.</p>
+<p>Open a structure, then select 3D. Structure returns to the original editor. Use a formatted checkpoint for a new surface, or configure a saved orbital project under Study. Double-click the 3D stage in Runs and results. Open 3D result reads numeric scene data from Mobilis network.html and orbitals.html without executing scripts.</p>
+<p><strong>TADF / ORCA / GROMACS</strong> groups existing commands for ORCA inputs and outputs, state matching, (D) contributions, SOC, triplet minima, kinetics, ranking, film generation and snapshots. Check settings, geometries and units in each dialog. External programs and licenses are separate. No automatic submission was added. Use orca-read and orca-soc for ORCA outputs.</p>
+<p>Windows setup attempts optional graphics acceleration. The studio displays the active renderer and falls back to CPU if needed. Remote sessions may use software graphics. Reduce large structures in the editor before opening them.</p>
+<h3 id="standalone-result-import">Standalone result import</h3>
+<p><strong>Research workspace → Materials &amp; evidence → Scan folder or File or ZIP</strong>. Inspect each preview row. Select with Ctrl or Shift, correct the suggested material IDs and import selected records. IDs derive from the top subfolder or source name. Separate different materials and polymorphs. Directory scans skip workspaces. ZIP members are standalone records. Nested archives are ignored.</p>
+<p>Gaussian logs use final-step termination and SCF energies in Hartree. Failed or unconfirmed logs do not contribute energies. FCH and FCHK records include frontier energies and separations by spin in eV. ADF text requires explicit units on V for hole or electron transfer. Signed effective couplings are stored in meV. Mobilis JSON covers diagnosis, KMC, film statistics, outer reorganization energy and orbital panels. Site and pair CSV tables provide row and frame coverage.</p>
+<p>Search by file, material, type or status. Double-click to verify. Restore / export writes result with the original extension and origin.json containing the source path and digest. Records retain the review or incomplete grade. Standalone files cannot reconstruct a full workflow. Deduplication uses material ID, relative path and content together. Store the database outside trusted source folders. Unsupported files are skipped. Binary checkpoints and encrypted ZIP files are excluded. Limits for candidate ZIP members are 50,000 files, 2 GiB each and 16 GiB total. JSON is limited to 128 MiB.</p>
+<p><strong>CLI</strong>　scan 只预览，import 批量导入全部已识别文件。--material 覆盖整批编号。 / Scan previews only. Import processes all recognized files. A material override applies to the whole batch.</p>
+<pre><code>mobilis-vault materials.db scan OldJobs
+mobilis-vault materials.db import OldJobs
+mobilis-vault materials.db import OneMaterial.zip --material Material01
+mobilis-vault materials.db find --query G1_AB
+mobilis-vault materials.db export RECORD_ID ExportFolder</code></pre>
+<h2 id="2270--jobs-and-reliability-line-english-manual-and-tutorials-formal-mcp-case--2026-12-23">2.27.0 · Jobs and reliability line: English manual and tutorials, formal mCP case · 2026-12-23</h2>
+<p>Commands: <code>case</code>, <code>job-pack</code>, and the commands listed under 2.26.3 and 2.26.4.</p>
+<p>This release adds job packages with a speed test (2.26.3), error ranges of film mobilities (2.26.4) and the formal mCP case to 2.26.1, and completes the English texts. Methods and numbers are unchanged.</p>
+<p><strong>English interface, manual and tutorials</strong></p>
+<ul>
+<li>The 616 messages that still appeared in Chinese in the English interface are translated. HTML reports follow the language of the interface.</li>
+<li>The 13 tutorials, the benchmark page and the list of command requirements are available in English in <code>App/docs/tutorials_en</code>. <code>Manuals</code> has an English start page and all tutorials as web pages in both languages; open them with Help → Tutorials.</li>
+<li>Outdated checkpoint numbers in the Chinese tutorials were computed again with the current version.</li>
+<li>In Chinese output, parts of English words are no longer replaced.</li>
+</ul>
+<p><strong>Formal version of the mCP case</strong></p>
+<ul>
+<li><code>case --track formal</code> uses production inputs bundled with the case: 40 frames of equilibrium MD, DFT four-point λ, couplings calibrated on 20 dimers (k_h 2.28), site energies from distributed multipoles (σh 137 meV) and λ_out 0.034 eV.</li>
+<li>It is compared point by point with the time-of-flight experiment at its conditions (1.2 µm film, 4 fields). With the single morphology of that version the computed values are 6–9 times low; section 2.30.0 has the result of 4 independent morphologies. The built-in steps take about 10 minutes.</li>
+<li>The demo of about 20 minutes stays. Its zero-field value is close to experiment partly because errors cancel; tutorial 12 explains this. The example-case window has a track selector.</li>
+</ul>
+<p><strong>Example data and packaging</strong></p>
+<ul>
+<li>Examples of emitters in the manual and the tutorials now use invented names and numbers (MolA, REF1, EMT1 and so on).</li>
+<li><code>Tools/Pack_Public.bat</code> checks for registered confidential names before it writes a package, and stops with a list of files if it finds one. The beginning of <code>App/tools/check_private.py</code> explains how to register a name.</li>
+<li><code>App/tools/build_manuals.py</code> generates the web manuals of a release.</li>
+</ul>
+<h2 id="2264--jobs-and-reliability-line-film-mobilities-with-an-error-range-by-default--2026-12-23">2.26.4 · Jobs and reliability line: Film mobilities with an error range by default · 2026-12-23</h2>
+<p>Commands: <code>film-network</code>, <code>film-kmc</code>, <code>film-uq</code>, <code>film-ensemble</code>, <code>mobilis-vault</code>.</p>
+<p>The calculation of the mobility and its values are unchanged. Every film mobility now comes with a numerical error range, and difficult systems are marked clearly.</p>
+<p><strong>The numerical error range (95%)</strong> is the statistical error of the calculation only. It combines:</p>
+<ul>
+<li>The statistical error of σ of the site energies. With 250 molecules σ has a standard error of about ±4.5%, a 95% interval of about ±9%. The site energies of the same random networks are stretched to both ends of the interval and solved again, which gives the effect on μ.</li>
+<li>The scatter between random networks. <code>film-kmc</code> has one film only and uses random films of the same size instead.</li>
+<li>The distance to the large-system value when the box size is not converged, on that side only.</li>
+</ul>
+<p>Differences between independently prepared films are not included. Compare independent films with <code>film-ensemble</code>.</p>
+<p><strong>The deviation from experiment</strong> is stated separately and is not part of this range. It has been checked for holes of four molecules only, calculated/measured: TAPC 1.0–1.6, CBP 1.0–2.3, NPB 2.7–3.6, mCP 0.76–0.84 (mean of 4 independent morphologies; 95% range 0.2–3, single morphologies 0.12–2.5, so materials with a large σ/kT need several morphologies). These numbers were obtained with Marcus rates, multipole site energies and couplings calibrated with DFT. The method was tested on these molecules throughout its development, so they are not the accuracy for a new molecule. Electrons have not been checked systematically.</p>
+<p><strong>Warnings</strong></p>
+<ul>
+<li>"Order of magnitude only": σ/kT ≥ 5, or the two ends of the range differ by more than a factor of 10. Do not use such a value for quantitative comparison or to rank similar materials.</li>
+<li>"Calculation not complete": box size not converged, fewer than 2 random networks, or a film that is too small. Use larger <code>--sizes</code>, more <code>--seeds</code> or <code>film-network</code> and run again. Until then the value is an order of magnitude.</li>
+<li>Both warnings correspond to grade C of <code>film-uq</code>. A single film whose range spans more than a factor of 10 is now graded C as well. In the material database, film records with σ/kT ≥ 5 are marked for review when they are archived. Existing records are unchanged.</li>
+</ul>
+<p><strong>Where to find it</strong></p>
+<ul>
+<li>Interface: the range and the warnings are at the top of the results after a run. The tables have a column "numerical range (95%)", and the figure of <code>film-network</code> shows the range as a light band.</li>
+<li>Command line: the text after the mobility. In the JSON file the key is <code>error_range</code>, for <code>film-network</code> also <code>sigma_error</code>.</li>
+<li>Older results: <code>film-uq --network old_result.json</code> adds the range. The effect of σ is then estimated with the Gaussian-disorder formula, which is usually too large.</li>
+<li><code>--no-error-range</code> switches it off. The extra solutions use networks of up to 2500 sites and usually take seconds; if the smallest size is larger than that, the smallest size is used.</li>
+</ul>
+<p><strong>Known limits</strong>: the zero-field factors are also applied to the mobility at a field. For 3×3×3 networks of NPB, CBP and mCP at 4–5×10⁵ V/cm the factor caused by σ is about 3–9% smaller than at zero field. With only 3 random networks the range is rather wide; more <code>--seeds</code> make it narrower.</p>
+<h2 id="2263--jobs-and-reliability-line-job-packages-md-speed-test-and-continuation--2026-12-23">2.26.3 · Jobs and reliability line: Job packages, MD speed test and continuation · 2026-12-23</h2>
+<p>Commands: <code>job-pack</code>, <code>job-run</code>, <code>bulk-run</code>, <code>film-run</code>, <code>site-disorder</code>, <code>md-setup</code>.</p>
+<p>Methods and numbers are unchanged. This release deals with long calculations that ran extremely slowly without a message, started again from the beginning after an interruption, or reported success after an error.</p>
+<p><strong>Job packages</strong> (menu Jobs → Job packages)</p>
+<ol type="1">
+<li>Write one on your computer: <code>job-pack --md bulk_1 bulk_2 --out E:\MD\jobs --zip</code>. A folder of Gaussian inputs (<code>--gaussian FOLDER</code>) or any Mobilis command (<code>--command "site-disorder … --out npb"</code>) can be packed as well. The simplest way: fill in the window of a command and press "Pack as job" at the top right.</li>
+<li>Copy the folder to the computer that does the work and start <code>1_check.bat</code>. It checks the version, inputs, programs, memory and disk, and tests the MD speed.</li>
+<li>Start <code>2_run.bat</code>, or press "Run / continue" in the window "Job package: check, speed test and run". The window shows the state of every step and can stop the run at any time.</li>
+<li><code>NAME_upload.zip</code> is written only after every step has finished and its results have passed the check. If a step is missing, only the logs are packed and the reason is shown.</li>
+</ol>
+<ul>
+<li><strong>Finding Mobilis</strong>: the start file looks for a Mobilis that is new enough and a Python that can load it. If there is none it stops and says so; an old version is never used.</li>
+<li><strong>Running again</strong>: finished and verified steps are skipped. A step is repeated only when its inputs or options have changed.</li>
+<li><strong>Result checks</strong>: density, frames and atoms for bulk MD; frames, sites and empty values for <code>site-disorder</code>; the outer reorganization energy for <code>film-lambda</code>; complete files for the other commands.</li>
+<li><strong>Gaussian</strong>: jobs run in the order of their chk files and finished jobs are kept. If a chk has been deleted, the structure is taken from the output of the job that wrote it. An interrupted optimization continues from its last structure. <code>%nprocshared</code> above the limit of the computer is lowered. Your <code>.gjf</code> files are not changed, and old outputs are kept as <code>.previous_N.txt</code>.</li>
+</ul>
+<p><strong>MD speed test</strong> (<code>bulk-run</code>, <code>film-run</code>, on by default)</p>
+<ul>
+<li>The default of <code>--nt</code> changes from 8 to <code>auto</code>: a quarter, half and all usable threads run for about 10 s each, and the smallest count that is fast enough is used, at most 64 on Windows.</li>
+<li>The run stops with a message when the speed is far below that of a working machine, or when the time left exceeds <code>--max-hours</code> (default 168 h, 0 for no limit).</li>
+<li>If the speed falls below a tenth of the tested value during a run, it continues from the checkpoint with half the threads. If it is still very slow after two reductions, it stops with a message.</li>
+<li><code>--nt 32</code> fixes the count. <code>--no-speed-test</code> switches off the test and the guard and needs a number in <code>--nt</code>.</li>
+<li>While the box shrinks quickly, GROMACS may end with "domain decomposition grid has shifted too much". The run now continues from its checkpoint with half the ranks and the same total threads, and later stages keep the rank count that worked.</li>
+<li>When mdrun fails, the reason given by GROMACS is shown. A gmx that reports a fatal error but does not exit is ended. On Windows gmx ends with the window, and output files held by a leftover gmx.exe are reported before the start.</li>
+</ul>
+<p><strong>Continuation</strong>: every stage of <code>bulk-run</code> and the final relaxation of <code>film-run</code> continue from the checkpoint, written every 5 minutes. This includes folders interrupted under an older version. If the inputs have changed, the old checkpoint is not used and its files move to <code>STAGE_old_N</code>. <code>run_md.bat</code> of <code>md-setup</code> continues in the same way.</p>
+<p><strong>site-disorder</strong>: before a parallel run one site is computed and the expected time is shown.</p>
+<p><strong>Limits</strong>: Gaussian jobs have no speed test; there is a reminder when an output has not grown for 6 hours. When GROMACS is stopped on Windows, the part after the last checkpoint is lost (about 5 minutes at most).</p>
+<h2 id="2261--two-development-lines-merged--2026-12-23">2.26.1 · Two development lines merged · 2026-12-23</h2>
+<p>Commands: <code>project</code>, <code>mobilis-vault</code>, and the commands listed under 2.24.2–2.25.2.</p>
+<p>This release combines the material database of 2.26.0 with all improvements of 2.24.2–2.25.2. Later versions are built on it.</p>
+<p><strong>Numbers that change when you upgrade from 2.26.0</strong></p>
+<ul>
+<li>New crystal projects of the research workspace use calibrated EHT couplings (bench). Version 2.26.0 still used unscaled couplings, with mobilities about 5 times (holes) or 7 times (electrons) too low. Existing projects keep their setting and show a warning.</li>
+<li><code>--outer-auto</code> uses the temperature of the equilibrium MD for the outer reorganization energy, not the transport temperature.</li>
+<li>For the corrected reading of double-hybrid (D) tables see 2.25.0 and 2.25.2.</li>
+</ul>
+<p><strong>Material database</strong></p>
+<ul>
+<li>Projects made by 2.24.1, 2.26.0 and 2.24.2–2.25.2 can be archived. Databases created by 2.26.0 open directly and their records are unchanged.</li>
+<li>Crystal results with unscaled couplings are marked for review, with a note that the mobility is too low. Records archived earlier show the same note when they are verified.</li>
+<li>For flexible molecules on MD coordinates, the note that the outer reorganization energy is an upper bound is part of the review.</li>
+<li>Restoring an old record keeps the unscaled setting, so a new run reproduces the archived result.</li>
+<li><code>project workspace</code> keeps the source note when other settings change. Queue jobs that were released and run again can be archived.</li>
+</ul>
+<h2 id="2260--materials-and-evidence--2026-12-23">2.26.0 · Materials and evidence · 2026-12-23</h2>
+<blockquote>
+<p>Version numbers: 2.25.0–2.25.2 in this section are development stages of the material database. They differ from releases 2.25.0–2.25.2 below (MR-TADF, ORCA and GROMACS in the interface). Both lines are merged in 2.26.1.</p>
+</blockquote>
+<p>Unpack to a new directory, run <code>Tools\Install.bat</code>, confirm <code>[PASS] Mobilis 2.30.1</code> and exit code 0, then open <code>Mobilis.bat</code>. Keep existing projects. The <code>project</code> command is still available.</p>
+<p><strong>Try it</strong>　Run the crystal example after preflight. Select Materials &amp; evidence, archive the saved project under a stable material ID and search for that ID. Double-click to verify a record. Ctrl-select two rows and compare settings, input hashes, runtime and package versions.</p>
+<ul>
+<li><strong>2.25.0</strong>　Archive individual crystal, film and orbital runs in a local database with deduplicated files stored in chunks. Inputs, declared outputs and metadata are included. Keep raw logs and extra files separately.</li>
+<li><strong>2.25.1</strong>　Use one ID per material across scales. Distinguish polymorphs and film preparation conditions. All runs in one project share one ID. Separate mixed projects before import. Identity is user assigned. Search by material, date, run ID, goal or grade.</li>
+<li><strong>2.25.2</strong>　Enter sources or assumptions in Study and update them when parameters change. Settings, seeds, environment, hashes and reuse paths are recorded. Source notes are user supplied. Restore into a parent folder and open work.json in the new Replay directory. Reference holds prior results outside the cache. Run again to recompute. Numerical agreement across environments is not guaranteed.</li>
+<li><strong>2.26.0</strong>　Incomplete runs are unsuitable for conclusions. Review flags include missing sources, legacy records without full snapshot hashes, borderline hopping and films under 20 frames. Screen means no such flag. Visual means no scalar endpoint. The frame threshold is a reminder. Test convergence independently. No grade establishes experimental agreement.</li>
+</ul>
+<p><strong>Storage</strong>　Manually archive to MobilisData/materials.db under your home directory or select a trusted local file outside the project. Close the application before copying the database. It contains inputs, paths and environment information. Do not share a live database across hosts. Open completed queue projects individually. Version 2.24.1 workspace histories use the original stage signatures. Use historical import for standalone files. Check rejected records against original files. Search lists stored grades. Opening a record verifies archived bytes.</p>
+<pre class="text"><code>mobilis-vault materials.db archive MyProject Material01
+mobilis-vault materials.db find --query Material01 --goal film --metric λ_out_median --low 0 --high 0.2
+mobilis-vault materials.db report RUN_ID
+mobilis-vault materials.db diff RUN_ID_A RUN_ID_B
+mobilis-vault materials.db restore RUN_ID NewProject</code></pre>
+<h2 id="2252--d-terms-of-ωb2gp-plyp-and-δe_st-without-the-s0-geometry--2026-12-23">2.25.2 · (D) terms of ωB2GP-PLYP and ΔE_ST without the S0 geometry · 2026-12-23</h2>
+<p>Commands: <code>dh-decomp</code>, <code>dh-energies</code>.</p>
+<ul>
+<li><strong>(D) table</strong>: functionals without spin scaling (ωB2GP-PLYP and others) number the triplets after the singlets (STATE 5–9). <code>dh-decomp</code> did not find them and stopped, and <code>dh-energies</code> reported missing corrections; the corrected energies themselves were read correctly. Fixed and checked with four original outputs of two molecules.</li>
+<li><strong>Unit</strong>: v(ext), v(int), v(3) and u are printed in eV by ωB2GP-PLYP and in hartree by the SCS/SOS functionals, although both headers say eV. The unit is decided for the whole table by "sum of the terms = Total"; a warning is given when neither fits.</li>
+<li><strong>No S0 geometry</strong>: <code>dh-energies --methods</code> gives ΔE_ST from the S1 and T1 geometries alone (the S0 energy cancels). S1 and T1 then count from the ground state at the S1 geometry, are marked with * and are not adiabatic excitation energies.</li>
+<li><strong>H→L triplet</strong>: when no triplet has a leading H→L character (weight below 30%) no "H→L ΔE_ST" is given, only the weight. A value marked uncertain was given before and could be misread as an inversion.</li>
+<li><strong>Basis sets and tabulated values</strong>: the methods table accepts <code>basis</code> and <code>dest_calc</code> (a known ΔE_ST in eV in place of output files, marked †). When the basis sets differ between methods or molecules, the report and the figure say so and list them. <code>--figure-note</code> adds a line under the figure.</li>
+</ul>
+<h2 id="2251--orca-and-gromacs-functions-back-in-the-interface--2026-12-23">2.25.1 · ORCA and GROMACS functions back in the interface · 2026-12-23</h2>
+<p>Commands: <code>orca-read</code>, <code>orca-soc</code>, <code>tadf-snap</code>, <code>ht-gen</code>, <code>film-run</code>, <code>bulk-run</code>, <code>film-workflow</code>, <code>cg-backmap</code>, <code>cg-lj</code>, <code>dep-scan</code>, <code>phosphor</code>.</p>
+<p>Only the interface and the manuals change. Methods and numbers are the same.</p>
+<p><strong>Back in the interface</strong></p>
+<ul>
+<li>The group "ORCA results and adiabatic levels" lists <code>orca-read</code> (excited states, (D) correction, spin–orbit coupling, .hess) and <code>orca-soc</code> (table for <code>tadf --soc-file</code>) again.</li>
+<li>Nine options are shown again: <code>--gmx</code> and <code>--mdrun-args</code> of <code>film-run</code> and <code>bulk-run</code>, <code>--gmx</code> of <code>cg-backmap</code>, <code>cg-lj</code> and <code>dep-scan</code>, <code>phosphor --orca-soc</code>, <code>film-workflow --python</code>.</li>
+<li><code>tadf-snap</code> and <code>ht-gen</code> can write ORCA jobs. <strong>The default program of <code>tadf-snap</code> in the interface is ORCA again instead of Gaussian</strong>, as on the command line. Gaussian jobs give energies only, without spin–orbit coupling.</li>
+<li>Menus, file types and option descriptions name the programs they use.</li>
+</ul>
+<p><strong>Using GROMACS</strong></p>
+<ol type="1">
+<li>Prepare the force field with <code>ff-build</code> or your own itp, then write the inputs with <code>film-setup</code> (deposited film), <code>bulk-setup</code> (bulk) or <code>md-setup</code> (crystal).</li>
+<li>Start <code>film-run</code> or <code>bulk-run</code>. <code>--gmx</code> is <code>gmx</code> by default. If the command is not found, give the full path, for example <code>E:\gromacs2026\bin\gmx.exe</code>.</li>
+<li><code>--nt</code> is the total number of threads, chosen by a speed test by default, at most 64 on Windows. Put other run options in <code>--mdrun-args</code>, for example <code>--mdrun-args="-ntmpi 8"</code>.</li>
+</ol>
+<p><strong>Using ORCA</strong></p>
+<ol type="1">
+<li><code>hl-gen</code> writes STEOM-DLPNO-CCSD inputs; <code>tadf-snap</code> and <code>ht-gen --program orca</code> write TDA and spin–orbit inputs. Submit the jobs yourself.</li>
+<li>Check the results with <code>orca-read output.out</code>. Add <code>--out energies.json</code> to save the vertical energies.</li>
+<li><code>dh-energies</code> combines the single points at the S0, S1 and T1 geometries into adiabatic levels, and <code>orca-soc output.out</code> writes the spin–orbit table. Both can be passed to <code>tadf</code>.</li>
+<li>Check double-hybrid inputs with <code>dh-check</code> before submission. <code>dh-decomp</code> and <code>triplet-minima</code> read ORCA outputs to show where an inverted gap comes from and to compare the two triplet minima.</li>
+</ol>
+<p>Tutorials 04, 07, 09, 10, 11 and 12 describe the ORCA and GROMACS steps again. Tutorial 11 has a new force-field section.</p>
+<h2 id="2250--mr-tadf-series-functionals-compared-d-by-terms-ranking-tests--2026-12-23">2.25.0 · MR-TADF series: functionals compared, (D) by terms, ranking tests · 2026-12-23</h2>
+<p>Commands: <code>dh-energies</code>, <code>dh-decomp</code>, <code>risc-rank</code>, <code>dh-check</code>, <code>triplet-minima</code>, <code>spin-frag</code>, <code>carrier-fig</code>, <code>eqe-series</code>, <code>state-track</code>.</p>
+<p><strong>Fix that changes numbers</strong></p>
+<ul>
+<li>Correction tables headed "Contributions to the (D) correction(s)" (ωB2GP-PLYP and other functionals without spin scaling) were not recognised: the results were treated as uncorrected and the triplets were not reordered. They are now read like the SCS/SOS tables. Repeat results obtained with such functionals.</li>
+</ul>
+<p><strong>New</strong></p>
+<ul>
+<li><strong>Functionals compared</strong>: <code>dh-energies --methods table.csv --figure</code> gives the adiabatic ΔE_ST (definition B) of every molecule and functional, mean and standard deviation of the differences, mean error and MAE against experiment, and the molecules inverted with some functionals only. A folder of outputs named <code>molecule_S1geom_method</code> works in place of the table. <code>--reference</code> adds the deviations of the vertical energies from a high-level method. Basis sets are compared with the same table.</li>
+<li><strong>By character</strong>: energies are given for the lowest triplet and for the H→L triplet, and the triplets are followed from the S1 to the T1 geometry. Uncertain assignments are marked. <code>--by-character</code> writes the followed levels to energies.json.</li>
+<li><strong>(D) by terms</strong>: <code>dh-decomp</code> splits the correction into v(ext), v(int), v(3) and u, with the singlet − triplet difference and a stacked figure. All terms are given in eV.</li>
+<li><strong>Ranking tests</strong>: <code>risc-rank --methods comparison.json --shift 0 0.3 0.05 --noise 0.02 --figure</code>. A common shift can never change the order by ΔE_ST, so only the order of k_RISC is a test; <code>--noise</code> gives the distribution of ρ when the errors differ between molecules. SOC values are assigned to the double-hybrid triplets by configuration overlap, not by number. <code>--exclude NAME=reason</code> marks molecules that are not counted.</li>
+<li><strong>Check before submission</strong>: <code>dh-check FOLDER</code> checks functional names, <code>.inp.inp</code>, electrons and multiplicity, the size of the (ia|jb) file, leftover lock and scratch files, and estimates the time (within a factor of 2–3; <code>--ref-output</code> scales it to your computer). It reports and never deletes.</li>
+<li><strong>Triplet minima</strong>: <code>triplet-minima</code> compares the UKS and TD geometries of T1: RMSD, character at every step, energy. The lower one is decided only from single points of one method.</li>
+<li><strong>Ion localization</strong>: <code>spin-frag</code> gives the share of the unpaired electron on the core and on each substituent.</li>
+<li><strong>Figures</strong>: <code>carrier-fig</code> (four carrier panels), <code>eqe-series --waterfall</code>, <code>state-track --color-overlap</code>. Every figure is written as PNG and PDF with a <code>_run.json</code> (command, all parameters, version, checksums of the inputs).</li>
+</ul>
+<h2 id="2242--calibrated-workspace-couplings-and-resume-fixes--2026-12-23">2.24.2 · Calibrated workspace couplings and resume fixes · 2026-12-23</h2>
+<p>Commands: <code>project</code>, <code>film-outer</code>, <code>film-network</code>, <code>film-kmc</code>, <code>site-disorder</code>.</p>
+<p><strong>Fixes that change numbers</strong></p>
+<ul>
+<li><strong>Crystal goal of the research workspace</strong>: screening, 3D network and KMC used unscaled EHT couplings, so mobilities were about 5 times (holes) or 7 times (electrons) too low and the regime leaned towards hopping. New projects use the bench factors calibrated on 19 crystals (2.27 for holes, 2.67 for electrons), with a new field "EHT scale". Pentacene holes (λ 0.10 eV, 300 K): mean mobility 1.19 → 6.13 cm²/(V·s); the electron regime changes from hopping to intermediate. Existing projects keep the unscaled setting and show a warning. Set bench and run again to update them.</li>
+<li><strong><code>--outer-auto</code></strong>: the outer reorganization energy now uses the temperature of the equilibrium MD, new option <code>--outer-temperature</code>, default 300 K. The transport temperature was used before: λ_out was 1.2 times too large at 250 K and 0.75 times at 400 K. Results at 300 K are unchanged. Give the actual value if the MD was not run at 300 K.</li>
+</ul>
+<p><strong>Other fixes</strong></p>
+<ul>
+<li>Site energy results record the geometry used for each molecule. For flexible molecules on MD coordinates, <code>film-outer</code>, <code>--outer-auto</code> and the workspace report that λ_out includes intramolecular vibrations (upper bound) and set the flag md_geometry. It was recorded as rigid before.</li>
+<li>Server queue: "Release lost jobs" (command <code>project release FOLDER</code>). A job whose worker was killed used to stay in the running state. After release, finished stages are reused. Running jobs are not touched. A job can be released about 75 seconds after its worker is lost.</li>
+<li>State files briefly held by another program are retried instead of failing the run.</li>
+<li><code>project workspace</code> can change an existing project. Give only the settings to change.</li>
+<li>On Windows, molecular dynamics runs use at most 64 threads. MOBILIS_MD_THREADS sets another limit.</li>
+<li>The scripts in Tools, Examples and Check use the same interpreter as the main program and the installer.</li>
+<li>More than 50 option descriptions in the command windows had been reduced to the option name and are complete again. Missing version headings are back in the change log.</li>
+</ul>
+<h2 id="2241--research-workspace-and-worker-queue--2026-12-23">2.24.1 · Research workspace and worker queue · 2026-12-23</h2>
+<p>Unpack to a new writable folder. Run <code>Tools\Install.bat</code>, confirm <code>[PASS] Mobilis 2.30.1</code> and exit code 0, then double-click <code>Mobilis.bat</code>. Keep active jobs in their original folders. Use <code>project</code> for command access.</p>
+<p><strong>First run</strong>　Click Workflow → Example and choose a writable folder. Click Check, then Run / resume. Expand the run in Run and results and double-click 3D network. The example uses pentacene with teaching values of λ and short walks. For research import your own data and check the model and the statistical convergence.</p>
+<h3 id="projects-checks-and-recovery">Projects, checks and recovery</h3>
+<ol type="1">
+<li>Choose a parent folder for a new project. Every goal gets its own project; open one through its <code>work.json</code>. Old <code>.mobilis.json</code> and <code>.mflow</code> files keep their own entry points. Saving a snapshot, checking or running copies the inputs to Inputs. A molecule folder is copied as a whole, so select only the folder you need. History holds the settings, Runs the record and results of every run. Move the complete project folder and keep earlier runs.</li>
+<li>Basic mode shows the common parameters. "Advanced settings" affects this workspace only, expert mode also the command windows opened later. Folding never clears a value.</li>
+<li>The check covers the program version, dependencies, the place from which external jobs import Mobilis, usable cores, worker limits, free memory and disk space, write access and the inputs of the goal. Free memory is the present amount, not a forecast of the peak.</li>
+<li>Stages run from left to right. Drag to change the order, double-click to switch a stage on or off. Arrows are built-in dependencies; a run is refused if a required stage is missing. "Pause after step" waits for the current stage. The workspace may be hidden during a run, but keep the main window open.</li>
+<li>Every run writes its own <code>run.json</code> and logs. Resuming compares program and package versions, input contents, parameters, results of earlier stages and checksums of the output. Only finished and verified stages are reused; an interrupted stage starts again. If an external file has changed, select and save it again, because snapshots do not follow it.</li>
+<li>"Fresh run" starts a new run without reusing anything. Batch files in the original job folders have their own rules for skipping work.</li>
+</ol>
+<h3 id="three-goals">Three goals</h3>
+<ul>
+<li><strong>Crystal transport</strong>　Input: a CIF, the reorganization energies of holes and electrons (eV), temperature and carrier. Screening, network and KMC share one EHT calibration, bench by default; 1 means unscaled. The screening leaves out phonons. Switch the KMC off to see the diagnosis alone. The KMC stage computes a hopping mobility because you asked for it; a finished run does not show that hopping applies. The network uses the same cutoff. Its walk is a separate illustration (zero field, equal site energies, Marcus hops) played by hop number; event times are in network.json and statistics in kmc.json.</li>
+<li><strong>Outer reorganization energy of a film</strong>　Input: a periodic GRO file of one species, the molecule folder with its calculations, the residue name and the matching neighbour table. The last N frames correspond to frames 0 to N−1 of the table, and molecules are numbered from 0. The minimum number of frames counts, for each pair, the frames with site energies at both ends. Read the notes about default charges and polarizabilities. Two frames with a minimum of 2 only test the procedure.</li>
+<li><strong>Frontier orbitals and figures</strong>　Input: an fchk or fch file with coefficients. Choose spin and isovalue. The 3D view shows the available orbitals from HOMO−1 to LUMO+1, positive red and negative blue. The printed pair uses a refined grid and writes single images, the pair and the parameters. The layout stage offers one or two columns, width in cm, resolution, PNG, PDF and a record of the layout.</li>
+</ul>
+<h3 id="3d-views">3D views</h3>
+<p>The structure page and the File menu export the current ball-and-stick model. Network and orbital views are local HTML files that work offline with WebGL; use the desktop window and static figures if WebGL is not available. Drag to rotate, use the wheel to zoom, click an atom to change its coordinates, undo, or save an XYZ file. Bonds are kept when atoms move, and network and orbitals are switched off because they no longer match. The network view can also export a P1 cell without the original space group, occupancies and constraints. Check the structure and compute again after importing it. A lattice plane is given in fractional coordinates as h·u + k·v + l·w = d.</p>
+<h3 id="queue-for-several-computers">Queue for several computers</h3>
+<p>Install the same version on all computers and choose one trusted shared folder that supports exclusive creation of folders, file locks and atomic renaming. Do not use folders that are synchronized in the background. On each computer that calculates, set the worker limit and press "Start worker". On the submitting side choose a complete project, give the minimum number of cores and free memory (GiB) and press "Queue project". The queue runs the built-in goals only and does not start external quantum chemistry programs on other computers. Each receiver runs one project at a time.</p>
+<p>Each task in Jobs has its own snapshot and results; Nodes holds the heartbeats. Use "Drain worker" before closing a receiver. A lost computer is not replaced automatically, so that nothing runs twice. About 75 s after the contact is lost, "Release lost jobs" returns its task to the queue, and finished stages are reused. Do not give write access to people you do not trust.</p>
+<h3 id="command-examples">Command examples</h3>
+<p>Run from the outer folder with your own paths. The first command needs an empty target folder.</p>
+<pre><code>Tools\MobilisCLI.bat project workspace E:\Studies\P1 --goal crystal --set cif=E:\Data\model.cif --set lh=0.10 --set le=0.15 --nodes diagnose,network
+Tools\MobilisCLI.bat project inspect E:\Studies\P1
+Tools\MobilisCLI.bat project resume E:\Studies\P1
+Tools\MobilisCLI.bat project fresh E:\Studies\P1
+Tools\MobilisCLI.bat project history E:\Studies\P1
+Tools\MobilisCLI.bat project enqueue E:\Studies\P1 --queue Z:\LabQueue --capacity 2 --ram 4
+Tools\MobilisCLI.bat project worker Z:\LabQueue --capacity 8 --once
+Tools\MobilisCLI.bat project queue Z:\LabQueue
+Tools\MobilisCLI.bat project release Z:\LabQueue</code></pre>
+<h2 id="2216--crystal-view-module-navigation-and-worker-limits--2026-12-23">2.21.6 · Crystal view, module navigation and worker limits · 2026-12-23</h2>
+<p><strong>Crystal view</strong> uses smooth per-pixel shading and depth testing after rotation or zoom. Dragging, extra surfaces or cylinders and scenes above 3,000 visible atoms use the existing preview or layered path. Turn off Smooth shading on slower machines. Use Render crystal PNG for orthographic export. HOMO / LUMO and <code>orbital-fig --studio</code> remain available.</p>
+<p><strong>Module overview</strong> shows one category at a time. Search across categories by keyword or command ID. Double-click or press Enter to open an action. Ctrl+K still opens quick search.</p>
+<p><strong>Navigation</strong> groups editing under Structure, windows, language and font under View, and transport, emission, films and devices under Analysis. A dropdown switches sections in the structure panel. Static mode filters periodic neighbours in batches with the same cutoff and summation order.</p>
+<p>On Windows, <code>site-disorder</code> caps a single process pool at 61 workers. Requests for 126 are reduced without changing frame count, molecule count, model or site order. Multipole integration, parallel EHT and size scans share the limit.</p>
+<p>Run <code>Tools\Install.bat</code> and confirm <code>[PASS] Mobilis 2.30.1</code>. Reuse the original job script. Its initial count can still show the requested value. Check requested and effective limits in the calculation log or the workers field in the result JSON. Use <code>set MOBILIS_MAX_WORKERS=32</code> before launching from the same shell to reduce memory demand. Choose a new output prefix for validation to avoid cached site data.</p>
+<p><img src="Crystal_View.png" alt="Mobilis" /></p>
+<h2 id="2215--installation-checks-rotation-and-print-rendering--2026-12-22">2.21.5 · Installation checks, rotation and print rendering · 2026-12-22</h2>
+<p>Unpack to a new folder. Run <code>Tools\Install.bat</code> and wait for <code>[PASS] Mobilis 2.30.1</code> and exit code 0. Start <code>Mobilis.bat</code>. The installer now installs the bundled application and verifies the imported module path, version and distribution outside the source tree. Missing dependencies require network access. The installation target from the outer folder is <code>.\App</code>.</p>
+<p>The installer, launcher and command interface prefer MOBILIS_RUNTIME, then the active virtual environment, the per-user 3.13 interpreter and finally the system default. Pass a job interpreter path as the first installer argument to override this selection. Check for stale search paths or local copies if a job loads an older release. Set MOBILIS_DIR to App for jobs requiring a source directory.</p>
+<p>Rotation preserves cell edges and highlights. Releasing the mouse cancels pending preview frames. Use Render crystal PNG for an auto-fitted orthographic plate at the current angle. Use the original image export for overlays, annotations or perspective.</p>
+<p>Open HOMO / LUMO and load a Gaussian fchk or fch with orbital coefficients. Select spin and a positive isovalue, then Render HOMO / LUMO. Choose transparent background or current view as needed. Each panel is 2200 pixels wide at 600 dpi. The left HOMO and right LUMO share the same scale, view and absolute isovalue. Red and blue denote positive and negative amplitudes. Two individual plates and a JSON record accompany the paired PNG. Choose a new output name.</p>
+<p><code>Tools\MobilisCLI.bat orbital-fig E:\data\sample.fchk --studio --iso 0.035 --spacing 0.16 --out E:\data\pair.png</code></p>
+<p><img src="Orbitals.png" alt="HOMO / LUMO" /></p>
+<p>Formamide example at ±0.064, HOMO left and LUMO right.</p>
+<h2 id="2214--launch-and-folder-layout">2.21.4 · Launch and folder layout</h2>
+<p>Extract the complete archive to a new writable directory. Start <strong>Mobilis.bat</strong> in the outer folder. Keep running jobs in their original locations.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Folder</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Manuals</td>
+<td>Open 09_Start_EN.html for the manual, the tutorials and the release notes</td>
+</tr>
+<tr class="even">
+<td>Check</td>
+<td>13 verification launchers. Exit code 0 indicates success</td>
+</tr>
+<tr class="odd">
+<td>Examples</td>
+<td>Five worked demos. Start with Examples/Reliability_Demo.bat</td>
+</tr>
+<tr class="even">
+<td>Tools</td>
+<td>Dependency setup, command entry, analysis and archiving</td>
+</tr>
+<tr class="odd">
+<td>App</td>
+<td>Program, teaching data, tutorials and installation files</td>
+</tr>
+</tbody>
+</table>
+<p>Tools/Install.bat installs dependencies in an existing runtime. Configure Gaussian and ADF under Jobs → Program paths. Enter GROMACS in the <code>--gmx</code> field of the command. The built-in demo does not submit quantum chemistry jobs. Run Tools/MobilisCLI.bat from the root. Its working directory is App. Use absolute input paths. Public archives are created one level above the distribution directory.</p>
+<h3 id="choose-a-starting-point-by-goal">Choose a starting point by goal</h3>
+<ul>
+<li><strong>Transport in crystals</strong>　Open Structure &amp; modelling, import the CIF, check cell and neighbours and create the dimers. After transfer integrals and inner reorganization energy, check connectivity and direction dependence under Charge transport. A CIF can also be dropped on Tools/Audit_Network.bat. See <a href="11_Tutorials_EN.html#t02">tutorial 02</a>.</li>
+<li><strong>Amorphous films</strong>　Prepare site energies and neighbour pairs under Films &amp; morphology. Check frames, molecule numbers, temperature and the origin of the geometries. Use film-outer, film-network and film-uq in this order, and film-ensemble for several independent morphologies. See <a href="06_Reliability.html">Film reliability</a> and <a href="11_Tutorials_EN.html#t11">tutorial 11</a>.</li>
+<li><strong>Photophysics and experiment</strong>　Check structure, charge and state numbers under Emission &amp; excited states. Keep fitted and measured data apart. Practise the database of experiments with Examples/Experiment_Demo.bat; real records need temperature, thickness, field and carrier. See tutorials <a href="11_Tutorials_EN.html#t04">04</a>, <a href="11_Tutorials_EN.html#t07">07</a> and <a href="11_Tutorials_EN.html#t10">10</a>.</li>
+<li><strong>Tools and checks</strong>　Check/Check_Experiment_GUI.bat and Check/Check_Time_GUI.bat need a desktop. Keep the error text, the inputs and the version number if something fails. To archive results, drop a project or run folder on Tools/Pack_Results.bat.</li>
+</ul>
+<p><a href="11_Tutorials_EN.html#overview">All tutorials</a> · <a href="11_Tutorials_EN.html#t13">Worked examples</a> · <a href="10_Tutorials_CN.html#overview">中文教程</a></p>
+<p>(Developer: Yarui Shi, Anyang Normal University)</p>
+<p>Mobilis computes charge-carrier mobilities of organic semiconductors from a crystal structure (CIF) or an MD morphology. It prepares and reads Gaussian and ADF calculations, contains its own extended-Hückel (EHT), ZINDO/MOO and polarizable site-energy models, and evaluates Marcus and Marcus–Levich–Jortner hopping (random-walk tensor, exact random walk on the crystal graph, kinetic Monte Carlo) and transient localization theory. The graphical interface and the command line call the same functions.</p>
+<h2 id="2213--outer-reorganization-and-provenance">2.21.3 · Outer reorganization and provenance</h2>
+<p>film-outer estimates neat-film outer reorganization from contact frames. film-network and film-kmc support --outer-auto and record parameter origins.</p>
+<h2 id="2212--independent-morphologies">2.21.2 · Independent morphologies</h2>
+<p>film-ensemble reads seeds.json, checks duplicates and protocols, and reports geometric means, intervals and field-resolved comparisons.</p>
+<h2 id="2211--mobility-uncertainty">2.21.1 · Mobility uncertainty</h2>
+<p>film-uq separates stochastic variation, size drift and GDM sensitivity. Grades describe zero-field numerical stability only.</p>
+<p><a href="06_Reliability.html">Worked example</a> · 2026-12-22</p>
+<p>Run Examples/Reliability_Demo.bat from the package root. The synthetic case uses three independent seeds. Use film-setup --seeds 3 for real runs. Compute each morphology separately and save film_network.json in each seed directory, with distinct random seeds. Pass --plan seeds.json to film-ensemble. Common temperature, chemistry, size grid and protocol are required. Exact duplicate site files are rejected. Verify trajectory independence manually.</p>
+<p>Use film-outer --sites sites.csv --pairs pairs.csv --geometry qm --temperature 300 --out check with equilibrated rigid-reference energies. Provide --lam and --lambda-json check_lambda.json to the transport solver, or use --lam and --outer-auto for direct estimation. This asserts rigid equilibrium inputs. Each unique pair uses the variance of its energy gap over contact frames divided by 2kBT. At least five frames by default. Correlated frames may understate sampling error.</p>
+<p>Use film-uq --network film_network.json --sigma-delta 5 for a ±5 meV GDM sensitivity scenario. The t interval assumes independent approximately normal log mobilities. At σ/kBT ≥ 5, unresolved size drift or fewer than two networks, grade C indicates order-of-magnitude use. A single morphology is at best B. Grade A requires at least three morphologies, no flags and stability within --tolerance (0.25 by default) for both the upper relative interval width and last two running changes. High-field observables are tabulated separately. Do not interpret grades as experimental validation.</p>
+<h2 id="version-2210--mobility-at-the-measuring-conditions">Version 2.21.0 · Mobility at the measuring conditions</h2>
+<p>Open <strong>film-network</strong>, choose tof or sclc as the experiment and enter the film thickness (nm) and the voltages (V, minus the built-in voltage) or the fields (V/cm).</p>
+<pre><code>Tools\MobilisCLI.bat film-network --sites film_sites.csv --pairs film_pairs.csv --lambda-json film_lambda.json --rate marcus --sizes 1,2,3 --seeds 6 --experiment tof --thickness 1200 --voltages 20 30 40 50 --out film_network</code></pre>
+<ul>
+<li>Carrier density: tof uses the upper bound εF/(eL) from the capacitor charge (the real density is lower), sclc the mean 1.5 εF/(eL) of the space-charge-limited profile. Give a known density with --density. In a TOF film of 1 µm it is about 1e-6 per site, where filling can usually be neglected.</li>
+<li>Photocurrent transients (tof): every random film has the full thickness and energies that do not repeat along it. The photocurrents of --tof-films films are averaged and the transit time is the intersection of the two tangents of the log–log plot. Compare this column with published TOF values. It takes about half a minute per film and field for 1 µm; 0 skips it. The film must be periodic along z.</li>
+<li><strong>film-workflow</strong> adds this step at the end with --experiment, --thickness and --voltages.</li>
+</ul>
+<p><strong>film-kmc</strong> --sclc-thickness: the mobility at finite carrier density is corrected. With strong disorder and low field, older results can be more than 10 times too high; repeat them.</p>
+<p><strong>site-conf</strong> --conf-model combined (optional) splits the static conformational σ into the part explained by the orbital levels (slope between molecules times the spread of all molecules) and the rest (spread of the molecule means around the line, minus the part due to the finite number of frames). The direct σ of molecules selected along the level range is too large; this model removes that bias. Use at least 2 frames per molecule and preferably 12 or more molecules. If the bootstrap interval is wider than 20 meV, add molecules with --extend-molecules before using the term in a mobility. The interval is narrow for few molecules: it held the true value in about 55% of synthetic films with 16 molecules. When materials are compared, add the conformational term for all of them or for none. In a check on four common hole transporters the term moved one closer to experiment and another further away, and the overall error did not decrease, so it is off by default.</p>
+<h2 id="version-2208--mobility-at-the-measured-field">Version 2.20.8 · Mobility at the measured field</h2>
+<p>In the film mobility menu, <strong>film-network</strong> has a new field box (--fields, in V/cm). It reports μ(F) of the largest networks, the ratio to zero field and the Poole–Frenkel slope. Enter the fields of your time-of-flight data and compare point by point. Use several seeds: for strong disorder (σ/kT above about 5) single networks scatter by a factor of 2 or more, and the printed ×/÷ value is the standard error over the seeds.</p>
+<pre><code>Tools\MobilisCLI.bat film-network --sites film_sites.csv --pairs film_pairs.csv --lambda-json film_lambda.json --rate marcus --sizes 2,3,4 --seeds 6 --fields 1.66e5 2.5e5 3.33e5 4.13e5 --out film_net</code></pre>
+<p><strong>bench-ref</strong> --dataset exp4 --detail lists the mCP hole mobility at 1.66e5, 2.50e5, 3.33e5 and 4.13e5 V/cm (columns <a href="mailto:log10_mu_h@1.66e5">log10_mu_h@1.66e5</a> and so on for --results). The column log10_mu_h is the zero-field value extrapolated from these points. <strong>ref-pairs</strong> is the new name of the pair-table comparison.</p>
+<h2 id="version-2207--mobility-validation">Version 2.20.7 · Mobility validation</h2>
+<pre><code>Tools\MobilisCLI.bat exp-db measurements.csv
+Tools\MobilisCLI.bat exp-freeze registry.csv predictions.csv --model-id model-v1
+Tools\MobilisCLI.bat exp-validate FREEZE_DIR/frozen.json DB_DIR/mobility.sqlite</code></pre>
+<p>Use the actual run directories printed by the first two commands. Input tables are UTF-8 with exact header sets. Use one unique point_id per observation. Record temperature in K, field magnitude in V/cm, thickness in nm, controlled preparation codes, hole or electron, method, DOI, location and extraction (reported or digitized). Enter positive mobility in cm2/Vs or m2/Vs. A digitized point requires a positive absolute uncertainty. Missing conditions are retained for review. The prediction template omits measured values. The optional --base imports an earlier database into a new snapshot.</p>
+<p>Register both development and holdout groups with unique material identities and no overlapping scaffold IDs. Use consistent structure identifiers. Predict only the holdout materials. Optional low/high intervals must bracket predictions. Set absolute tolerances before disclosure with --temp-tol, --field-tol and --thickness-tol. Matching defaults to exact conditions. Zero and finite fields are never pooled. Save the complete freeze directory. The hash detects changes against the manifest. An independent custodian must verify the split and timing of disclosure.</p>
+<p>The error is log10(predicted/measured). Average absolute errors and squared errors within materials, then equally across materials, taking the square root last for RMSE. At least three matched materials enable a percentile bootstrap of the material-level MAE. Coverage counts measured points within supplied prediction intervals. Experimental errors are displayed but not propagated into the bootstrap. Review exclusions, unused points and protocol-specific scores. Partial runs describe only the matched subset. With no matches the program reports exclusions without drawing a plot.</p>
+<h2 id="version-2206--temporal-disorder-and-tail-persistence">Version 2.20.6 · Temporal disorder and tail persistence</h2>
+<p>Open the film domain, choose the site-energy group and search for <strong>film-time</strong>. Load the demo, run it and use the output folder button to inspect the latest archive. The companion <strong>film-tail</strong> dialog under film mobility uses matching pair vectors and a total reorganization energy. <a href="08_Commands_EN.html">Full command reference</a></p>
+<pre><code>Tools\MobilisCLI.bat film-time mobility_tool/cases/mcp/reference/mcp_sd_sites.csv --quantile 0.05 --draws 999 --seed 42</code></pre>
+<p>The demonstration has 250 molecules in four frames. Expect 38.59 meV dynamic RMS, 61.54% adjacent retention and 62.82% expected after frame permutation. See <a href="../App/examples/film_time/persistence.png">example plot</a>. Examples/Time_Demo.bat runs the example. Check/Check_Time.bat tests the calculation. Check/Check_Time_GUI.bat exercises both dialogs on a desktop.</p>
+<p>Use a complete single-species CSV with consecutive integer frame, persistent integer mol, res and E_cation_eV or E_anion_eV. Set --carrier electron for anion energies. Only supply --dt-ps for verified uniform spacing between saved frames. --max-lag counts frames. The lower tail is strictly below the per-frame linear quantile. Ties that alter its expected size stop the calculation.</p>
+<p>Frame centering removes common shifts. Squared total RMS splits into the mean-square site average and the mean-square temporal residual, using population denominators within the observed time window. The autocorrelation in lags.csv is the normalized inner product of lagged residual arrays. At each lag inspect origins, endpoint retention, uninterrupted membership at every sampled time and returns after an intervening absence. The latter two fractions add to the first. A run of m observations in episodes.csv spans m−1 recorded intervals. Boundary flags denote censoring. Site membership is distinct from carrier residence.</p>
+<p>The shuffled reference preserves the membership count of every molecule. The one-sided p_upper uses a plus-one correction and tests excess adjacent retention under exchangeable frames. Inspect sites.csv, frames.csv, permutations.csv and summary.json together. Account for dependent frames, finite-window demeaning and multiple thresholds before drawing conclusions. Run independent morphologies separately.</p>
+<h2 id="2-language">2 Language</h2>
+<p>The command line prints help and messages in English. Chinese is selected with <code>Tools\MobilisCLI.bat --lang zh &lt;subcommand&gt; ...</code> or the environment variable <code>MOBILIS_LANG=zh</code>; a user who has switched the GUI to Chinese keeps that setting on the command line. The GUI language is changed in the interface (<code>Tools\MobilisCLI.bat gui --lang en</code>).</p>
+<h2 id="3-workflow-mobility-tensor-of-a-molecular-crystal">3 Workflow: mobility tensor of a molecular crystal</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Command</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Neighbour dimers</td>
+<td><code>crystal X.cif --cutoff 4.0 -o dimers --program gaussian</code></td>
+<td><code>dimers/dimers.json</code> (groups, translations, point group) and Gaussian inputs <code>G*_A/B/AB.gjf</code> with <code>run_ti.bat/.sh</code></td>
+</tr>
+<tr class="even">
+<td>Reorganization energy</td>
+<td><code>reorg-gen dimers/G1_A.gjf -o reorg --carrier both</code>, then <code>reorg-analyze reorg --json X_lambda.json</code></td>
+<td>four-point λ, IP, EA</td>
+</tr>
+<tr class="odd">
+<td>Gaussian jobs</td>
+<td><code>run dimers</code> (or the batch files)</td>
+<td>fchk files</td>
+</tr>
+<tr class="even">
+<td>Mobility</td>
+<td><code>mobility --dimers dimers --lam &lt;λ&gt; --carrier hole --dim 3 --cif X.cif --json X_mobility_hole.json</code></td>
+<td>couplings of each group, rates, random-walk D and μ, tensor symmetrized over the point group; the Deng–Goddard value for comparison</td>
+</tr>
+<tr class="odd">
+<td>Angle-resolved mobility</td>
+<td>GUI mobility window, or <code>mobility --table table.csv --model tensor</code> (2D for d, theta columns, 3D for x, y, z; the old commands <code>mobility2d</code> / <code>mobility3d</code> still work)</td>
+<td>μ(φ) from the random-walk tensor; <code>--model wen</code> gives the formula of Wen et al.</td>
+</tr>
+<tr class="even">
+<td>Crystal-graph KMC</td>
+<td><code>kmc X.cif --lam &lt;λ&gt;</code></td>
+<td>KMC tensor (with field, energetic disorder)</td>
+</tr>
+<tr class="odd">
+<td>Check against exact solutions</td>
+<td><code>kmc-validate --cif X.cif</code></td>
+<td>12 cases with exact mobilities</td>
+</tr>
+<tr class="even">
+<td>Transient localization</td>
+<td><code>tlt X.cif --carrier hole</code></td>
+<td>TLT mobility and effective masses</td>
+</tr>
+<tr class="odd">
+<td>Polarization energies</td>
+<td><code>polar --cif X.cif --gjf esp/X</code>, then <code>polar --cif X.cif --neutral ... --cation ... --anion ...</code></td>
+<td>P±, solid-state IE/EA, site-energy differences</td>
+</tr>
+</tbody>
+</table>
+<p>Semiempirical couplings (<code>eht-ti</code>, <code>zindo</code>) can be calibrated against about 20 DFT dimers chosen across the |J| distribution (<code>morph --export-dimers --calib-pairs 20</code>, then <code>--calibrate</code>).</p>
+<h2 id="4-angle-resolved-mobility">4 Angle-resolved mobility</h2>
+<p>For hops of rate W_i along r_i the carrier stays on a site for τ = 1/ΣW and takes hop i with probability P_i = W_i τ. The diffusion tensor is D = ½ Σ W_i r_i r_iᵀ, and its projection gives μ(φ) = e/(2k_BT) Σ W_i r_i² cos²γ_i cos²(θ_i − φ) (default). The formula of Wen et al. replaces W_i by W_i P_i; on a one-dimensional chain it gives half of the correct mobility (<code>mobility --lam 0.2 --path 5.0,30,2</code> prints both). The closed formula is exact when every hop has a partner of the same rate in the opposite direction (molecules on inversion centres); otherwise Mobilis solves the homogenized rate equations on the crystal graph, the long-time limit of the KMC.</p>
+<h2 id="5-output-files">5 Output files</h2>
+<ul>
+<li><code>dimers.json</code> — dimers of the reference molecule: group, centroid vector, translation, symmetry fingerprint; groups; crystal point group.</li>
+<li><code>*_lambda.json</code> — four-point energies, λ for holes and electrons, IP and EA.</li>
+<li><code>*_mobility_hole/electron.json</code> — for each pathway r, J, rate k and P; D and μ from the random walk; <code>mobility_DG_cm2_Vs</code> (Deng–Goddard, for comparison); the tensor and its principal values.</li>
+<li><code>kmc_validation.csv</code> — case, exact μ, KMC μ, statistical error, deviation, z.</li>
+</ul>
+<h2 id="6-tests">6 Tests</h2>
+<p><code>tests/run_all.py</code> runs all test scripts; <code>--only name.py,name.py</code> runs some of them. External programs are replaced by simulated executables (<code>fake_programs.py</code>, <code>fake_adf.py</code>, <code>fake_fchk.py</code>) that write outputs in the formats of Gaussian 16, ADF 2016 and formchk, so every workflow, including job submission, resumption and collection, runs without licensed software. <code>examples/test_run</code> computes transport benchmarks and compares them with stored output.</p>
+<h2 id="6a-orbital-figures-holeelectron-analysis-geometry-change">6a Orbital figures, hole–electron analysis, geometry change</h2>
+<p><code>orbital-fig</code> interpolates the cube 2× (cubic spline), extracts the isosurface by marching cubes with gradient normals and smooths it (Taubin); the default isovalue encloses 80 % of |ψ|² (<code>--iso-frac</code>), so all orbitals are drawn on the same footing. The overlap ∫|φ_H||φ_L| and the centroid distance are printed: MR-TADF emitters typically give 0.5–0.7 and &lt; 2 Å. <code>hole-electron</code> needs the TD output with the configurations (add <code>iop(9/40=4)</code> to print all coefficients); t &gt; 0 means separated hole and electron (CT). <code>geom-diff</code> fits on heavy atoms by default (<code>--all-atoms-fit</code>).</p>
+<h2 id="6b-the-molecule-in-its-crystal-hirshfeld-surface-and-crystal-field-excitation-energies">6b The molecule in its crystal: Hirshfeld surface and crystal-field excitation energies</h2>
+<pre><code>mobilis hirshfeld crystal.cif                         # d_norm map, fingerprints, contact percentages
+mobilis embed-gen --cif crystal.cif --out emb         # step 1: H-only optimization + CHELPG (Gaussian)
+mobilis embed-gen --out emb                           # step 2: TD in the crystal field and in the gas phase
+mobilis embed-gen --out emb                           # step 3: shifts of the excitation energies, ΔEST</code></pre>
+<p>The Hirshfeld surface is the 0.5 isosurface of w = ρ_mol / Σρ built from spherical free-atom densities; d_norm &lt; 0 (red) marks contacts shorter than the sum of the van der Waals radii. A large C···C fraction with its fingerprint near d_i ≈ d_e ≈ 1.8 Å indicates π–π stacking (aggregation, excimers), small C···C with C···H "wings" a herringbone packing. In <code>embed-gen</code> the environment molecules within <code>--radius</code> are replaced by point charges at their nuclei; the central molecule keeps an ordinary wavefunction, so its fchk can be analysed with hole-electron and orbital-fig. Geometry optimization in the crystal (emission, rates) needs the van der Waals interaction as well: use oniom-gen for that.</p>
+<h2 id="6c-ω-tuning-solvent-variable-temperature">6c ω tuning, solvent, variable temperature</h2>
+<p>Tuning is normally done in the gas phase; <code>--solvent</code> in omega-gen gives screened tuning, a different scheme.</p>
+<h2 id="6d-doped-films-site-energies-and-exciton-hopping">6d Doped films: site energies and exciton hopping</h2>
+<pre><code>mobilis site-charges-gen jobs                     # 17–21: CHELPG charges of S0, S1, T1, cation, anion (after 01)
+mobilis film-sites --gro film.gro --species HOST=jobs/mCBP GST=jobs/EMT1 --guest GST \
+        --gas GST:IP=6.0,EA=0.3,S1=2.60,T1=2.45 --radius 30
+mobilis film-exciton --gro film.gro --species HOST=jobs/mCBP GST=jobs/EMT1 --guest GST \
+        --sites film_sites.json --mu-s1 jobs/EMT1/EMT1_02_S1_optfreq.log</code></pre>
+<p>film-sites: energy change ΔE = film − gas of every sampled molecule (static charges + Thole induction, periodic in x, y); σ of each state, solid-state IP / EA, trap depths of the emitter in the host and the inhomogeneous FWHM (2.355 σ, also convolved with <code>--spectrum</code>). film-exciton: Förster (S1, point dipoles screened by 1/n²) and Dexter (T1, V = 2 t_H t_L / ΔE_CT from EHT couplings) Marcus rates between emitters, KMC diffusion coefficient, diffusion length and k = 8πDa. <code>polar</code> remains the tool for crystal polarization energies. For amorphous films use site-disorder → film-couplings → film-lambda → film-kmc (or film-workflow); the older <code>morph</code> workflow is superseded but still available.</p>
+<h2 id="6-0-the-interface">6-0 The interface</h2>
+<p>The functions are grouped by the result you want, in seven domains, each with its own menu and colour: <strong>Structure &amp; modelling</strong> (crystal and dimers, intermolecular interactions, orbitals / charges / multipoles, force fields and MD), <strong>Charge transport</strong> (energy levels and λ, transfer integrals, crystal mobility, transient localization and bands, dynamic disorder and solid-state polarization), <strong>Emission &amp; excited states</strong> (excited-state calculations, excited-state character, TADF / phosphorescence rates, spectra, aggregates and energy transfer, chiral and nonlinear spectra), <strong>Films &amp; morphology</strong> (vapour-deposited and coarse-grained films, orientation, glass transition, site energies and disorder, film mobility, exciton diffusion), <strong>Devices &amp; optics</strong> (outcoupling and EQE, optical constants, photoconductivity, stability), <strong>Jobs</strong> (Gaussian / ADF runners, batch jobs and scans, flowcharts, job manager, program paths) and <strong>Summary &amp; comparison</strong> (reading finished calculations, screening, benchmarks, comparison with literature and experiment). The menus have three levels (domain → group → page or command); command names follow one pattern ("Transfer integrals: generate Gaussian inputs", "Mobility: crystal KMC"). Analysis → Module overview shows all domains as cards. Interactive pages open their own window; every command opens a calculation window of its own (required parameters first, optional ones folded; Run, Copy command line). The command panel with all commands (filter by domain) remains available; Help → Find a function (Ctrl+K) also finds old names.</p>
+<p>Crystal view: right / left drag rotates, wheel zooms, middle drag pans; <em>Reset view</em> fits the structure to the window. Display options: style, background (dark blue, dark grey, white, light grey, black), perspective, hydrogens, atom numbers, <strong>hide solvent molecules</strong> and <strong>short contacts</strong> (dashed lines between atoms of different molecules closer than the sum of their Bondi radii). The cell edges from the origin are coloured a (red), b (green), c (blue). For figures, use <em>Hirshfeld surface and publication figures → Single column 8.5 cm / Double column 17.8 cm</em> (300 dpi, white background, orthographic projection; the current view direction is kept). Packing: <em>Along the π stack</em> finds the nearest neighbour whose mean plane (fitted to the core atoms) is parallel within |n·n'| ≥ 0.85 at an interplanar distance of 3.0–4.2 Å and looks down the centroid vector, so the overlap of the stacked molecules is visible; the log gives the centroid distance, interplanar distance and slip. <em>Extend along a / b / c</em> shows three cells along one axis; <em>π stack column</em> shows seven molecules of the stack from the side. In the neighbour cluster (after <em>Search dimers</em>) the dimers are linked to the reference molecule and labelled with their group, centroid distance and, after <em>EHT → μ</em>, J_h and J_e. <em>Show Hirshfeld surface</em> draws the surface of the selected molecule coloured by d_norm (red: contacts shorter than the vdW sum), d_e or d_i.</p>
+<h2 id="6e-job-status-and-the-emitter-report">6e Job status and the emitter report</h2>
+<pre><code>mobilis status jobs                                # every job: done / imag / error (reason) / running / stopped / pending
+mobilis status jobs --merge-from D:\jobs_serverB   # first copy the finished outputs of the second server
+mobilis emitter-report jobs\EMT1 --levels S1=2.60,T1=2.45 --soc S1T1=0.3,S1T2=1.5 \
+        --exp k_r=5e7,k_ISC=1e8,k_RISC=1e5,tau_p_ns=5,tau_d_us=30,PLQY=0.95,peak_nm=480,fwhm_nm=30</code></pre>
+<h2 id="6e-imaginary-frequencies-reopt-gen">6e″ Imaginary frequencies: reopt-gen</h2>
+<pre><code>mobilis reopt-gen EMT3_03_T1_optfreq.out NPB_01_S0_optfreq.log --outdir reopt</code></pre>
+<p>For every Gaussian opt+freq output with imaginary frequencies, a re-optimization input <code>&lt;mol&gt;_NNb_&lt;state&gt;_reopt.gjf</code> starts from the final structure displaced along the imaginary mode(s) (<code>--amp</code>, default 0.1 Å; <code>--reverse</code> for the other direction) with <code>opt=(readfc,tight)</code> reading the force constants from the old chk (same folder; with only the fchk run unfchk first; <code>--calcfc</code> if the chk is gone). Two cases: a <strong>symmetric saddle</strong> — the optimization kept a point group (e.g. Ci for a molecule on a crystallographic inversion centre) and the imaginary mode breaks it — gets <code>nosymm</code> (otherwise Gaussian symmetrizes the start back), and the jobs that use the structure must be redone; a <strong>flat mode</strong> (C1) is a soft torsion not converged with the default criteria, and only that structure is re-optimized. <code>batch1-gen</code> adds <code>nosymm</code> when the start structure itself is symmetric (<code>--keep-symmetry</code> to keep the symmetry), which avoids the symmetric saddle from the beginning.</p>
+<h2 id="6e-inputs-without-a-checkpoint-inline-geom">6e⁗ Inputs without a checkpoint: inline-geom</h2>
+<pre><code>mobilis inline-geom MolA/MolA_06_S1geom_soc.gjf MolA/MolA_07_T1geom_soc.gjf</code></pre>
+<p>An input that continues from another job (%oldchk + geom=check, guess=read, opt=readfc) runs only where that job's chk is. <code>inline-geom</code> writes <code>&lt;name&gt;_nochk.gjf</code> (or into <code>--outdir</code>, or over the input with <code>--in-place</code>) with the geometry written out, taken from the output (.log / .out) or .fchk named like the %oldchk next to the input (<code>--source</code> for another file). %oldchk, geom=check and guess=read are removed (the SCF then starts from the default guess: for hard ions add <code>scf=(xqc)</code>); opt=readfc is dropped, or becomes calcfc with <code>--calcfc</code>; charge, multiplicity, line endings (CRLF / LF) and anything after the molecule section are kept. A source that did not end normally, or whose optimization has not converged, is reported. Use it when a job moves between machines — copying a chk is not possible across platforms, and unfchk can fail between Gaussian revisions.</p>
+<h2 id="6e-transport-inputs-and-the-harmonic-check-of-film-lambda">6e‴ Transport inputs and the harmonic check of film-lambda</h2>
+<p><code>mobilis batch1-gen NPB.cif --name NPB --transport --nproc 48 --newline lf</code> writes the 11 inputs the transport pipeline reads (01 S0; 04/05 ions from the S0 minimum; 08–11 four-point single points; 12 polarizability; 17/20/21 CHELPG charges). Jobs after 01 read their structure via %oldchk: submit them after the job they name, in the same folder.</p>
+<p><code>film-lambda</code> reports the harmonic λ next to the four-point λ with their ratio (<code>harmonic_ratio</code>), the RMSD and the largest displacement between the neutral and ion minima and the three largest mode contributions. More than 1.5× apart is reported as a strong deviation, more than 2× as unreliable: aryl torsions of tens of degrees or a conformational change between neutral and ion are not small harmonic displacements (NPB hole 0.88 vs 0.26 eV; TAPC electron 13 vs 0.24 eV, RMSD 1.0 Å). λ is always the four-point value when 08–11 exist; the MLJ quantum / classical split still comes from the harmonic modes and is then indicative. Before the projection, topologically equivalent atoms of the ion (the H of a methyl group, the ortho atoms of a flipped ring) are relabelled when that lowers the RMSD and keeps the bond graph.</p>
+<p><code>risc-rank</code> gives each Spearman ρ a one-sided permutation p-value (exact up to eight molecules; with four, even ρ = 1 gives p = 1/24), warns when the SOC file belongs to a calculation whose triplets do not correspond by number to the levels file, and <code>--dest-exp NAME=ΔE_ST</code> adds the measured gap as a descriptor.</p>
+<h2 id="6e-ranking-k_risc-of-a-series">6e′ Ranking k_RISC of a series</h2>
+<pre><code>mobilis risc-rank --mol MolA MolA_V.log MolA_soc.out --mol MolB MolB_V.log MolB_soc.out ... \
+        --k-exp MolA=1e4 MolB=1e5 MolC=5e5 MolD=3e4 --ref MolA=A_lit.txt ... --set MolC:T2=2.80</code></pre>
+<h2 id="6f-static-disorder-of-the-levels-in-a-film">6f Static disorder of the levels in a film</h2>
+<pre><code>mobilis tadf --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk ... --disorder film_sites.json --disorder-res GST
+mobilis tadf ... --disorder sigma:S1=0.05,T1=0.05,T2=0.03,rho=0.95 --disorder-center
+mobilis emitter-report jobs\EMT1 ... --disorder film_sites.json</code></pre>
+<p>A measured transient is the sum over many molecules with different environments. Each site gets its own ΔE_ST and S1–Tn gaps (k_r ∝ E_S1³); the ensemble transient is analysed like a measurement: τ_p from the prompt decay, the delayed window starts when the prompt components are below 1% of the delayed intensity, τ_d from a single-exponential fit over three decades, Φ_p / Φ_d from the time split. Because the delayed decay of a disordered ensemble is not single-exponential, the intensity-weighted and the initial delayed lifetime are also given; the resulting range of k_RISC shows how much the extracted value depends on the fit window. film-sites has no T2 charges: <code>--t2-shift none</code> (default) treats T2 as a local MR state without charge redistribution. Use <code>--disorder-center</code> when the levels already refer to the film (measured), so that only the spread is applied; leave it off for gas-phase (STEOM) levels so that the mean film − gas shift is included.</p>
+<h2 id="6h-duschinsky-rotation-and-emitters-with-soft-aryl-torsions">6h Duschinsky rotation and emitters with soft aryl torsions</h2>
+<p>The default harmonic model maps the final-state modes onto the initial ones with the rectilinear Duschinsky matrix J = L_fᵀL_i. When a molecule carries freely rotating aryl groups (diphenylamino, N-phenyl, mesityl), the lowest modes of S0 and S1 are torsions that the rectilinear transformation mixes strongly (|J_kk| far below 1); the correlation function then broadens the bands far beyond the measured width. Freezing the displacements of these modes does not help (the width comes from the mixing, not the displacement).</p>
+<p><code>--duschinsky none</code> pairs each initial mode with the final mode it overlaps most (an assignment that maximizes Σ J_kl²) and sets J to the identity; frequency changes and displacements are kept. Combined with <code>--curvilinear</code> (displacements in internal coordinates, so a torsion stays a torsion) this is the recommended model for MR-TADF emitters with peripheral aryl groups; <code>emitter-report --vib-model mr</code> sets both. Compare the resulting width with a measured spectrum before choosing the model. <code>modes --duschinsky none --curvilinear</code> gives the per-mode λ of the same model. Report which model was used; compare both in the SI.</p>
+<p>Since 1.57 the internal coordinates include two linear-bend components for every near-linear unit (C–C≡N, alkynes); without them the curvilinear displacement of cyano emitters was distorted and the bands were too broad. Molecules without linear units are unchanged.</p>
+<p><strong>Reading the width.</strong> A vibronic sideband close to the 0-0 peak can sit near half height; the FWHM then jumps by a factor of two when the sideband's top moves a few per cent (compare the widths at 0.55, 0.50 and 0.45 of the maximum). <code>spectrum</code> therefore also prints the main-peak width (the side that runs into a shoulder above 0.4 is replaced by the mirrored half-width of the other side), the widths at 0.55 / 0.45, the shoulders, and a note when the FWHM is unstable; and the λ of the modes below 200 cm⁻¹ with the broadening they give each vibronic peak (displaced-oscillator estimate) and the soft modes with S &gt; 0.5. Compare spectra by shape, not by the FWHM alone.</p>
+<h2 id="6i-energetic-disorder-and-its-spatial-correlation-in-a-film">6i Energetic disorder and its spatial correlation in a film</h2>
+<pre><code>mobilis site-disorder --gro final_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --frames 10 --out film_sd
+mobilis site-disorder --gro final_frames.gro --species HST=jobs/mCBP --mode static --static-corr   # fast screen</code></pre>
+<p>Every molecule (or <code>--res</code>, <code>--max-sites</code> per frame) gets the energy change ΔE of film-sites: Δq in the potential of the permanent charges plus the induction energy of the Thole dipoles (cross and polarization terms), cluster radius <code>--radius</code>, periodic in x, y. Deviations δE are taken from the mean of the same residue, so the offset between host and guest (a trap) is not counted as disorder. Output per state:</p>
+<ul>
+<li>σ (all values), σ_static (σ of the frame-averaged energy of each molecule) and σ_dyn (fluctuation around the own average). Fast intramolecular and packing fluctuations average out during a hop, so the Gaussian disorder model and the KMC take σ_static; with few frames σ_static still contains σ_dyn²/N_frames.</li>
+<li>widths of the static, cross and pol terms (which part of the disorder comes from permanent multipoles and which from induction).</li>
+<li>C(r) = ⟨δE_i δE_j⟩/σ² by centroid distance; the first shell is cut at the first minimum of the pair distribution (<code>--r-nn</code> to set it); a correlation length ξ from an exponential fit of the continuous decay after the first shell. Dipolar hosts give long-range correlation (correlated disorder model); induction alone gives short-range.</li>
+<li>σ_ΔE of neighbouring sites, compared with √2σ: the hopping rates depend on energy differences, so correlation makes the effective disorder smaller than σ suggests.</li>
+<li>the zero-field GDM factor exp[−(2σ/3k_BT)²].</li>
+</ul>
+<p><code>&lt;out&gt;_sites.csv</code> lists frame, residue, molecule, centroid and site energies; it is the input for a KMC with the computed (correlated) energies instead of random Gaussian ones. Use the polarizability and ESP charges of the batch folders (12, 17–21); with built-in charges the result is only qualitative.</p>
+<h2 id="6i-speed-and-accuracy-of-the-polarizable-site-energies">6i′ Speed and accuracy of the polarizable site energies</h2>
+<p>The induced dipoles of a cluster of radius R (≈ 2500 atoms at 20 Å in an organic film) are found by conjugate gradients. <code>--r-dd</code> truncates the dipole–dipole tensor (sparse matrix; the field of the charges stays complete) and <code>--r-pol</code> limits the self-consistent zone, beyond which each atom gets μ = αF from the charges and the inner dipoles, scaled by (ε + 2)/3ε (Clausius–Mossotti ε from the polarizability density) for the missing mutual screening.</p>
+<table>
+<thead>
+<tr class="header">
+<th>setting</th>
+<th>s per site*</th>
+<th>rms deviation hole / electron (meV)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>dense, R = 20 Å</td>
+<td>10.2</td>
+<td>2.5 / 3.3</td>
+</tr>
+<tr class="even">
+<td>r_dd = 10 Å, R = 20 Å (site-disorder default)</td>
+<td>1.05</td>
+<td>2.8 / 3.2</td>
+</tr>
+<tr class="odd">
+<td>r_dd = 8 Å, R = 20 Å</td>
+<td>0.73</td>
+<td>3.3 / 3.2</td>
+</tr>
+<tr class="even">
+<td>r_dd = 10 Å, R = 25 Å</td>
+<td>3.2</td>
+<td>1.6 / 1.4</td>
+</tr>
+<tr class="odd">
+<td>r_pol = 15 Å, R = 20 Å</td>
+<td>2.0</td>
+<td>2.5 / 2.6</td>
+</tr>
+<tr class="even">
+<td>r_pol = 12 Å, R = 20 Å</td>
+<td>0.67</td>
+<td>6.7 / 2.7</td>
+</tr>
+</tbody>
+</table>
+<p>*2 cores; heptacene film at 0.08 atoms Å⁻³, reference dense R = 25 Å, deviations after removing the mean offset (σ of the reference 17 / 9 meV). The offsets (up to ~0.1 eV) are equal for all sites of one charge: use the dense solver for absolute solid-state IP / EA (film-sites default), the sparse one for σ, C(r) and the KMC.</p>
+<h2 id="6j-transfer-integrals-of-a-film">6j Transfer integrals of a film</h2>
+<pre><code>mobilis film-couplings --gro final_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --frames 10 --out film_j \
+        --export-dimers dimers --calib-pairs 20                  # Gaussian projection inputs of 20 pairs
+mobilis film-couplings --gro final_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --frames 10 --out film_j \
+        --pairs film_j_pairs.csv --calibrate dimers              # after the dimer jobs: J ← k·J_EHT</code></pre>
+<p>Neighbours: shortest heavy-atom distance below <code>--cutoff</code> (4 Å), periodic in x, y. J_eff from the built-in EHT (overlap-corrected). <code>--geometry qm</code> superposes the reference geometry of each species onto every MD molecule and rotates its orbitals, so J reflects the packing only — the usual choice with a classical force field, whose intramolecular geometry is not reliable for couplings. <code>--geometry md</code> uses the MD coordinates (H atoms needed) and includes intramolecular motion; J is sensitive to 0.01 Å changes where contributions cancel, so compare both. <code>--geometry auto</code> (default since 1.64.2) uses qm for the species whose MD molecules match the rigid reference and md for flexible ones (more than 10% of the molecules with a superposition RMSD &gt; 0.5 Å). For flexible molecules such as TAPC (RMSD 2.5–5.7 Å) the superposed reference overlaps with the neighbours, and qm gives couplings and site energies that are wrong by up to eV. The RMSD and the geometry chosen are printed per species.</p>
+<p>Reported per carrier: rms J and the median |J|; per pair type (host–host carries the transport in a doped film, host–guest decides trapping and escape); ln|J| = a − β d over the shortest distance d; std(ln J²) over the neighbour pairs and the GDM off-diagonal parameter Σ = std(ln J²)/√2 (depends on the cutoff: report it); neighbours per molecule and the fraction of molecules without a pair above 1 meV (isolated sites limit percolation). With several frames, pairs are followed by molecule indices and image (stable when a molecule crosses the boundary): σ_J/|⟨J⟩| and ⟨J⟩²/⟨J²⟩. Non-adiabatic hopping rates need ⟨J²⟩, which exceeds ⟨J⟩² when J fluctuates (Troisi &amp; Orlandi 2006).</p>
+<p>Calibration: EHT gets the shape of J right but not the scale. <code>--export-dimers</code> writes the dimers (same geometry as the EHT) for 20 pairs spread over the |J| range; <code>--calibrate</code> fits |J_DFT| ≈ k|J_EHT| per carrier (R² and errors printed) and replaces the reference pairs by their DFT values. <code>--scale-h/--scale-e</code> apply a known k. Hosts with degenerate frontier orbitals (benzene, triphenylene-type cores) are flagged; use Σ|J|² over the degenerate set from DFT for them.</p>
+<p><code>&lt;out&gt;_pairs.csv</code>: frame, i, j (molecule indices as in site-disorder with the same --species), residues, image, centroid vector, shortest distance, J_hole, J_electron (meV) — with <code>&lt;out&gt;_sites.csv</code> of site-disorder the input of the KMC step.</p>
+<h2 id="6k-mobility-of-a-film-from-computed-site-energies-and-couplings">6k Mobility of a film from computed site energies and couplings</h2>
+<pre><code>mobilis site-disorder  --gro film.gro --species HST=jobs/mCBP GST=jobs/EMT1 --frames 10 --out film
+mobilis film-couplings --gro film.gro --species HST=jobs/mCBP GST=jobs/EMT1 --frames 10 --out film_cpl
+mobilis film-kmc --sites film_sites.csv --pairs film_cpl_pairs.csv --lam HST=0.16 GST=0.12 --lam-out 0.10 \
+        --gas HST:IP=6.1,EA=1.8 GST:IP=5.7,EA=2.6 --fields 1e4 1e5 3e5</code></pre>
+<p>Site energy of a carrier on molecule i: hole IP_gas + ΔE(cation), electron −EA_gas + ΔE(anion) (ΔE from site-disorder). The gas-phase values are only needed when hosts and guests are mixed — they set the trap depth. λ_int per species (pair: the mean), λ_out for the environment (step 4); with <code>--frame-mode average</code> (default) the energies are averaged per molecule (static disorder) and J² per pair over the frames (absent in a frame = 0).</p>
+<p>Rates: MLJ at finite temperature (default; one effective mode ħω, <code>--hw</code>), Marcus, Miller–Abrahams. The finite-T form keeps detailed balance; the T = 0 MLJ formula found in many papers does not, and then the carriers do not reach the Boltzmann occupation — trap release is underestimated by orders of magnitude.</p>
+<p>Zero field: single carrier on the network, periodic in x and y. The walk is reversible, so the mobility tensor follows exactly from the corrector χ of Σ_j π_i k_ij (r_ij + χ_j − χ_i) = 0 and D = ½ Σ π_i k_ij u u (homogenization). This replaces KMC for the zero-field value: KMC needs very long runs when the occupation sits in a few deep sites (trap excursions give an MSD offset that MSD/t dilutes only slowly). <code>--fields</code> gives μ(F) along x and y from the exact stationary master equation; <code>--kmc</code> adds KMC checks (zero field from the MSD slope).</p>
+<p>Diagnostics: equilibrium occupation per species (a guest with 95% of the occupation is a trap), the equilibrium energy compared with −σ²/kT of a Gaussian DOS, the effective number of occupied sites 1/Σπ² (below ~20 the result depends on a few sites: take a larger film or more frames), the occupation of the largest connected cluster (percolation). Controls: μ with all energies of a species equal (effect of energetic disorder) and with the energies shuffled within each species (effect of the spatial correlation; geometric mean of 5 shuffles).</p>
+<p>Limits: in-plane mobility of one carrier, no Coulomb interaction between carriers, no z periodicity (the film is a slab). Transport across the film and the extraction for TOF / SCLC are step 6.</p>
+<h2 id="6l-reorganization-energies-for-film-kmc">6l Reorganization energies for film-kmc</h2>
+<pre><code>mobilis site-disorder --gro eq_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --out eq
+mobilis film-couplings --gro eq_frames.gro --species HST=jobs/mCBP GST=jobs/EMT1 --out eq_cpl
+mobilis film-lambda --species HST=jobs/mCBP GST=jobs/EMT1 --sites eq_sites.csv --pairs eq_cpl_pairs.csv --out lam
+mobilis film-kmc --sites film_sites.csv --pairs film_cpl_pairs.csv --lambda-json lam.json --fields 1e5</code></pre>
+<p>Internal λ: four-point λ = [E₊(R₀) − E₊(R₊)] + [E₀(R₊) − E₀(R₀)] from 01, 04, 08, 10 (electron: 01, 05, 09, 11); without the single points the harmonic value from the normal modes of 01 and 04 / 05 (both shown when available — a large difference means anharmonic soft modes). Unfinished outputs (no Normal termination) are ignored. MLJ split: the normal-mode decomposition sorts λ by frequency; modes above <code>--cutoff-cm</code> (1000) form one quantum mode with ħω_eff = Σλ_kω_k/Σλ_k, the rest (torsions, butterfly modes) is classical and added to λ_out in the rate. The four-point total is split in the same proportions.</p>
+<p>Outer λ: nuclear polarization of the film (reorientation, intermolecular vibrations) makes the energy gap of a pair fluctuate; in linear response λ_out = ⟨δΔE_ij²⟩/2kT. Electronic polarization is instantaneous and already in the site energies. Use equilibrium frames (e.g. 20–50 snapshots of the final relaxation at T); with 10 frames the variance has a relative error of ~45%. <code>--geometry qm</code> (or <code>auto</code> for rigid molecules) in site-disorder keeps the intramolecular vibrations of the force field (already in λ_int) out of the gap; for flexible molecules <code>auto</code> uses the MD coordinates, and λ_out then contains part of these vibrations. λ_out above 1 eV or σ_dyn above 0.3 eV is flagged as unreasonable. The output also gives σ_dyn and the estimate for uncorrelated neighbours 2σ_dyn²/2kT: their ratio shows how strongly the fluctuations of neighbours are correlated.</p>
+<p>Two ensembles (v1.70.1): with <code>--charged-sites</code> (site-disorder <code>_sites.csv</code> of MD frames in which molecule <code>--charged-mol</code> carries the charge, same numbering as <code>--sites</code>) film-lambda also gives, for the neighbours within <code>--shell</code> Å, λ_2ens = ⟨ΔE_ij⟩_charged − ⟨ΔE_ij⟩_neutral and compares it with the linear-response value from the neutral MD, together with the change of the centroid distances of the first shell (charged − neutral). A difference of more than 20 % means a nonlinear response of the environment, e.g. the first shell contracting around the ion (Landi et al., J. Mater. Chem. C (2025), doi:10.1039/D5TC03115J), which the neutral MD alone misses; use λ_2ens or the range as λ_out. The charged MD must be run by the user (force field of the ion).</p>
+<p>Mean shift (v1.70.1): <code>site-disorder --reference ref.gro</code> computes the site energies of a reference structure (last frame; e.g. the minimized crystal or a 0 K film) with the same model and reports Δ⟨E⟩ = ⟨E⟩_MD − ⟨E⟩_ref per residue. A common shift of all sites leaves the mobility of a one-component film unchanged; it matters for host–guest offsets (trap depths), injection barriers and the comparison with measured IP / EA.</p>
+<h2 id="6n-one-batch-file-for-a-film">6n One batch file for a film</h2>
+<pre><code>mobilis film-workflow --gro eq_frames.gro --species HST=jobs\mCBP GST=jobs\EMT1 --z-period auto --trim-z 10 \
+        --frames 20 --tof-thickness 100 1000 --tof-fields 1e5 5e5 1e6 --sclc-thickness 100 --outdir film_run</code></pre>
+<p>Writes <code>film_run\run_film.bat</code> (GBK, CRLF) with the four commands of 6i–6m: site-disorder (<code>--geometry auto</code>, used for the KMC and for λ_out), film-couplings (prefix <code>&lt;prefix&gt;_cpl</code>), film-lambda, film-kmc. A step whose result file exists is skipped (delete it to recompute); output goes to <code>film_workflow.log</code>. <code>--mobilis-dir</code> sets the module search path when Mobilis is not installed; <code>--nopause</code> for queues; <code>--jobs N</code> runs site-disorder with N worker processes (about the number of physical cores; identical results). The DFT calibration of the couplings needs the dimer jobs and is not part of the batch file.</p>
+<p><code>--preset</code> (v1.70.1) fills experimental conditions that were not given explicitly: <code>tof-typical</code> (TOF at 1 and 3 μm, 1e5, 3e5, 1e6 V/cm; real TOF samples are 1–10 μm, the cost grows with the thickness), <code>sclc-oled</code> (SCLC at 100 and 200 nm, ε_r = 3.0, contact barrier 0.2 eV); both together are allowed, and <code>--z-period auto</code> is set if none was given. The values are assumptions; adapt them to the experiment.</p>
+<h2 id="6o-temperature-dependence-μt">6o Temperature dependence μ(T)</h2>
+<pre><code>mobilis film-kmc --sites f_sites.csv --pairs f_cpl_pairs.csv --lambda-json lam.json \
+        --temperatures 200 225 250 275 300 325 350</code></pre>
+<p>The exact zero-field mobility at each temperature for the frozen film: site energies, ⟨J²⟩ and λ_out are those of the MD temperature (λ_out = ⟨δΔE²⟩/2kT does not depend on T for classical fluctuations); the rates (including the Bose occupation of the MLJ mode) and the Boltzmann occupation change. The result is fitted as experimental μ(T) is: GDM ln μ = ln μ∞ − (2σ/3kT)², correlated disorder (3σ/5kT)², Arrhenius E_a, and ln μ = a − E_a/kT − (2σ/3kT)² (three parameters; unstable over a narrow range). Compare the fitted σ with the computed DOS width printed next to it, and with the σ reported from experimental μ(T): the GDM coefficient holds for Miller–Abrahams rates and uncorrelated disorder, so with reorganization energy and correlation the fitted σ is not the DOS width. At low T the carrier relaxes into few deep sites; points with fewer than 20 effective occupied sites (finite size) are left out of the fits. Lattice checks (test_v89): Marcus without disorder gives E_a = λ/4 − 3/2 k T̄; Miller–Abrahams with σ = 60 meV gives σ_GDM within 30% of σ; the ratio depends on the disorder realization of a finite lattice, so compare several realizations. <code>--rate mlj0</code> (T = 0 Jortner) shows the effect of the missing detailed balance. Such rates have no Boltzmann occupation, so the homogenization solution does not apply: since 1.71.2 the zero-field mobility of mlj0 is the linear response of the stationary master equation (central difference at ±10³ V/cm), the network may drift without a field (|v₀| is printed), and μ(F) is computed from v(F) − v₀. On a 20³ lattice with σ = 60 meV, λ = 0.2 / 0.05 eV and ħω = 0.2 eV, mlj0 gives a 1.5–4.5 times lower mobility than mlj (four realizations).</p>
+<h2 id="6m-across-the-film-z-periodicity-time-of-flight-and-sclc">6m Across the film: z periodicity, time of flight and SCLC</h2>
+<pre><code>mobilis site-disorder  --gro film.gro --species HST=jobs/mCBP --z-period auto --trim-z 10 --out f
+mobilis film-couplings --gro film.gro --species HST=jobs/mCBP --z-period auto --trim-z 10 --out f_cpl
+mobilis film-kmc --sites f_sites.csv --pairs f_cpl_pairs.csv --lambda-json lam.json \
+        --tof-thickness 100 1000 --tof-fields 1e5 2.5e5 5e5 1e6 --sclc-thickness 100</code></pre>
+<p>z periodicity. A deposited film is a slab; transport across it (the device direction) needs a periodic cell along z. <code>--z-period box</code> uses the box of a 3D-periodic MD; <code>auto</code> removes the surface layers (<code>--trim-z</code>) and stacks the rest with the largest period at which the top layer touches the shifted bottom layer as often as the molecules touch across a plane inside the film (heavy-atom contacts &lt; 4 Å) without distances below 2.8 Å (since 1.64.3; slabs thinner than two spacings use t + d, d³ = A (t + d)/N). The stacking interface is artificial: both commands print the period, the contacts across the interface against those inside and the shortest distance, and warn below 70%. Rough surfaces of large, flexible molecules cannot be stacked without either clashes or a gap (TAPC: 1–3 contacts against 83–93); then μ_zz and TOF measure the interface, and transport along z should come from a 3D-periodic bulk glass (<code>bulk-run</code> frames with <code>--z-period box</code>). Use the same options in both commands (the molecule indices of the two CSV files must match).</p>
+<p>Time of flight. The device is the cell repeated to the thickness; carriers start in the bottom 1 nm (not thermalized, as photogenerated carriers) and are collected at the top. The first-passage moments are exact (sparse linear systems); the photocurrent comes from the Laplace transform of the master equation, inverted numerically (accurate to ~10⁻¹² of the peak; the tail below is cut). μ from the mean transit time, from t½ and from the intersection of the asymptotes (the usual experimental choice for dispersive transients). Thin devices give higher μ (carriers have not relaxed in the DOS); compare several thicknesses with the experimental one. The same cell is repeated: its disorder is periodic in z — use a cell thicker than the correlation length.</p>
+<p>SCLC. μ(F, n) comes from the mean-field master equation with site exclusion (filling of the tail states raises μ at high density, the effect behind the extended Gaussian disorder model). The single-carrier device is solved with drift–diffusion + Poisson using that table and the generalized Einstein relation, ohmic contacts with the Fermi level <code>--sclc-barrier</code> below the centre of the DOS. The J–V curve is then analysed as an experimentalist would: Mott–Gurney where the slope is ≈ 2, Murgatroyd on the high-voltage part. Compare these extracted values, not the table, with the measured SCLC mobility. ε_r (default 3.0) and the barrier are assumptions; report them.</p>
+<h2 id="6g-low-frequency-modes-in-the-environment">6g Low-frequency modes in the environment</h2>
+<pre><code>mobilis spectrum --s0 S0.fchk --s1 S1.fchk --t1 T1.fchk --env-cage 100 --env-below 70     # uniform cage (scan ω_env)
+mobilis lowmode-env --s0 S0.fchk --traj film_md.gro --res GST --ref gas_md.xyz --below 200 --out env.json
+mobilis tadf ... --env-modes env.json            # also spectrum / emitter-report --env-modes</code></pre>
+<p>The cage is a harmonic restraint ½ Σ κ_k [u_kᵀ(y − y_S0)]² along the S0 modes u_k below the cutoff, added to the Hessian of every state; each minimum moves towards S0 by (H + K)⁺K(y − y_S0). For one displaced mode this gives ω'² = ω² + κ and λ ∝ ω²/ω'². <code>--env-cage ω_env</code> uses κ = ω_env² for all modes below <code>--env-below</code> (one parameter for sensitivity scans); <code>lowmode-env</code> takes κ per mode from the variance of the S0-mode coordinates in MD: ω_eff² = k_B T/⟨δQ²⟩, and with <code>--ref</code> ω' = ω (⟨δQ²⟩_ref/⟨δQ²⟩_env)^½ so that the force field enters only as a ratio. The trajectory atoms must follow the order of the fchk (film-setup / md-setup build it so).</p>
+<h2 id="6p-chiroptical-spectra-resonance-raman-two-photon-absorption-hyperfluorescence-167">6p Chiroptical spectra, resonance Raman, two-photon absorption, hyperfluorescence (1.67)</h2>
+<pre><code>mobilis chiral --td S0_td.log --fwhm 0.25 --out ecd                          # ECD / UV, g_abs of every state
+mobilis chiral --td S0_td.log --cpl-td S1_opt_td.log --s0 S0.fchk --s1 S1.fchk \
+               --curvilinear --duschinsky none --out cpl                     # vibronic ECD (state 1) and CPL, g_lum
+mobilis ht-read ht_S1                                                         # also writes ht_magnetic.csv
+mobilis chiral ... --ht-dipole ht_S1/ht_dipole.csv --ht-magnetic ht_S1/ht_magnetic.csv   # g(E) varies over the band
+mobilis rraman --s0 S0.fchk --s1 S1.fchk --gamma-cm 300 --exc 405,450 --out rr
+mobilis tpa --dipoles transdipmom.txt --td S0_td.log --nstates 30 --gamma 0.1 --out tpa
+mobilis fret --donor-em sens_300K.csv:fluorescence --acceptor-abs MR_abs.csv --acceptor-eps-max 6e4 --plqy 0.9
+mobilis hyperfluor --donor-em sens_300K.csv:fluorescence --acceptor-abs MR_abs.csv --acceptor-eps-max 6e4 \
+               --sens-json sens_tadf.json --emit-json MR_tadf.json --wt-sens 20 --wt-emit 0.5,1,2,3 \
+               --M-host 484 --M-sens 640 --M-emit 590 --density 1.15 --dexter-k0 1e9 --excitation electrical</code></pre>
+<p><strong>chiral.</strong> Gaussian prints μ, the magnetic moment m and R in both gauges for every TD state. The factor between μ·m (a.u.) and the printed R(length) is read from the same output, so the vibronic R(E) keeps Gaussian's sign convention. With constant moments (Franck–Condon) g(E) is the same over the band; Herzberg–Teller derivatives of μ and m (ht-gen --kind dipole on the S1 fchk, then ht-read) make it vary, and the band value ∫ΔI/∫I is what a CPL spectrometer reports. Use the same vibrational model as for <code>spectrum</code> (for emitters with soft aryl torsions <code>--curvilinear --duschinsky none</code>).</p>
+<p><strong>rraman.</strong> Independent displaced oscillators of the ground-state modes (Huang–Rhys factors of the S1 → S0 pair), T = 0, Franck–Condon (A-term) mechanism. Γ (Lorentzian half width) sets how far the excitation profiles extend; the short-time column of the output (∝ ω²Δ²) is the pre-resonance limit. Frequency changes, Duschinsky mixing and Herzberg–Teller (B-term) scattering are not included.</p>
+<p><strong>tpa.</strong> The table holds <code>i j μx μy μz</code> for all pairs i ≤ j (0 = ground state; i = j: state dipoles, needed for the Δμ term) and, in the 0 → n rows, the excitation energy. Converge the result in <code>--nstates</code>; TD-DFT state dipoles are the main source of error (Beerepoot et al., PCCP 17, 19306 (2015)). σ uses N = 4 (single beam) and a Lorentzian of half width <code>--gamma</code>.</p>
+<p><strong>fret / hyperfluor.</strong> R0 is printed for the given Φ_D; the kinetics use the intrinsic form k_FRET = k_r,D κ² A/r⁶ (Φ_D = 1), so ISC and RISC of a TADF sensitizer are counted once, in the rate equations. κ² <code>static</code> samples the orientations of both transition dipoles (rigid film); <code>--theta-d/--theta-a</code> impose the horizontal dipole ratios. The Dexter rate is not determined by the spectra: scan <code>--dexter-k0</code>. Transient PL (τ_p, τ_d) is always for optical excitation of the sensitizer; the yields follow <code>--excitation</code>. Exciton migration among sensitizers, back transfer and annihilation are not included.</p>
+<h2 id="6q-oled-colour-energy-levels-refractive-indices-bond-dissociation-evaporation-phosphorescence-168">6q OLED: colour, energy levels, refractive indices, bond dissociation, evaporation, phosphorescence (1.68)</h2>
+<p><strong>color.</strong> The spectrum must be a power spectrum per nm for colorimetry; <code>spectrum</code> writes photon counts per energy, which <code>--quantity auto</code> converts. The angular spectra use the dipole model of outcouple at <code>--wl-points</code> wavelengths of the band (Θ, emitter position and nk files as there); I(θ) is the radiant intensity per solid angle in air.</p>
+<p><strong>device-diagram.</strong> The built-in levels are typical literature values (they differ by 0.2–0.3 eV between measurements); give your own table with <code>--levels</code> (CSV with columns name, homo, lumo, t1, s1, wf, role, cgl). Steps from the electrodes assume vacuum-level alignment and are listed, not judged.</p>
+<p><strong>refractive.</strong> With <code>--film</code>, the geometry of the polar job is fitted onto every molecule (atom order of film-setup), so the tensor needs the same frame as the geometry: use the Gaussian output (archive entry) or the fchk. The static polarizability gives n in the long-wavelength limit.</p>
+<p><strong>bde-gen / bde-read.</strong> The fragments use the method of the parent jobs (opt+freq by default, so BDEs are enthalpies at 298 K when every output has frequencies). Single-atom fragments get their atomic ground-state multiplicities; a proton has E = 0. BDE(S1/T1) = BDE(S0) − E_ad (fragments in their ground states).</p>
+<p><strong>phosphor.</strong> The three lowest SOC states are taken as the T1 sublevels; k_i = n² · 0.667 ν̃² f. With measured τ(T) the five-parameter fit needs at least six temperatures, including some below 20 K for ZFS of tens of cm⁻¹.</p>
+<h2 id="7-command-reference">7 Command reference</h2>
+<p><a href="08_Commands_EN.html">Command options</a></p>
+<h2 id="descriptors-screening-and-literature-benchmarks-v1710">Descriptors, screening and literature benchmarks (v1.71.0)</h2>
+<p>Commands added for reproducing five published studies (Scherer AEM 2024, Lin npj Comput. Mater. 2021, Lin Front. Chem. 2021, Markina AEM 2021, Mondal Chem. Phys. Rev. 2021):</p>
+<p>(window a, default 200 K) and the Patrone hyperbola; bootstrap errors and a figure. With a bulk.json, the unbinned cooling curve <code>anneal_rho_T.xvg</code> in the same folder is read in 5 K bins; a window that leaves too few windows in the temperature range is reduced (printed), and a hyperbola whose T0 sits at the end of the data is rejected with the reason (the melt or glass branch is still curved: extend the range with bulk-setup --T-melt). <code>tg-calib</code> fits Tg_exp = a + b·Tg_sim over several molecules with leave-one-out error (simulated Tg is ~50–100 K too high at MD cooling rates).</p>
+<ul>
+<li><code>order</code> — orientation order parameters S = ½⟨3cos²θ − 1⟩ of the long axis, short axis and plane normal along z (depth profile, trimmed surfaces). <code>order-model</code> fits S(T_sub) = [S_f + ηS_u]/(1 + η), η = A·exp(−ΔU/kT) and predicts S at another deposition rate (<code>--rate-factor</code>).</li>
+<li><code>multipole</code> — dipole and Buckingham quadrupole (centre of mass, principal axes, Qπ = Θ_normal) from a Gaussian log (density) or from charges; <code>film-dipoles</code> — net dipole per molecule in a film and the orientation of the dipoles.</li>
+<li><code>ct-number</code> — Löwdin CT number and participation ratio for donor / acceptor fragments from fchk + TD log, ΔE_ST and the near-triplet (T_n within ±0.2 eV of S1 with a different CT character) rule. <code>fmo-ratio</code> — R = (LUMO_A − HOMO_A)/(LUMO_A − HOMO_D) style frontier-orbital ratios (<code>--donor=-5.5,-1.0</code> for negative values).</li>
+<li><code>omega-gen --eps --eps-inf</code> — screened ω tuning with a generic PCM; <code>omega-read --j-form l1</code> uses |J_IP| + |J_EA|.</li>
+<li><code>screen</code> — rule-based screening of JSON / CSV results (<code>IE&lt;=6.2 EA&gt;=2.0 dEST&lt;0.1 ...</code>, presets <code>tadf-single-layer</code>, <code>trap-free-film</code>), ranking, CSV and figure; unknown quantities fail only with <code>--strict</code>.</li>
+<li><code>bench-ref</code> — literature reference data (Mondal 2021 Tables I–III, Scherer 2024 Table 1, Lin 2021 CzDBA): writes the table and compares your results with experiment and with the published simulation. <code>--dataset exp4</code> (v1.93.0): measured values of TAPC, NPB, CBP and mCP (μh, μe, σh, film IE, T1, ΔE_ST, Tg, order parameter S, surface-potential slope), each with method, conditions and source; <code>--detail</code> lists them, <code>--detail --write DIR</code> writes <code>ref_exp4_sources.csv</code>. Where sources disagree the comparison also reports whether your value lies inside the measured range (log scale for mobilities). Empty entries mean no checkable source.</li>
+<li><code>site-disorder --gas RES:IP=…,EA=… --onset-k 2</code> — solid-state level table as in Mondal 2021 Table II: electrostatic and induction shifts, mean level, σ and the onset IE − kσ / EA + kσ for comparison with UPS / PESA / IPES.</li>
+</ul>
+<p>Not in the GUI yet; use the command line.</p>
+<h3 id="tg-fit">tg-fit</h3>
+<h3 id="tg-calib">tg-calib</h3>
+<pre class="text"><code>usage: mobility_tool tg-calib [-h] [--ref [REF ...]] [--table TABLE] [--predict [PREDICT ...]] [--out OUT]
+
+options:
+  -h, --help            show this help message and exit
+  --ref [REF ...]       reference compounds: name=Tg_MD:Tg_exp, Tg_MD=Tg_exp or tg-fit.json=Tg_exp (K; suffix C for
+                        °C)
+  --table TABLE         csv with name, Tg_sim, Tg_exp (K) or Tg_sim_C, Tg_exp_C (°C)
+  --predict [PREDICT ...]
+                        computed Tg of new compounds (K, or suffix C)
+  --out OUT             prefix of the JSON and figure</code></pre>
+<h3 id="order">order</h3>
+<pre class="text"><code>usage: mobility_tool order [-h] [--resname RESNAME] [--atoms ATOMS] [--frames FRAMES] [--trim-bottom TRIM_BOTTOM]
+                           [--trim-top TRIM_TOP] [--slabs SLABS] [--T T] [--out OUT]
+                           film
+
+positional arguments:
+  film                  film structure (.gro / .pdb, several frames allowed)
+
+options:
+  -h, --help            show this help message and exit
+  --resname RESNAME     residue name (default: the most common one)
+  --atoms ATOMS         atom numbers within the residue for the axes, e.g. the conjugated core 1-24 (default: heavy
+                        atoms)
+  --frames FRAMES       frame numbers (0-based), e.g. 0,5,10 (default: all)
+  --trim-bottom TRIM_BOTTOM
+                        leave out this many nm above the lowest centroid
+  --trim-top TRIM_TOP   leave out this many nm below the highest centroid
+  --slabs SLABS         slabs of the depth profile
+  --T T                 deposition temperature / K (stored for order-model)
+  --out OUT             prefix of the JSON</code></pre>
+<h3 id="order-model">order-model</h3>
+<pre class="text"><code>usage: mobility_tool order-model [-h] [--Sf SF] [--Su SU] [--T-pred T_PRED] [--rate-factor RATE_FACTOR] [--out OUT]
+                                 table
+
+positional arguments:
+  table                 table T / K, S (two columns)
+
+options:
+  -h, --help            show this help message and exit
+  --Sf SF               fix the order parameter of flat-lying molecules
+  --Su SU               fix the order parameter of standing molecules
+  --T-pred T_PRED       temperatures / K for predictions, e.g. 300,320
+  --rate-factor RATE_FACTOR
+                        deposition rate changed by these factors, e.g. 1e-3,1e-6
+  --out OUT             prefix of the JSON and figure</code></pre>
+<h3 id="multipole">multipole</h3>
+<pre class="text"><code>usage: mobility_tool multipole [-h] [--source {density,charges}] [--out OUT] logs [logs ...]
+
+positional arguments:
+  logs                  Gaussian outputs (single point or optimization)
+
+options:
+  -h, --help            show this help message and exit
+  --source {density,charges}
+                        moments printed by Gaussian (electron density) or from the atomic charges of the output
+  --out OUT             JSON (one file) or csv prefix (several files)</code></pre>
+<h3 id="film-dipoles">film-dipoles</h3>
+<pre class="text"><code>usage: mobility_tool film-dipoles [-h] --charges CHARGES [--resname RESNAME] [--frames FRAMES] [--gas GAS] [--out OUT]
+                                  film
+
+positional arguments:
+  film               film or bulk structure (.gro / .pdb)
+
+options:
+  -h, --help         show this help message and exit
+  --charges CHARGES  Gaussian output with ESP charges, or a list of charges in the atom order of the residue
+  --resname RESNAME  residue name (default: the most common one)
+  --frames FRAMES    frame numbers (0-based) (default: all)
+  --gas GAS          Gaussian output of the isolated molecule for the gas-phase dipole
+  --out OUT          prefix of the JSON and figure</code></pre>
+<h3 id="ct-number">ct-number</h3>
+<pre class="text"><code>usage: mobility_tool ct-number [-h] --frag FRAG [FRAG ...] [--states STATES] [--tn-window TN_WINDOW] [--tn-dct TN_DCT]
+                               [--out OUT]
+                               fchk log
+
+positional arguments:
+  fchk                  fchk of the ground state of the TD calculation
+  log                   Gaussian TD output (singlets, triplets or 50-50)
+
+options:
+  -h, --help            show this help message and exit
+  --frag FRAG [FRAG ...]
+                        fragments NAME=atoms, e.g. core=1-24 arms=25-80 (atoms not listed form the fragment &#39;rest&#39;)
+  --states STATES       state numbers, e.g. 1-6 (default: all)
+  --tn-window TN_WINDOW
+                        |E(S1) − E(Tn)| window / eV
+  --tn-dct TN_DCT       minimum |CT(S1) − CT(Tn)| of the rule
+  --out OUT             prefix of the JSON</code></pre>
+<h3 id="fmo-ratio">fmo-ratio</h3>
+<pre class="text"><code>usage: mobility_tool fmo-ratio [-h] --donor DONOR --acceptor ACCEPTOR [--out OUT]
+
+options:
+  -h, --help           show this help message and exit
+  --donor DONOR        fchk / Gaussian output of the donor fragment, or HOMO,LUMO in eV (negative numbers:
+                       --donor=-5.5,-1.0)
+  --acceptor ACCEPTOR  fchk / Gaussian output of the acceptor fragment, or HOMO,LUMO
+  --out OUT            JSON file</code></pre>
+<h3 id="screen">screen</h3>
+<pre class="text"><code>usage: mobility_tool screen [-h] [--table [TABLE ...]] [--collect [COLLECT ...]] [--name-regex NAME_REGEX]
+                            [--preset [PRESET ...]] [--rule [RULE ...]] [--el-shift EL_SHIFT] [--tn-window TN_WINDOW]
+                            [--tn-dct TN_DCT] [--strict] [--sort SORT] [--descending] [--top TOP] [--out OUT]
+
+options:
+  -h, --help            show this help message and exit
+  --table [TABLE ...]   csv with name and the quantities (IE, EA, S1, T1, CT_S1 …)
+  --collect [COLLECT ...]
+                        folders (or files) with ct-number, multipole and omega-read JSON outputs
+  --name-regex NAME_REGEX
+                        regular expression for the molecule name in file names
+  --preset [PRESET ...]
+                        rule sets: tadf-single-layer, trap-free-film
+  --rule [RULE ...]     rules, e.g. &#39;IE&lt;=6.2&#39; &#39;dEST&lt;0.1&#39; &#39;dipole&lt;2&#39;
+  --el-shift EL_SHIFT   EL maximum = S1 − shift (eV; 0.266 in Lin 2021)
+  --tn-window TN_WINDOW
+                        near-triplet window / eV
+  --tn-dct TN_DCT       near-triplet minimum |ΔCT|
+  --strict              a quantity that is not known fails the rule
+  --sort SORT           rank the molecules by this quantity, e.g. dest
+  --descending          largest value first
+  --top TOP             rows printed
+  --out OUT             prefix of the csv and figure</code></pre>
+<h3 id="bench-ref">bench-ref</h3>
+<pre class="text"><code>usage: mobility_tool bench-ref [-h] [--dataset {mondal2021,scherer2024,lin2021tadf}] [--results RESULTS] [--list]
+                               [--write WRITE] [--out OUT]
+
+options:
+  -h, --help            show this help message and exit
+  --dataset {mondal2021,scherer2024,lin2021tadf}
+                        reference data set
+  --results RESULTS     csv with name and quantities (see --list)
+  --list                list the data sets and their quantities
+  --write WRITE         with --list: write the data sets as csv into this folder
+  --out OUT             prefix of the JSON and figure</code></pre>
+<h2 id="ct-pairs-and-correlated-ip--ea-v1720">CT pairs and correlated IP / EA (v1.72.0)</h2>
+<ul>
+<li><code>polar --pair</code> (or <code>--pair-only</code>, which skips the site energies): binding energy of an electron–hole pair on two molecules of the crystal vs their centroid distance, E_bind(d) = E_coul + E_ind. The static and cross terms of the two carriers cancel in linear response, so only the direct Coulomb term of the two charge distributions and the mutual screening by the induced dipoles remain. The induction beyond the cluster radius, +(1 − 1/ε)e²/R with ε from Lorentz–Lorenz, is added (the raw cluster value is kept in the CSV column <code>E_ind_cluster_eV</code>). Prints an effective ε of the screened-Coulomb fit; with <code>--ip-gas</code> and <code>--ea-gas</code> also E_CT(d) = IE_solid − EA_solid + E_bind(d). Outputs <code>&lt;out&gt;_pairs.csv</code> and <code>&lt;out&gt;_pairs.png</code>. Typical settings: <code>--pair-r 18–22 --pair-dmax 10–12</code>. (lowest root; <code>--eom-ea-sign attach</code> takes EA = −root, <code>affinity</code> takes the root itself: check once against a ΔSCF EA). <code>--compare B3LYP=dir1 wB97XD=dir2 …</code> puts finished reorg-gen folders of several functionals in one table with the EOM values and the deviations from the reference; <code>--out</code> writes the CSV.</li>
+</ul>
+<h2 id="interface-v1750">Interface (v1.75.0)</h2>
+<ul>
+<li>Ctrl+K (Help → Find function) searches pages and commands by name, command, option or keyword; Enter opens it.</li>
+<li>Help → What's new lists the features of recent versions with an Open button for each.</li>
+<li>In a command window the required arguments come first, then the main options of that command; other options are folded. Options added in recent versions are marked "(new)". Values are remembered per command ("Restore defaults" clears them). After a run the new files are listed and "Open output folder" opens the folder.</li>
+<li>IP/EA page: EOM-CCSD reference (ipea --eom-ip/--eom-ea) and multi-level comparison (ipea --compare).</li>
+<li>Polarization page: electron–hole pair binding energy (polar --pair) with the crystal and charges of the page.</li>
+</ul>
+<h2 id="excited-state-tracking-diabatic-couplings-large-networks-v1760">Excited-state tracking, diabatic couplings, large networks (v1.76.0)</h2>
+<p>The complete list of commands and options is generated from the program in <a href="08_Commands_EN.html">COMMANDS.md</a> (Chinese: <a href="07_Commands_CN.html">COMMANDS_zh.md</a>).</p>
+<ul>
+<li><code>state-track opt.log [--write-restart fix.gjf]</code>: checks an excited-state optimization for root flipping. Each set of excited states is matched to the previous one by the overlap of the excitation vectors (only the printed configurations; add <code>IOp(9/40=3)</code> to print more when the note about the printed weight appears). A flip is reported with the step and the root that continues the original state; the restart input uses the geometry before the flip and the same route with <code>root=m</code>. Several outputs (<code>state-track f1.log f2.log …</code>) are treated as consecutive steps. <code>--select bright --mult Singlet</code>, <code>--select match --ref fc.log:2</code>, <code>--select ct --fchk x.fchk --frag D=1-20 A=21-40</code> pick a state in the last set.</li>
+<li><code>diabat x.fchk td.log --states 1-3 --frag D=1-20 A=21-40 [--method fcd|gmh|both] [--ground]</code>: diabatic energies and LE / CT couplings. Δq = q(D) − q(A) of each diabat tells local (≈ 0) from charge-transfer (≈ ±2) states. Closed-shell ground states; the excitation vectors are used in the Tamm–Dancoff form. <code>--dipoles table.txt</code> (rows <code>i j μx μy μz</code> in e bohr, 0 = ground state) replaces the point-charge dipoles of GMH; <code>--axis x,y,z</code> sets the transfer direction.</li>
+<li><code>film-network --sites F_sites.csv --pairs F_pairs.csv --lam 0.2 --lam-out 0.1 [--sizes 1,2,3,4 --seeds 3]</code>: μ of tiled networks with regenerated disorder; the figure shows μ(L) with the range over the random networks, the uncorrelated control and the fitted C(r). Use the μ∞ line when the change between the two largest sizes is below 10 %; otherwise add a larger size. <code>--couplings keep</code> copies the couplings with the tiles; <code>--corr a,ξ</code> imposes a correlation instead of the fit.</li>
+</ul>
+<h2 id="distributed-multipoles-in-the-polarizable-site-energies-v1770">Distributed multipoles in the polarizable site energies (v1.77.0)</h2>
+<p><code>polar --multipoles mol.punch</code> (crystal) and <code>morph --site-energy polar --multipoles mol.punch</code> (MD morphology) read atom-centred multipoles of the neutral molecule from a multipole punch file (charge, dipole and quadrupole are used; higher ranks are ignored; positions in bohr unless the file says <code>Units angstrom</code>). The atoms are matched to the monomer, the multipoles are rotated onto every molecule by the best fit, and they replace the neutral charges in the permanent field and in the potential at the carrier (static and cross terms). The carriers keep their Δq charges, and the Thole induction is unchanged. Use it when the molecule has no dipole and the site-energy spread comes from quadrupoles. The run prints the total charge and dipole of the multipoles and the RMSD of the atom match (check it is small). In films on MD coordinates (flexible molecules, <code>--geometry md</code>), each atom's dipole and quadrupole is rotated with its own local frame (the atom and its bonded neighbours) from v1.98.4, so the multipoles follow the torsions; for a rigid molecule this is the same as rotating the whole molecule.</p>
+<h2 id="unlike-molecule-hopping-rates-v1780">Unlike-molecule hopping rates (v1.78.0)</h2>
+<ul>
+<li><code>film-kmc ... --rate mlj2 --lam-split HST=0.071,0.083 GST=0.102,0.088</code>: λ1 (neutral relaxation) and λ2 (ion relaxation) of each species are the two halves printed by <code>reorg-analyze</code> / <code>ipea</code>; <code>--lam</code> keeps giving the total quantum part (λ1 + λ2, or the film-lambda JSON with its quantum / classical split) and <code>--hw</code> the effective mode. Species without <code>--lam-split</code> take λ1 = λ2 (then mlj2 equals mlj). Use it for host–guest films, where the donor and acceptor of a hop are different molecules; for a single species the forward and backward rates are the same as with mlj. <code>--lam-out</code> must be finite (as with mlj).</li>
+</ul>
+<p>Films (v1.79.0): <code>site-disorder</code> and <code>film-sites</code> take <code>--multipoles RES=file.punch</code> per residue (e.g. <code>--multipoles TMBT=tmbt.punch</code>). The multipole charges replace the neutral charges of that species; dipoles and quadrupoles are rotated onto every molecule and added to the permanent field and to the potential at the carrier, in both <code>--mode static</code> and <code>--mode full</code>. Compare σ with and without <code>--multipoles</code>: for quadrupolar hosts the difference is the quadrupole contribution to the energetic disorder.</p>
+<h2 id="many-carriers-with-coulomb-repulsion-v1800">Many carriers with Coulomb repulsion (v1.80.0)</h2>
+<p><code>film-kmc</code> follows one carrier; its <code>--sclc-fracs</code> option gives μ(n) in mean field, where carriers interact only through the average occupation of each site. <code>film-kmc-mc</code> puts the carriers in explicitly:</p>
+<pre><code>mobilis film-kmc-mc --sites film_sites.csv --pairs film_pairs.csv --lam 0.25 --lam-out 0.1 \
+        --carrier hole --fractions 0.001,0.003,0.01,0.03 --field 1e5 --eps-r 3</code></pre>
+<p>A hop of carrier c from i to an empty site j has the driving force ΔG = ε_j − ε_i − qF·r_ij + ΔE_C, where ΔE_C is the change of its Coulomb energy with all other carriers, (e²/4πε₀ε_r)(1/r − 1/r_c) per pair within the cut-off r_c (minimum image in the periodic directions). Rates are those of film-kmc for the chosen <code>--rate</code> (tabulated against ΔG for each pair of species, so the shifted driving force of every hop is exact). Each density is run twice, with and without the Coulomb term, and compared with the mean-field μ(n); the single-carrier value at the same field is the reference line of the figure.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>--fractions</code></td>
+<td>carriers per site; 10⁻³–10⁻² is typical of OLED transport layers</td>
+</tr>
+<tr class="even">
+<td><code>--field</code>, <code>--direction</code></td>
+<td>drift field (V/cm) along a periodic direction of the film box (default x)</td>
+</tr>
+<tr class="odd">
+<td><code>--eps-r</code>, <code>--r-cut</code></td>
+<td>screening of the repulsion; cut-off (default 30 Å or half the box)</td>
+</tr>
+<tr class="even">
+<td><code>--steps</code></td>
+<td>hops per run; the first half is relaxation into the deep states</td>
+</tr>
+<tr class="odd">
+<td><code>--tile</code></td>
+<td>supercell of the film (default: at least 8 carriers at the lowest density)</td>
+</tr>
+</tbody>
+</table>
+<p>Output: <code>&lt;prefix&gt;.json</code> (all rows, errors, mean site energy of the carriers) and <code>&lt;prefix&gt;.png</code> (μ against n/N). When the explicit exclusion-only curve and the mean-field curve agree, the mean-field μ(n) used for SCLC fits is adequate; the gap between the Coulomb and exclusion-only curves is the effect of carrier repulsion. Opposite charges (recombination, bipolar transport) are not included.</p>
+<h2 id="refractive-index-dispersion-and-depth-profile-v1810">Refractive-index dispersion and depth profile (v1.81.0)</h2>
+<ul>
+<li><code>refractive ... --e0 4.2 --lam 380:800:20</code> gives n̄, n_o, n_e and Δn at each wavelength from α(ω) = α(0)/(1 − (ħω/E0)²). E0 is the effective oscillator energy, close to the first strong absorption band (e.g. the brightest low-lying TD-DFT state); the model holds only below the absorption edge, and wavelengths at or above E0 are refused. Compare with ellipsometry n(λ). With <code>--e0</code>, <code>--write-nk</code> writes n_o(λ) and <code>--write-nk-e</code> writes n_e(λ) for outcouple.</li>
+<li><code>refractive ... --film film.gro --profile 10</code> splits the film into 10 Å slices along the normal and gives the local number density, n_o, n_e and Δn of each slice (<code>&lt;out&gt;_profile.csv</code>); slices with fewer than 3 molecules per frame (the surfaces) are skipped. Use it to see whether the orientation and density of the top layers differ from the bulk of a deposited film.</li>
+</ul>
+<h2 id="holes-and-electrons-with-recombination-v1820">Holes and electrons with recombination (v1.82.0)</h2>
+<pre><code>mobilis film-kmc-mc --sites film_sites.csv --pairs film_pairs.csv --gas HST:IP=5.9,EA=2.4 EML:IP=5.4,EA=2.9 \
+        --lam HST=0.20 EML=0.15 --lam-out 0.1 --carrier both --fractions 0.001,0.003,0.01 --eps-r 3</code></pre>
+<p>Holes and electrons hop on their own networks (cation and anion site energies, hole and electron couplings) and feel each other through the screened Coulomb energy (attraction between opposite charges). An electron and a hole on neighbouring molecules recombine immediately (<code>--k-rec 0</code>, the default) or with the rate <code>--k-rec</code> (s⁻¹); the pair is then put back at random free sites, so the densities stay fixed as in a device under steady injection.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Output</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>mu_hole_cm2_Vs</code>, <code>mu_electron_cm2_Vs</code></td>
+<td>drift mobilities in the presence of the other carrier</td>
+</tr>
+<tr class="even">
+<td><code>gamma_cm3_s</code></td>
+<td>recombination coefficient γ = R / (n_h n_e)</td>
+</tr>
+<tr class="odd">
+<td><code>gamma_ratio</code></td>
+<td>γ / γ_L with γ_L = e(μ_h + μ_e)/(ε₀ε_r); below 1 means reduced (non-Langevin) recombination</td>
+</tr>
+<tr class="even">
+<td><code>exciton_sites</code></td>
+<td>fraction of recombinations by molecule of the hole / molecule of the electron, e.g. <code>EML/EML</code>, <code>EML/HST</code></td>
+</tr>
+</tbody>
+</table>
+<p>The Coulomb capture radius e²/(4πε₀ε_r kT) is about 190 Å for ε_r = 3 at 300 K. When it exceeds the cut-off (half the box) the program says so: use a larger <code>--tile</code>. Densities are per sign (holes per site = electrons per site).</p>
+<p><code>film-workflow --rate mlj2</code> writes <code>film-kmc --rate mlj2</code> into the batch file; film-kmc then takes λ2/λ1 per species from the four-point λ1, λ2 of film-lambda (<code>--lambda-json</code>), unless <code>--lam-split RES=λ1,λ2</code> is given.</p>
+<h2 id="torsion-scans-and-force-field-fitting-v1830">Torsion scans and force-field fitting (v1.83.0)</h2>
+<ol type="1">
+<li><code>torsion-gen opt.log --atoms 5,6,11,12</code> writes a Gaussian relaxed scan of that dihedral (36 points every 10°, <code>--step</code> to change; B3LYP-D3BJ/6-31G(d) by default).</li>
+<li><code>torsion-fit --qm scan.log --atoms 5,6,11,12 --out tors</code> reads the optimized points (dihedral from each geometry), fits <code>--terms 4</code> cosine terms and writes <code>tors.itp</code> with the <code>[ dihedrals ]</code> line (Ryckaert–Bellemans, function 3; with <code>--asym</code> sine terms are added and function-9 terms are written instead), <code>tors.json</code> and <code>tors.png</code>. For a force field that already has other terms on this rotation, compute the MM profile with this torsion switched off (same scan geometries, kJ/mol) and pass it with <code>--mm</code>: the fit is then QM − MM.</li>
+<li>The output lists the barrier, the minima and their Boltzmann populations at <code>--temp</code>. A low barrier means a floppy torsion and conformational disorder in the film (wider site-energy distribution, broader spectra); check that the MD film reproduces these populations. Tables (φ, E) from other programs are accepted with <code>--unit hartree|kj|kcal</code>.</li>
+</ol>
+<h2 id="force-field-charges-and-coarse-grained-models-v1850">Force-field charges and coarse-grained models (v1.85.0)</h2>
+<p><strong>ff-charges.</strong> <code>ff-charges --itp mol.itp --charges esp.log --out mol_esp.itp</code> puts the QM charges into the itp. The atoms are matched by the bond graph, so the QM job may use any atom order. Equivalent atoms (e.g. the three H of a methyl group) are averaged, <code>--scale</code> multiplies all charges, and the total is made integer (<code>--total</code> for ions). The printed dipole of the new charges at the QM geometry should be close to the QM dipole. Charges from a partitioning program are read from lines <code>element x y z q</code>.</p>
+<p><strong>Coarse-grained models.</strong></p>
+<ol type="1">
+<li><code>cg-map mol.xyz --gro aa_md.gro --out mol_cg</code> maps the molecule onto beads (one per ring by default, <code>--ring-beads 2|3</code> for finer models, <code>--mapping file</code> for your own beads) and the all-atom frames onto CG frames.</li>
+<li><code>cg-bonded --mapping mol_cg_mapping.json --gro mol_cg.gro</code> gives harmonic bonds and angles by Boltzmann inversion and writes <code>mol_cg.itp</code>. Bimodal distributions are flagged; <code>--k-max</code> caps very stiff bonds.</li>
+<li><code>cg-ibi --mapping mol_cg_mapping.json --target mol_cg.gro --out ibi</code> writes start potentials (−kT ln g) as tables. Run the CG MD with them, then <code>cg-ibi --state ibi/ibi_state.json --current cg_md.gro --pressure P</code> updates the potentials; repeat until the RDF deviation stops falling and the density is right. <code>nonbond_params.itp</code> holds 12-6 fits for runs without tables. The CG model runs much faster than the all-atom one, which makes slow processes (vapour deposition, Tg) reachable; the CG dynamics is faster than the real one, so time and cooling rates need a scaling factor.</li>
+</ol>
+<h2 id="coarse-grained-deposition-back-mapping-and-absorption-aware-indices-v1870">Coarse-grained deposition, back-mapping and absorption-aware indices (v1.87.0)</h2>
+<p><strong>From the CG model to a film.</strong> After cg-map, cg-bonded and cg-ibi:</p>
+<ol type="1">
+<li><code>cg-speedup --aa mapped_aa.gro --cg cg_md.gro --mapping mol_mapping.json</code> gives the time-scale factor s.</li>
+<li><code>film-setup --cg --guest-itp mol_cg.itp --guest-geom mol_mapping.json --nonbond cg_ibi/nonbond_params.itp --speedup s --T-sub 300 --tg-exp 400 --tg-model 430 --outdir cgfilm</code>, then <code>film-run cgfilm</code>. With <code>--tg-exp</code> and <code>--tg-model</code> the temperatures are scaled to the same T/Tg in the model.</li>
+<li><code>cg-backmap cgfilm/final_frames.gro --species NAME=mol_mapping.json,mol.itp --library aa_md.gro --out bm --run</code> puts the best-fitting all-atom conformer on every CG molecule, minimises and relaxes; then <code>theta --film bm/relax.gro</code>, <code>refractive --film bm/relax.gro</code>, <code>film-sites</code>. Check that the CG density and RDFs match the all-atom ones (cg-ibi) before trusting orientations; the bead-fit RMSD reported by cg-backmap should stay below about 1 Å.</li>
+</ol>
+<p><strong>n and k from excited states.</strong> <code>refractive --polar polar.log --td td.log --film film.gro --density 1.1 --lam 350:800:5 --write-nk n_o.nk --write-nk-e n_e.nk</code> adds the absorption bands of the TD states (Lorentz width <code>--gamma</code>, default 0.15 eV) to the static polarizability. The part of α(0) not covered by the computed states is one oscillator at <code>--e-bg</code> (default 1.5 × the highest state); compute enough states (e.g. 20–30) so that the covered fraction printed is large. In-plane (o) and out-of-plane (e) k show the orientation of the transition dipoles; the tables carry k for outcouple.</p>
+<p><strong>Surface potential of a deposited film.</strong> <code>gsp --film-dir film --eps 2.9 --thickness 100</code> reads final_frames.gro and the charges of the film directory and prints the spontaneous orientation polarization P_z, the dipole order ⟨μ_z⟩/⟨|μ|⟩ (0 for random orientation), the slope of the surface potential in mV/nm and the potential of the simulated film. The MD charges are not polarizable: the bare potential is divided by the electronic permittivity <code>--eps</code> (≈ n̄² from refractive). V &gt; 0 means the dipoles point on average away from the substrate. Kelvin-probe data of vapour-deposited films (typically tens of mV/nm for polar molecules) can be compared directly; the value depends on the deposition temperature and rate, so compare films made under matched conditions (film-setup --tg-exp --tg-model).</p>
+<p><strong>TSL glow curves.</strong> <code>tsl --energies sites.csv --column E_h_eV --flip --density 1.1 --mw 600 --exp measured.txt</code> turns computed site energies into a density of states and simulates a TSL experiment: excitation at <code>--t0</code> (5 K), a dwell (<code>--dwell</code>), heating at <code>--beta</code> K/s. Released carriers recombine with probability <code>--p-rec</code> or are retrapped below the transport energy, so the population keeps relaxing while the film warms up. The output gives the peak temperature, the half width, the apparent initial-rise energy and, with <code>--exp</code>, the Gaussian σ that puts the peak at the measured temperature. Deep states must have low energies: for hole energies taken as IE use <code>--flip</code>. The localization length <code>--alpha</code> and <code>--nu0</code> shift the peak; keep them fixed within a series of materials and compare peak shifts rather than absolute temperatures first.</p>
+<h2 id="thermal-motion-from-experiment-band-anisotropy-and-experimental-checks-v1940">Thermal motion from experiment, band anisotropy and experimental checks (v1.94.0)</h2>
+<p><strong>Dynamic disorder from measured displacement parameters.</strong> Most single-crystal CIFs contain anisotropic displacement parameters U_ij, the measured thermal motion of every atom. <code>adp-disorder</code> fits the rigid-body translations and librations (TLS) of each molecule, scales them to the target temperature and samples them with the built-in EHT couplings:</p>
+<pre><code>Tools\MobilisCLI.bat adp-disorder pentacene_RT.cif --temp 300 --tlt</code></pre>
+<p>The output gives σ_J of every pair between two bounds (librations only: neighbours translate together; independent molecules: out-of-phase motion), the motions that dominate (long-axis sliding, normal translation …) and σ/J̄ for <code>tlt --sigma</code>. Use a room-temperature CIF when possible; at 100 K the zero-point motion makes the scaled amplitudes too large. Molecules with flexible side chains give a large TLS residual (a warning is printed).</p>
+<p><strong>Band anisotropy map.</strong> <code>tlt-map crystal.cif --plane ab</code> finds the strongest triangle of couplings in the transport layer and reports J̄, Θ, φ and whether the triangle is frustrated (one bond antibonding at the band edge). The transient-localization mobility of the same J̄ and σ/J is computed for the actual, the unfrustrated and the isotropic ideal structure; a large gain means that packing anisotropy, not dynamic disorder, limits the mobility. Literature values of 20 materials are shown with <code>--ref</code> (e.g. <code>--ref rubrene</code>); <code>--adp-json</code> takes σ/J from adp-disorder.</p>
+<p><strong>Optical conductivity.</strong> <code>tlt ... --optcond</code> computes μ(ω) from the same Hamiltonians. A maximum at finite frequency (displaced Drude peak, usually 1–10 THz) is the signature of transient localization measured by terahertz and infrared spectroscopy.</p>
+<p><strong>Deformation potential.</strong> With <code>--dim 2</code> and strain rows for both a and b, <code>dp</code> prints the anisotropic 2D mobilities in which phonons of both directions scatter the carrier, next to the single-direction formula. With <code>--cif</code>, the Boltzmann rows include the Hall factor r_H (μ_Hall = r_H μ) and the Seebeck coefficient at <code>--density</code>. Warnings flag too few or too large strains and E₁ values that suggest band edges without a vacuum reference.</p>
+<p><strong>Experimental data before comparison.</strong> <code>fet-check transfer.csv --length 50 --width 1000 --ci 11.5</code> evaluates a measured transfer curve: μ(V_G), threshold, reliability factor r and μ_eff = r·μ (compare calculations with μ_eff), and a warning when μ(V_G) peaks and then falls (contact kink). <code>--tlm lengths.csv</code> gives the contact resistance and the intrinsic mobility from devices of several channel lengths. <code>mu-t --calc tlt=calc.csv --exp device=exp.csv</code> fits μ ∝ T^−n and Arrhenius laws to calculated and measured temperature series and tells whether both are band-like or activated.</p>
+<h2 id="non-dispersive-extrapolation-of-film-mobilities-v1984">Non-dispersive extrapolation of film mobilities (v1.98.4)</h2>
+<p><code>film-kmc --nondispersive</code> estimates the mobility of the large-system limit when only a few sites of the film are effectively occupied at the target temperature (σ above about 3 k_BT in a 400-molecule cell). The frozen film is solved at 300–1000 K (<code>--nd-temps</code>); the lowest five temperatures with at least <code>--nd-neff</code> (20) effectively occupied sites are fitted with ln μ = a − (2σ/3kT)² and the fit is extrapolated to <code>--temperature</code> and <code>--temperatures</code>, as in Lukyanov and Andrienko, Phys. Rev. B 82, 193202 (2010), and Mondal et al., Chem. Phys. Rev. 2, 031304 (2021). The report lists the extrapolated and the direct values; a long extrapolation (e.g. from 550 K to 300 K) depends on the 1/T² form and is an estimate of the finite-size effect, not a replacement for a larger cell. JSON key <code>nondispersive</code>.</p>
+<h2 id="mobilis-20-mobility-ranges-and-the-conformational-term-in-the-environment-v200">Mobilis 2.0: mobility ranges and the conformational term in the environment (v2.0.0)</h2>
+<p><strong>Mobility to report.</strong> A cell of a few hundred molecules holds only one or two effectively occupied sites when σ is above about 4 k_BT, and a single computed mobility is then not converged. <code>film-kmc</code> therefore runs the non-dispersive extrapolation by itself when fewer than 20 sites are effectively occupied and ends with a conclusion line: the mobility lies between the direct solution and the extrapolated value (JSON <code>mu_report</code>: <code>mu</code>, <code>low</code>, <code>high</code>, <code>extrapolated</code>, <code>n_eff_sites</code>, <code>sigma_kT</code>, <code>converged</code>; <code>low_zz</code>, <code>high_zz</code> for z-periodic cells). Compare this range with experiment. <code>--no-auto-range</code> keeps the old behaviour.</p>
+<p><strong>Large networks.</strong> <code>film-network --lambda-json F_lambda.json</code> takes λ, λ_out and the gas-phase levels from film-lambda as film-kmc does (without it, λ_out defaults to 0.1 eV, usually too large, and a note is printed). <code>--temperatures 250 275 300 325 350</code> computes μ(T) on the largest random networks and fits it like experimental data (GDM σ, Arrhenius E_a) without the finite-size error of the film. Compare a measured σ from μ(T) with the fitted σ, and a σ from thermally stimulated luminescence with the width of the density of states.</p>
+<p><strong>Conformational term in the environment.</strong> Gas-phase single points overestimate the static conformational width of flexible molecules (TAPC: 66 meV in the gas phase, 27 meV in embedded single points). With conformer jobs exported with <code>--embed 15</code>, <code>site-conf --calibrate DIR --conf-source env --sites F_sites.csv</code> takes for every conformer IP_env = IP_emb − E_cation (EA_env = EA_emb + E_anion), E from site-disorder on the same molecule and frame: the part of the embedded energy that the additive model does not contain. Its static width (corrected for the finite number of frames) replaces the gas-phase width in the map or Gaussian model; both widths are printed and stored under <code>screening</code>. The embedding uses fixed point charges, so the environment term still contains a small induction error; treat <code>gas</code> as an upper and <code>env</code> as the closer estimate.</p>
+<h2 id="hopping-units-inside-molecules-ion-multipoles-calibration-check-v210">Hopping units inside molecules, ion multipoles, calibration check (v2.1.0)</h2>
+<p><strong>film-units.</strong> When a molecule consists of weakly coupled units, a carrier may sit on one unit: the TAPC hole lies on one triarylamine half in most DFT cation conformers. <code>film-units --gro F.gro --species TAPC=DIR --units TAPC=auto --sites F_sites.csv --pairs F_pairs.csv --z-period box --out F_units</code> splits the molecules (automatically at sp³ carbons, or <code>TAPC=1-47;48-94</code>), rotates the n frontier orbitals of each molecule (EHT, MD coordinates) onto the units by a Pipek–Mezey localization with unit populations, and reads the unit energies ε_u and the intramolecular coupling from the Hamiltonian in these orbitals. Couplings between units of neighbouring molecules use the same orbitals (Löwdin-orthogonalized). The unit site energy is the molecular site energy of site-disorder plus ∓(ε_u − ε̄) (<code>--eps-scale</code>) plus the electrostatic change when the charge change of the ion is confined to unit u (<code>--no-loc</code> omits it; the induction difference is not included). The output (F_units_sites.csv, F_units_pairs.csv) is read by film-kmc as any film; λ per species as before. The report gives the population of the unit orbitals on their unit, the rms intramolecular coupling, the median unit gap and the fraction of molecules with |ε_0 − ε_1| &gt; 2|J_intra|. Below 50 % the carrier is shared by the units and the molecule as one site remains the better model.</p>
+<p><strong>Ion multipoles.</strong> <code>site-disorder … --multipoles TAPC=TAPC.punch --ion-multipoles TAPC:cation=TAPC_cation.punch</code> takes the charge change of the cation as the difference of the two punch files (one charge model for both states) and adds the energy of the dipole and quadrupole changes in the permanent field of the environment, −Δμ·F − ⅓ΔΘ:∇F, with the local frames of each atom. The induction terms keep the charge change.</p>
+<p><strong>Calibration check.</strong> After <code>film-couplings --calibrate DIR</code>, each carrier gets a quality (good R² ≥ 0.6, fair ≥ 0.3, poor), the median ratio |J_DFT|/|J_EHT| next to the least-squares k, the dimers that remain off by more than a factor of three, k and R² without them, and advice: check those dimers, use <code>--orbitals 2</code>, export more dimers, or report the mobility for both values of k.</p>
+<h2 id="conformational-term-partial-relaxation-conformer-specific-polarization-sample-size-v220">Conformational term: partial relaxation, conformer-specific polarization, sample size (v2.2.0)</h2>
+<p><strong>Partial relaxation.</strong> <code>site-conf … --export DIR --relax</code> also writes <code>neutral_rlx.gjf</code> (optimization with the torsions of the rotatable bonds frozen at the MD values: single bonds between two heavy atoms that both have another heavy neighbour and are not in a ring) and <code>cation_rlx.gjf</code> / <code>anion_rlx.gjf</code> at the relaxed geometry. Bond lengths and angles of a force-field geometry scatter more than in DFT, and this noise enters the vertical IP / EA as a fast, non-conformational contribution; <code>--calibrate DIR --conf-source relax</code> uses the relaxed values and prints the static and dynamic σ at both geometries.</p>
+<p><strong>Conformer-specific polarization.</strong> The additive model uses one charge change Δq per species. With <code>--conf-polarize</code>, each conformer's own Δq (ion minus neutral charges of its outputs) is placed on the same molecule in the same frame and the site energy is recomputed with the Thole induction of site-disorder; the difference to the reference Δq (<code>--pol-ref mean</code>: conformer mean, same charge model; <code>species</code>: Δq of site-disorder) is added to IP (subtracted from EA). For <code>--conf-source env</code> only the induction part is added, since the embedded single point already contains the electrostatics of the conformer's own charge distribution. Because the polarization energy is quadratic in Δq, a localized charge is stabilized more than the mean distribution: the mean correction is negative for holes that localize on part of the molecule. <code>--pol-inner</code> (default 14 Å) limits the self-consistent zone.</p>
+<p><strong>Sample size.</strong> The report ends with a bootstrap over molecules: the 68 % interval and standard error of the static σ, the interval of the R² of the EHT map, and the number of molecules a standard error of <code>--sampling-target</code> meV needs (se ∝ 1/√n). <code>--export DIR --extend-molecules N</code> then adds N new molecules where the frame-averaged EHT HOMO distribution has its largest gaps, each in <code>--repeat-frames</code> frames, without touching finished jobs.</p>
+<h2 id="reorganization-and-induction-energy-of-hopping-units-v230">Reorganization and induction energy of hopping units (v2.3.0)</h2>
+<p><strong>Unit λ.</strong> A carrier localized on one unit distorts that unit only, and more strongly than a carrier spread over the molecule. <code>film-units … --unit-lambda TAPC=TAPC_01_S0_optfreq.log,TAPC_04_cation_optfreq.log --lambda-json F_lambda.json</code> decomposes the harmonic λ of the molecule into atoms (both states), sums it over each unit (share_u) and reads the fraction p_u of the ion charge on each unit from the two outputs. Because the harmonic response is proportional to the square of the charge, the λ of unit u with the whole charge is λ_mol · (share_u / λ_harm) / p_u² (a charge spread evenly over two units gives a factor 2). Units with less than 30 % of the charge take the factor of an equivalent unit (same composition). The factors multiply the λ of film-lambda (quantum and classical parts), so anharmonicity and the functional of the four-point calculation are kept. <code>TAPC=0.20,0.21</code> gives the values directly, e.g. from a four-point calculation of the capped fragments written by <code>--export-fragments DIR</code>. The output <code>F_units_lambda.json</code> is read by film-kmc; units of one species with different λ are relabelled RES_u1, RES_u2.</p>
+<p><strong>Induction of the localized charge.</strong> With <code>--induction</code>, the localization term of each unit is the energy of the unit charge minus that of the spread charge in the polarizable environment (static + induction, Thole model of site-disorder; <code>--induction-inner</code> self-consistent zone, default 10 Å). The polarization energy is quadratic in the charge, so a localized charge is stabilized more (mean term negative); its variation adds to the unit disorder. One cluster calculation per molecule and frame (TAPC, 400 molecules: about 10 minutes per frame).</p>
+<h2 id="measured-optical-data-against-the-predictions-v240">Measured optical data against the predictions (v2.4.0)</h2>
+<p><code>exp-compare</code> reads what a film or solution measurement gives and compares it with the calculated quantities. Every input is optional; give what was measured.</p>
+<pre><code>Tools\MobilisCLI.bat exp-compare --pl PL.csv --abs UV.txt --calc-spectrum spec_300K.csv \
+    --decay TRPL.dat --irf IRF.dat --plqy 0.85 --calc-rates tadf.json --nk SE_nk.txt --calc-nk refractive.json</code></pre>
+<p><strong>Files.</strong> Text exports are read as they come: the longest block of numeric rows is the table, the text line above it with the same number of cells gives the column names, delimiters and decimal commas are recognised. The first column is the abscissa (nm, eV or cm⁻¹, from the header or the values; for decays the time, with the unit in the header or <code>--time-unit</code>); <code>FILE@N</code> or <code>FILE@name</code> picks the intensity column. Emission spectra recorded per nm are converted to per eV (×λ²); absorbance is not converted; transmittance columns (%T) become absorbance.</p>
+<p><strong>Bands.</strong> For each band the peak, the FWHM (when a neighbouring band prevents the curve from falling to half height on one side, twice the free half width is used and marked), and the 10 % onset are given. In absorption the lowest band with at least 10 % of the maximum is compared (the S0→S1 band of a film is often weaker than the UV bands; <code>--abs-band max</code> takes the strongest). Differences of peak and width, the shape overlap ∫I_c I_x/√(∫I_c²∫I_x²) and the RMS error of the curves normalized to the band peak are given as calculated and after aligning the peaks, so that the energy error and the shape error are judged separately. With absorption (or PLE) and PL the Stokes shift and the 0-0 energy from the crossing of the normalized curves follow. A peak error of 80 meV or more prints the shift that aligns the calculation (<code>spectrum --e-s1</code>, <code>refractive --td-shift</code>); a measured band wider than the calculated one prints the inhomogeneous width √(FWHM_exp² − FWHM_calc²) for <code>spectrum --broaden</code>.</p>
+<p><strong>Decays.</strong> One and two exponentials plus background are fitted, as a tail fit from the maximum or, with <code>--irf</code>, by reconvolution with the instrument response (free time shift); counts get Poisson weights. The preferred model is chosen by BIC (two exponentials only with positive amplitudes, a lifetime ratio above 1.5 and a minor fraction above 1 %). With <code>--plqy</code>: single exponential k_r = Φ/τ, k_nr = (1−Φ)/τ; prompt and delayed fluorescence Φ_p, Φ_d from the intensity fractions (or <code>--phi-prompt</code> when the two parts were measured separately), k_r = Φ_p/τ_p, k_ISC ≤ (1−Φ_p)/τ_p (internal conversion of S1 neglected), k_RISC = k_p k_d Φ_d/(k_ISC Φ_p). With <code>--calc-rates</code> the calculated lifetimes and rates (temperature closest to <code>--temp</code>) are compared as log10(calc/exp).</p>
+<p><strong>n, k.</strong> On the common wavelength range: mean and RMS Δn (all, and the transparent part k_exp &lt; 0.01), n at 550 and 633 nm, position and height of the k maximum, birefringence when both have two components. A measured table with one component is compared with the in-plane n_o, which near-normal ellipsometry of an anisotropic film mostly sees.</p>
+<p>Outputs: <code>&lt;out&gt;.json</code>, <code>&lt;out&gt;_metrics.csv</code> (group, quantity, calc, exp, calc − exp, unit), <code>&lt;out&gt;_spectra.png</code>, <code>&lt;out&gt;_decay.png</code>, <code>&lt;out&gt;_decay_fit.csv</code>, <code>&lt;out&gt;_nk.png</code>.</p>
+<h2 id="solvent-and-host-polarity-fluorescence-anisotropy-v250">Solvent and host polarity, fluorescence anisotropy (v2.5.0)</h2>
+<p><code>solvato</code> predicts how the absorption and emission of an emitter move with the polarity of a solvent or of a rigid host, and fits a measured solvent series.</p>
+<pre><code>Tools\MobilisCLI.bat solvato --s0 S0_opt.log --s1 S1_opt.log --td-s0 S0_td.log --td-s1 S1_td.log \
+    --t1-mode le --host zeonex,ps,pmma --exp solvents.csv</code></pre>
+<p><strong>Model.</strong> A point dipole in a spherical cavity of radius a (default: sphere of the molar volume at 1 g/cm³, <code>--radius</code> to set it). With R(x) = 2(x − 1)/[(2x + 1)a³] and R_or = R(ε) − R(n²) = 2Δf/a³: E_abs = E_abs⁰ − (μ_g·Δμ)R_or, E_em = E_em⁰ − (μ_e·Δμ)R_or, Stokes = |Δμ|²R_or. The excited-state dipole must come from the relaxed S1 density (TD optimization); it is rotated into the ground-state frame by superposing the heavy atoms. The electronic term ½(|μ_e|² − |μ_g|²)R(n²) is overestimated by a point dipole without polarizability and is left in the constant offset unless <code>--electronic</code>. T1: <code>--t1-mode le</code> (dipole of the ground state), <code>ct</code> (dipole of S1) or <code>--mu-t</code>; ΔE_ST then follows the polarity. <code>--relax f</code> scales the excited-state relaxation (rigid films).</p>
+<p><strong>Measured series.</strong> CSV with the columns solvent, abs, pl (nm or eV; eps and n optional, otherwise the built-in table). The Stokes shifts are fitted against Δf; the slope gives |Δμ| = √(slope·a³/(2·5034 cm⁻¹ D⁻² Å³)) for the same a, so the ratio calculated/measured does not depend on the choice of a. Per medium, calc − exp is split into a constant offset (functional error) and the RMS of the trend.</p>
+<p><code>pl-aniso</code> gives the fundamental anisotropy and its depolarization.</p>
+<pre><code>Tools\MobilisCLI.bat pl-aniso --abs-log S0_td.log --em-log S1_td.log --tau 5 --solvents toluene,glycerol \
+    --wt 0.1,1,5,10,20 --r0-homo 2.5 --exp-r aniso.csv</code></pre>
+<p>r₀ = (3cos²β − 1)/5 from the angle β between the absorbing transition dipole (<code>--abs-state</code>) and the emitting one. In solution r = r₀/(1 + τ/θ), θ = ηV/k_BT. In a doped film, energy migration between identical molecules (Förster radius <code>--r0-homo</code>, e.g. from <code>fret</code>) is simulated on random sites at the density of each weight fraction; the emission keeps r₀⟨P2⟩ of the angle between the first and the emitting dipole (zero after a hop in an isotropic film, partly kept for in-plane dipoles, <code>--theta</code>). Measured values (<code>--exp-r</code>: sample, r, wt_percent) give r₀ and β from the most dilute rigid sample and the homo-transfer radius from the concentration series.</p>
+<h2 id="isostructural-substitution-crystal-structures-of-new-members-of-a-series-v260">Isostructural substitution: crystal structures of new members of a series (v2.6.0)</h2>
+<p><code>cif-substitute</code> builds the crystal structure of a molecule that has not been made (or not solved) from the measured crystal of the closest member of its series, assuming the same packing.</p>
+<pre><code>Tools\MobilisCLI.bat cif-substitute parent.cif --list
+Tools\MobilisCLI.bat cif-substitute parent.cif --cut auto --group C8,PhC3,Cy6,4-Hep --out series</code></pre>
+<p><code>--list</code> prints the side groups that can be cut (<code>A-B</code>: A stays, B and everything beyond it are replaced) and the hydrogen positions (a group can also be put on a C–H). <code>--cut auto</code> takes the side groups on the largest ring system; groups related by a symmetry element of the molecule are replaced together. Group names: <code>Cn</code>, <code>sec:a,b</code>, <code>br:a,b</code>, <code>tBu</code>, <code>Ph</code>, <code>PhCn</code>, <code>Cy6</code>, <code>ChxCn</code>, the aliases listed by <code>--groups</code>, or an <code>.xyz</code> fragment whose dummy atom <code>X</code> sits on the parent atom.</p>
+<p>For every group the program searches the conformers of the group in the periodic crystal, relaxes group torsions, the molecule and the cell (only parameters allowed by the space group) with a Lennard-Jones force field, and removes the cell error that the same model makes on the parent. The table at the end gives the volume change, density, lattice energy, the shortest contact and a confidence (high / medium / low); the reasons for a lower confidence are printed as <code>[check]</code> lines. Use the corrected <code>&lt;stem&gt;_&lt;group&gt;.cif</code> for <code>crystal</code>, transfer integrals and mobility, and compute the parent the same way so that errors cancel in the comparison.</p>
+<p>Interface: Structure and models → Crystal structure and dimers → Isostructural substitution.</p>
+<h2 id="molecular-crystal-mobility-benchmark-v280">Molecular-crystal mobility benchmark (v2.8.0)</h2>
+<p><code>crystal-bench</code> computes a set of molecular crystals in one go and compares them with measured mobilities.</p>
+<pre><code>Tools\MobilisCLI.bat crystal-bench --list --checklist structures.csv
+Tools\MobilisCLI.bat crystal-bench cifs/ --lambda-dir lambdas/ --out bench</code></pre>
+<p>Put one <code>&lt;name&gt;.cif</code> per crystal in a folder (names as printed by <code>--list</code>; case, hyphens and underscores are ignored). Per crystal: built-in EHT couplings scaled to the B3LYP benchmark (<code>--eht-scale</code>), dynamic disorder of every dimer group from the anisotropic displacement parameters of the CIF, transient-localization mobility in the transport plane (<code>--planes name=ab</code> or automatic), and, when a reorganization energy is known (<code>--lambda-dir</code>, <code>--lambda-table</code>, <code>--lam</code>), the zero-field hopping mobility and 2|J|/λ. The run prints the error factor of TLT, hopping and the regime-weighted consensus, writes <code>&lt;out&gt;_all.csv</code>, <code>&lt;out&gt;_calib.csv</code> and <code>&lt;out&gt;.json</code>, and passes the level-A averages to ml-calib. <code>--exp</code> adds or replaces measured values; <code>--include-b</code> and <code>--include-max</code> let quoted and best-device values into the calibration.</p>
+<p>Since v2.9.0 every reference row has a role: core rows (13 crystals) enter the calibration; cross-check rows (rubrene, C8-BTBT, DNTT, pentacene, with harmonized literature ranges) are computed and summarized separately and enter the calibration only with <code>--include-crosscheck</code>; excluded rows (naphthalene) are only computed. A range of measured values is used as its geometric mean with half the log range as spread.</p>
+<p><code>--dft-j table.csv</code> replaces the fast couplings by DFT values where the table has them (columns name, xyz or group, J_hole, J_electron in meV: the table that eht-scale-fit reads). The magnitude comes from DFT and the sign from the fast coupling, because orbital phases of separate dimer jobs are arbitrary; the thermal fluctuation of these dimers keeps its absolute size. The run prints which share of ΣJ²r² has a DFT value (aim at 95% or more) and stops when a dimer geometry does not belong to the crystal. Use it for a crystal whose strongest couplings are uncertain: for the 13 benchmark values the mean error factor changes little (2.39 to 2.26), but single crystals change by up to six times.</p>
+<p>Interface: Results and experiment → Benchmarks and literature → Molecular-crystal mobility benchmark.</p>
+<p>Since v2.14.0 two checks run by default. <code>--frontier auto</code>: when the built-in HOMO (LUMO) of a molecule is not a π orbital (typically a lone-pair σ orbital of the N/O atoms of aza-acenes and diimides such as BQQDI), the highest occupied (lowest empty) π orbital is used instead, and near-degenerate π orbitals (within 0.1 eV) give the effective coupling √(Σ J_ij² / n²). <code>--disorder auto</code>: a disordered CIF is no longer reduced to its main component; every molecule takes each variant of its disorder assembly with the refined occupancy, each dimer group is computed for every pair of variants, hopping uses √⟨J²⟩ and transient localization uses ⟨J⟩ with the static spread added to the thermal one (minor components below <code>--min-minor</code>, default 0.10, are ignored). <code>--frontier plain --disorder major</code> reproduces earlier versions. The tables gain <code>D_eff</code> (effective number of coupled neighbours, (ΣJ²)²/ΣJ⁴: 2 for a one-dimensional stack, 4–6 for a two-dimensional layer) and <code>group</code> (core family: BQQDI, ADT, BTBT, acene …), and the ml-calib step leaves whole families out (<code>--cv group</code>, default).</p>
+<h2 id="crystal-structure-check-v2140">Crystal structure check (v2.14.0)</h2>
+<p><code>cif-audit</code> checks a CIF (or a folder of CIFs) before a mobility calculation:</p>
+<pre><code>Tools\MobilisCLI.bat cif-audit cifs/
+Tools\MobilisCLI.bat cif-audit cifs/ --export-calib calib --n-top 4</code></pre>
+<p>Per crystal it prints the disorder assemblies and their variants with the dimer-ensemble couplings (main, ⟨J⟩, √⟨J²⟩, static spread σ_st), the frontier-orbital check for holes and electrons (π character, lone-pair flag, π orbital used, number of near-degenerate orbitals, energy gap to the next π orbital, element weights), D_eff and advice. The orbital signs of the variants are aligned with the main component before averaging. Outputs: <code>&lt;name&gt;_audit.csv</code> / <code>.json</code> (one file <code>cif_audit.*</code> for a folder). <code>--export-calib</code> writes Gaussian dimer-projection jobs of the strongest dimers of each crystal (one subfolder with <code>calib.json</code> and <code>run_ti.sh</code>) for the adaptive coupling scale below.</p>
+<p>Interface: Structure and models → Crystal structure and dimers → Crystal structure check.</p>
+<h2 id="adaptive-eht-coupling-scale-v2140">Adaptive EHT coupling scale (v2.14.0)</h2>
+<p><code>--eht-scale bench</code> multiplies all built-in EHT couplings by one factor per carrier, fitted to four fused hydrocarbons. For crystals with S, Si, N, O or F the frontier orbitals have a different make-up, so <code>eht-scale-fit</code> fits one factor per dimer:</p>
+<pre><code>ln(J_DFT / J_EHT) = a0 + Σ_E a_E ρ_E + b (d_min − 3.6 Å)</code></pre>
+<p>ρ_E is the weight of element E in the frontier π orbital, d_min the shortest heavy-atom contact. The fit is weighted by J_DFT² (large couplings dominate the mobility), the element coefficients are pulled towards 0 (<code>--ridge</code>) so that elements without data keep the hydrocarbon value, and the error is cross-validated by leaving whole crystals out and compared with one constant factor.</p>
+<pre><code>Tools\MobilisCLI.bat eht-scale-fit calib --builtin --out my_scale.json
+Tools\MobilisCLI.bat crystal-bench cifs/ --eht-scale my_scale.json</code></pre>
+<p>Input: the folder of <code>cif-audit --export-calib</code> with finished Gaussian jobs (fchk files), a table (<code>--table</code>: name, xyz, n_a, J_hole, J_electron) and/or the built-in hydrocarbon benchmark (<code>--builtin</code>). <code>--eht-scale adaptive</code> uses the built-in model, which until heteroatom dimers are added equals <code>bench</code>.</p>
+<p>Interface: Results and experiment → Calibration centre → Adaptive EHT coupling scale.</p>
+<h2 id="calibration-against-experiment-with-cross-validation-v270">Calibration against experiment with cross-validation (v2.7.0)</h2>
+<p><code>ml-calib</code> puts computed and measured mobilities side by side, learns the systematic error and gives prediction intervals for new materials.</p>
+<pre><code>Tools\MobilisCLI.bat ml-calib crystals.csv
+Tools\MobilisCLI.bat ml-calib new.csv --apply crystals_mlcalib.json</code></pre>
+<p>The table needs <code>name</code>, <code>mu_exp</code> (empty for materials to predict) and <code>mu_calc</code>, or <code>mu_tlt</code> and <code>mu_hop</code> with the TLT-regime probability <code>p_tlt</code> (from <code>diagnose --uq</code>) or <code>j_over_lambda</code> = 2|J|/λ; the latter two give the regime-weighted consensus log μ = p·log μ_TLT + (1 − p)·log μ_hop. Optional: <code>mu_exp_sd</code> and any descriptor columns.</p>
+<p>v2.14.0: <code>--cv group</code> judges and selects the models by leaving whole families out (column <code>group</code>, <code>family</code> or <code>scaffold</code>), so that close relatives in the training set do not make the error look smaller than it is for a new family; leave-one-out numbers are still printed. <code>--monotone 'D_eff:+,sigma_over_J:-'</code> fixes the sign of ridge coefficients. A linear model with slope ≤ 0 (it would invert the ranking of the physics model) is never selected. Models: raw, scale (offset), linear, ridge (descriptors) and gp (Gaussian process on the residual). All are scored by leave-one-out cross-validation; the simplest model within one standard error of the best is kept. New materials get jackknife+ intervals at <code>--coverage</code> (default 0.8); the run reports how often the intervals held the left-out materials. Report the leave-one-out numbers, not the training fit, in a paper.</p>
+<p>Interface: Results and experiment → Benchmarks and literature → Machine-learning calibration.</p>
+<h2 id="deposition-protocol-per-molecule-polarizable-δn-and-substrate-temperature-scan-v2100">Deposition protocol, per-molecule polarizable Δn and substrate-temperature scan (v2.10.0)</h2>
+<p>Deposition (<code>film-setup</code>, all-atom or <code>--cg</code>):</p>
+<pre><code>Tools\MobilisCLI.bat film-setup ... --cg --insert grid --grid 4 --thermostats 2 --T-mol 450 --new-cool-ps 50 --seeds 3</code></pre>
+<p><code>--insert grid</code> places each new molecule above the least-filled cell of a grid over the substrate. <code>--thermostats 2</code> couples the already deposited molecules (group OLD) to T_sub and cools the new molecules (group NEW) linearly from <code>--T-mol</code> to T_sub within <code>--new-cool-ps</code>; the first cycle, with nothing deposited yet, anneals the whole system. <code>--seeds N</code> writes seed_01 … seed_N with independent random insertions and run_seeds.sh/.bat. <code>order</code> and <code>gsp</code> accept the seeds folder (or several films) and report mean ± sample standard deviation over the seeds.</p>
+<p>Refractive index from per-molecule polarizability tensors:</p>
+<pre><code>Tools\MobilisCLI.bat refractive --polar s0_polar.log --film relax.gro --thole --td s1_td.log --wavelength 620</code></pre>
+<p>Atomic polarizabilities are coupled inside each molecule with Thole-damped dipole interactions and calibrated to the DFT static polarizability of the <code>--polar</code> output (<code>--thole-fit full</code> fits scale and damping to the three principal values, <code>iso</code> only the scale). The molecular tensors of the film interior (surface layers of <code>--trim</code> removed) give n_o, n_e and Δn through the tensor Clausius–Mossotti relation; the Vuks result is printed for comparison. <code>--td</code> or <code>--e0</code> moves the static values to <code>--wavelength</code>. Several films give mean ± standard deviation. The dispersion factor is a scalar: the anisotropy of the dispersion is not included.</p>
+<p>Substrate-temperature scan:</p>
+<pre><code>Tools\MobilisCLI.bat dep-scan setup scan --cg-itp cg.itp --mapping map.json --nonbond nb.itp --aa-itp mol.itp \
+       --aa-geom mol.gro --tg-exp 351 --seeds 3 --polar s0_polar.log
+Tools\MobilisCLI.bat dep-scan run scan          # resumable; or: dep-scan scripts scan → jobs/, submit_slurm.sh
+Tools\MobilisCLI.bat dep-scan report scan --exp measured.csv</code></pre>
+<p>The default temperatures are 0.75–0.95 Tg (<code>--T-sub 0.8Tg,300,...</code> also works). Each temperature and seed is deposited, backmapped and relaxed, then analysed (S_z, Thole Δn, GSP slope, Θ with <code>--td</code>). <code>status</code> shows the progress; <code>report</code> writes a one-page figure, CSV and JSON, fits the orientation rate model and compares with a measured CSV (columns T_sub_K or T_sub_C and any of S_z, dn, gsp_mV_nm, theta).</p>
+<p>Interface: Film → Coarse-grained deposition → Substrate-temperature scan.</p>
+<h2 id="film-disorder-and-delayed-fluorescence-photophysics-reference-set-v2130">Film disorder and delayed fluorescence; photophysics reference set (v2.13.0)</h2>
+<p>k_RISC depends exponentially on ΔE_ST, so the rate at the mean gap is not the mean rate of the molecules of a film.</p>
+<p>Frames of the same molecule are averaged (fluctuations on the ps–ns scale are fast compared with RISC); differences between molecules form the static ensemble. Outputs: the rate at the mean gap, the mean / median / geometric mean of the molecular rates, their ratio, the analytic Gaussian average, the ensemble transient (CSV), the prompt and delayed lifetimes and the rates extracted with the two-state formulas used in experiments, and the stretched exponent β of the delayed part. <code>--nominal tadf.json</code> scales the full vibronic rates of <code>tadf</code> per configuration instead of the Marcus expression. <code>tadf --disorder</code> accepts a <code>soc</code> column per site.</p>
+<pre><code>Tools\MobilisCLI.bat photo-bench --list                       # measured values, sources, grades
+Tools\MobilisCLI.bat photo-bench --calc calc.csv --calibrate --predict new.csv --out pb</code></pre>
+<p>The reference set (mobility_tool/assets/photobench_ref.csv) holds peak, FWHM, PLQY, ΔE_ST, lifetimes, k_r, k_ISC and k_RISC of MR-TADF and inverted-gap emitters with DOI, medium, host, concentration, temperature, grade and role. <code>calc.csv</code>: name[,host],k_risc[,k_r,tau_d_us,peak_nm,fwhm_nm,dEST_eV] from tadf / tadf-ens. Without <code>--calc</code> the calibration uses a semi-empirical Marcus baseline from the measured ΔE_ST (to test the procedure).</p>
+</article></main><a class="up" href="#top">↑</a></body></html>

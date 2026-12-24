@@ -1,0 +1,43 @@
+{
+ "note": "\u03c3h and IE of the 4 independent morphologies (distributed multipoles, last 2 frames each, gas-phase IP 6.61 eV)",
+ "forms": [
+  {
+   "form": "form_1",
+   "sigma_total_eV": 0.12538013449145585,
+   "sigma_static_eV": 0.12260169520645123,
+   "IE_mean_eV": 5.926298573253551,
+   "IE_onset_eV": 5.675538304270639
+  },
+  {
+   "form": "form_2",
+   "sigma_total_eV": 0.12596915807735068,
+   "sigma_static_eV": 0.12256692315085202,
+   "IE_mean_eV": 5.923515526545721,
+   "IE_onset_eV": 5.671577210391019
+  },
+  {
+   "form": "form_3",
+   "sigma_total_eV": 0.12273574588618648,
+   "sigma_static_eV": 0.119192433744236,
+   "IE_mean_eV": 5.917560503863772,
+   "IE_onset_eV": 5.672089012091399
+  },
+  {
+   "form": "form_4",
+   "sigma_total_eV": 0.11492906075743933,
+   "sigma_static_eV": 0.11166701537291612,
+   "IE_mean_eV": 5.924007165753717,
+   "IE_onset_eV": 5.694149044238839
+  }
+ ],
+ "mean": {
+  "sigma_total_eV": 0.12225352480310808,
+  "sigma_static_eV": 0.11900701686861384,
+  "IE_mean_eV": 5.92284544235419,
+  "IE_onset_eV": 5.678338392747974
+ },
+ "sd": {
+  "sigma_total_eV": 0.005081401693141648,
+  "IE_onset_eV": 0.01068621450750541
+ }
+}

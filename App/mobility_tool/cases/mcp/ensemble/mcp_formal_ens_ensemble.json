@@ -1,0 +1,550 @@
+{
+  "summary": {
+    "mu": 0.0009627521219016027,
+    "ci95": [
+      0.00018308699838730382,
+      0.005062574930991462
+    ],
+    "count": 4,
+    "grade": "C",
+    "flags": [
+      "few_networks",
+      "manual_outer",
+      "size_unresolved",
+      "shared_network_seed",
+      "morphology_unresolved"
+    ],
+    "carrier": "hole",
+    "morphology_stable": false,
+    "tolerance": 0.25,
+    "log_sd": 1.0431186430638435,
+    "error_range": {
+      "level": 0.95,
+      "mu": 0.0009627521219016027,
+      "low": 0.00018308699838730382,
+      "high": 0.005062574930991462,
+      "films": 4,
+      "reasons": [
+        [
+          "morph",
+          null
+        ],
+        [
+          "ens_wide",
+          27.65119847714171
+        ]
+      ],
+      "order_of_magnitude": true,
+      "not_included": [
+        "deviation from experiment"
+      ],
+      "sigma_kT": 4.742446999038342
+    }
+  },
+  "history": [
+    {
+      "count": 1,
+      "mu": 0.000933962977449054,
+      "ci95": null,
+      "shift": null
+    },
+    {
+      "count": 2,
+      "mu": 0.0004562981155516927,
+      "ci95": [
+        5.088502355229965e-08,
+        4.091733789648926
+      ],
+      "shift": 0.5114387544589978
+    },
+    {
+      "count": 3,
+      "mu": 0.0007347756679356609,
+      "ci95": [
+        4.8673947100422366e-05,
+        0.011092079322772074
+      ],
+      "shift": 0.6102973974531356
+    },
+    {
+      "count": 4,
+      "mu": 0.0009627521219016027,
+      "ci95": [
+        0.00018308699838730382,
+        0.005062574930991462
+      ],
+      "shift": 0.31026674387087105
+    }
+  ],
+  "runs": [
+    {
+      "mu": 0.000933962977449054,
+      "networks": 1,
+      "network_ci95": null,
+      "sigma_kT": 4.742446999038342,
+      "size_range": null,
+      "mu_inf": 0.000933962977449054,
+      "stable": false,
+      "flags": [
+        "manual_outer",
+        "few_networks",
+        "size_unresolved"
+      ],
+      "error_range": {
+        "level": 0.95,
+        "mu": 0.000933962977449054,
+        "low": 0.00012421968717817286,
+        "high": 0.004388265071334366,
+        "factor_low": 7.51863894254891,
+        "factor_high": 4.698542851580793,
+        "parts": {
+          "sigma": {
+            "species": {
+              "mCP": {
+                "sigma_eV": 0.12260173880425557,
+                "low_eV": 0.11271437982798597,
+                "high_eV": 0.13440534019925737,
+                "n": 250,
+                "n_eff": 250
+              }
+            },
+            "method": "gdm",
+            "factor_low": 7.51863894254891,
+            "factor_high": 4.698542851580793
+          },
+          "networks": {
+            "n": 1,
+            "factor": null
+          },
+          "size": null
+        },
+        "sigma_kT": 4.742446999038342,
+        "reasons": [
+          [
+            "size",
+            null
+          ],
+          [
+            "networks",
+            null
+          ],
+          [
+            "wide",
+            35.326647257130155
+          ]
+        ],
+        "order_of_magnitude": true,
+        "not_included": [
+          "independent films",
+          "deviation from experiment"
+        ]
+      },
+      "grade": "C",
+      "seed": 2101,
+      "folder": "form_1",
+      "audit": {
+        "lambda_int": 0.075,
+        "internal_source": "manual",
+        "lambda_out_eV": 0.034,
+        "outer_source": "manual",
+        "flags": [
+          "manual_outer"
+        ],
+        "temperature_K": 300.0,
+        "sites_sha256": "d8c12fc7ca30e516dbc4e2b5762af41b1a08fb382391b68463b5cd08a2ff07a7",
+        "pairs_sha256": "70fef92c93e57588040462c4de1082ae91e9aa3fa36eecb9746ac6e2cf6c621c",
+        "protocol": {
+          "trim": 0.0,
+          "hw": 0.2,
+          "gas": {},
+          "corr": null,
+          "networks": 1,
+          "tof_films": 4
+        },
+        "network_seed": 1
+      },
+      "network_sha256": "c12d34d56c05df4ff05513491ec8e1bd7f897181611a93e04680dbb959ce5064"
+    },
+    {
+      "mu": 0.0002229295756719473,
+      "networks": 1,
+      "network_ci95": null,
+      "sigma_kT": 4.741099257350977,
+      "size_range": null,
+      "mu_inf": 0.0002229295756719473,
+      "stable": false,
+      "flags": [
+        "manual_outer",
+        "few_networks",
+        "size_unresolved"
+      ],
+      "error_range": {
+        "level": 0.95,
+        "mu": 0.0002229295756719473,
+        "low": 2.9684269343728103e-05,
+        "high": 0.0010465235586282582,
+        "factor_low": 7.5100240161056675,
+        "factor_high": 4.694413271428252,
+        "parts": {
+          "sigma": {
+            "species": {
+              "mCP": {
+                "sigma_eV": 0.12256689698644223,
+                "low_eV": 0.11268234786885381,
+                "high_eV": 0.1343671439516182,
+                "n": 250,
+                "n_eff": 250
+              }
+            },
+            "method": "gdm",
+            "factor_low": 7.5100240161056675,
+            "factor_high": 4.694413271428252
+          },
+          "networks": {
+            "n": 1,
+            "factor": null
+          },
+          "size": null
+        },
+        "sigma_kT": 4.741099257350977,
+        "reasons": [
+          [
+            "size",
+            null
+          ],
+          [
+            "networks",
+            null
+          ],
+          [
+            "wide",
+            35.25515640995135
+          ]
+        ],
+        "order_of_magnitude": true,
+        "not_included": [
+          "independent films",
+          "deviation from experiment"
+        ]
+      },
+      "grade": "C",
+      "seed": 2102,
+      "folder": "form_2",
+      "audit": {
+        "lambda_int": 0.075,
+        "internal_source": "manual",
+        "lambda_out_eV": 0.034,
+        "outer_source": "manual",
+        "flags": [
+          "manual_outer"
+        ],
+        "temperature_K": 300.0,
+        "sites_sha256": "ec26dde2a2f28acf444d64dbe6487b70b874f4064752de41ac1f9af165a25e3b",
+        "pairs_sha256": "1930f49654b0eb6ad78bd8877e8937b49b63ff7beb752ecd8b9dd0c3ec154790",
+        "protocol": {
+          "trim": 0.0,
+          "hw": 0.2,
+          "gas": {},
+          "corr": null,
+          "networks": 1,
+          "tof_films": 4
+        },
+        "network_seed": 1
+      },
+      "network_sha256": "49e59070f4a53dcf8d29d76e3b843731933a7ee0f2a20bc4bbc876e4108b0360"
+    },
+    {
+      "mu": 0.0019053157095709524,
+      "networks": 1,
+      "network_ci95": null,
+      "sigma_kT": 4.6105640745377645,
+      "size_range": null,
+      "mu_inf": 0.0019053157095709524,
+      "stable": false,
+      "flags": [
+        "manual_outer",
+        "few_networks",
+        "size_unresolved"
+      ],
+      "error_range": {
+        "level": 0.95,
+        "mu": 0.0019053157095709524,
+        "low": 0.000283060554962571,
+        "high": 0.008223874769061494,
+        "factor_low": 6.731124051611119,
+        "factor_high": 4.316279306232867,
+        "parts": {
+          "sigma": {
+            "species": {
+              "mCP": {
+                "sigma_eV": 0.11919230146828959,
+                "low_eV": 0.10957990050792231,
+                "high_eV": 0.13066765597472782,
+                "n": 250,
+                "n_eff": 250
+              }
+            },
+            "method": "gdm",
+            "factor_low": 6.731124051611119,
+            "factor_high": 4.316279306232867
+          },
+          "networks": {
+            "n": 1,
+            "factor": null
+          },
+          "size": null
+        },
+        "sigma_kT": 4.6105640745377645,
+        "reasons": [
+          [
+            "size",
+            null
+          ],
+          [
+            "networks",
+            null
+          ],
+          [
+            "wide",
+            29.053411451655407
+          ]
+        ],
+        "order_of_magnitude": true,
+        "not_included": [
+          "independent films",
+          "deviation from experiment"
+        ]
+      },
+      "grade": "C",
+      "seed": 2103,
+      "folder": "form_3",
+      "audit": {
+        "lambda_int": 0.075,
+        "internal_source": "manual",
+        "lambda_out_eV": 0.034,
+        "outer_source": "manual",
+        "flags": [
+          "manual_outer"
+        ],
+        "temperature_K": 300.0,
+        "sites_sha256": "b9e769a524bd260947982c9ff19825ce91535f279b63334b82d94523baee1adc",
+        "pairs_sha256": "8d843ffea27dd4e790db081419a1ce70232950717069d2bfce5633a67a284901",
+        "protocol": {
+          "trim": 0.0,
+          "hw": 0.2,
+          "gas": {},
+          "corr": null,
+          "networks": 1,
+          "tof_films": 4
+        },
+        "network_seed": 1
+      },
+      "network_sha256": "c0309cfa6c60cbaafe25bc9a16ce6954a3f2a7fa535ded138ab47f085eefe5e3"
+    },
+    {
+      "mu": 0.0021656767755077,
+      "networks": 1,
+      "network_ci95": null,
+      "sigma_kT": 4.3194742656579015,
+      "size_range": null,
+      "mu_inf": 0.0021656767755077,
+      "stable": false,
+      "flags": [
+        "manual_outer",
+        "few_networks",
+        "size_unresolved"
+      ],
+      "error_range": {
+        "level": 0.95,
+        "mu": 0.0021656767755077,
+        "low": 0.0004062267385523604,
+        "high": 0.007816979729505789,
+        "factor_low": 5.33120193718749,
+        "factor_high": 3.60948587430516,
+        "parts": {
+          "sigma": {
+            "species": {
+              "mCP": {
+                "sigma_eV": 0.11166704779142057,
+                "low_eV": 0.10266152961441652,
+                "high_eV": 0.12241790119645232,
+                "n": 250,
+                "n_eff": 250
+              }
+            },
+            "method": "gdm",
+            "factor_low": 5.33120193718749,
+            "factor_high": 3.60948587430516
+          },
+          "networks": {
+            "n": 1,
+            "factor": null
+          },
+          "size": null
+        },
+        "sigma_kT": 4.3194742656579015,
+        "reasons": [
+          [
+            "size",
+            null
+          ],
+          [
+            "networks",
+            null
+          ],
+          [
+            "wide",
+            19.24289808534655
+          ]
+        ],
+        "order_of_magnitude": true,
+        "not_included": [
+          "independent films",
+          "deviation from experiment"
+        ]
+      },
+      "grade": "C",
+      "seed": 2104,
+      "folder": "form_4",
+      "audit": {
+        "lambda_int": 0.075,
+        "internal_source": "manual",
+        "lambda_out_eV": 0.034,
+        "outer_source": "manual",
+        "flags": [
+          "manual_outer"
+        ],
+        "temperature_K": 300.0,
+        "sites_sha256": "da38cc529f96162042618813f0ee564323c5be4ac5a1035c5170d2ef1a9fa737",
+        "pairs_sha256": "414b8327cdebbaeb76fed6e0562e01ef69fe72ef2a74e89268db6722db9da541",
+        "protocol": {
+          "trim": 0.0,
+          "hw": 0.2,
+          "gas": {},
+          "corr": null,
+          "networks": 1,
+          "tof_films": 4
+        },
+        "network_seed": 1
+      },
+      "network_sha256": "a3db6fd75135c9a8823398e3432904e9088aeed2903a279ae4e51df0a44f9e6d"
+    }
+  ],
+  "experiment": {
+    "kind": "tof",
+    "thickness_nm": 1200.0,
+    "eps_r": 3.0,
+    "density_given": null
+  },
+  "temperature_K": 300.0,
+  "by_field": [
+    {
+      "observable": "density",
+      "field_V_cm": 166000.0,
+      "mu": 0.0009700028959828855,
+      "ci95": [
+        0.00016013284478356486,
+        0.00587578157052608
+      ]
+    },
+    {
+      "observable": "density",
+      "field_V_cm": 250000.0,
+      "mu": 0.001055152944266972,
+      "ci95": [
+        0.00017051916317987643,
+        0.006529164904596776
+      ]
+    },
+    {
+      "observable": "density",
+      "field_V_cm": 333000.0,
+      "mu": 0.0011768902959072083,
+      "ci95": [
+        0.00018915659451581419,
+        0.0073223498876469825
+      ]
+    },
+    {
+      "observable": "density",
+      "field_V_cm": 413000.0,
+      "mu": 0.0013269369980671351,
+      "ci95": [
+        0.00021350087167368358,
+        0.008247094182971686
+      ]
+    },
+    {
+      "observable": "single",
+      "field_V_cm": 166000.0,
+      "mu": 0.0009698558089496131,
+      "ci95": [
+        0.00016008823960859904,
+        0.0058756364143489745
+      ]
+    },
+    {
+      "observable": "single",
+      "field_V_cm": 250000.0,
+      "mu": 0.0010549335230854709,
+      "ci95": [
+        0.0001704496495346033,
+        0.0065291113309305735
+      ]
+    },
+    {
+      "observable": "single",
+      "field_V_cm": 333000.0,
+      "mu": 0.0011765909544038415,
+      "ci95": [
+        0.00018905734221348088,
+        0.007322467658630975
+      ]
+    },
+    {
+      "observable": "single",
+      "field_V_cm": 413000.0,
+      "mu": 0.0013265450128362192,
+      "ci95": [
+        0.00021336550233996327,
+        0.008247451681653832
+      ]
+    },
+    {
+      "observable": "tof_tangent",
+      "field_V_cm": 166000.0,
+      "mu": 0.00023586225792295614,
+      "ci95": [
+        6.224721531814568e-05,
+        0.0008937107375516298
+      ]
+    },
+    {
+      "observable": "tof_tangent",
+      "field_V_cm": 250000.0,
+      "mu": 0.0002953922786374035,
+      "ci95": [
+        9.489935842504618e-05,
+        0.0009194645751742856
+      ]
+    },
+    {
+      "observable": "tof_tangent",
+      "field_V_cm": 333000.0,
+      "mu": 0.0003510836740281733,
+      "ci95": [
+        0.00011982678692395697,
+        0.001028649347389597
+      ]
+    },
+    {
+      "observable": "tof_tangent",
+      "field_V_cm": 413000.0,
+      "mu": 0.0004086505147928672,
+      "ci95": [
+        0.0001437931895893295,
+        0.0011613571109828668
+      ]
+    }
+  ]
+}

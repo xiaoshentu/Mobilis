@@ -1,0 +1,11 @@
+Mobilis 2.24.2 | 2026-12-23 | Linux, generic examples
+tests/test_fix2242.py
+PASS  Workspace couplings calibrated, same numbers as the command line, old projects unchanged
+PASS  Outer energy at the MD temperature, geometry read from the site energy record
+PASS  Lost job returned, finished stage reused, live job untouched
+PASS  Sharing violation retried, workspace updated from the command line
+PASS  Thread limit, help texts, batch file interpreter
+Related scripts: test_workbench, test_film_reliability, test_studio, test_view216, test_worker_limits, test_gui_menus, test_cli_docs
+Desktop window (virtual display): crystal example, check, run, release of lost jobs
+Offline 3D view in a browser: picking, coordinate edit, undo, P1 export, orbitals
+Not exercised: native Windows, batch files on Windows, cross-host shared storage.

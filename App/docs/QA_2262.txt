@@ -1,0 +1,12 @@
+Mobilis 2.26.2 | 2026-12-23 | Linux
+Base: uploaded 2.26.1 MR-TADF branch. Merged the standalone importer from the parallel 2.26.1 branch.
+PASS tests/test_mrtadf.py: 12 tests, including (D) tables, ranking, minima, spin and figures.
+The original space-sensitive fixture failed on a 5 GB temporary disk. The test now checks both 100 GB
+and 5 GB simulated free space and exercises a smaller clean geometry against the real disk.
+The production space guard and the scientific calculations are unchanged.
+PASS tests/test_fix2242.py, tests/test_fix2261.py: calibrated EHT, old project recovery, queue and MD checks.
+PASS tests/test_vault.py and tests/test_legacy.py: three workflows, queue, historical data, integrity.
+PASS tests/test_scene262.py: crystal, network, four orbitals. GL tested on llvmpipe and CPU fallback.
+PASS bilingual workspace construction and demo switching using simulated display commands.
+Not verified: native window layout, Windows graphics hardware, licensed engines or production servers.
+Full native GUI tests require a display. Headless checks do not certify interactive performance.

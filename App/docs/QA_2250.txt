@@ -1,0 +1,11 @@
+Mobilis 2.25.0 | 2026-12-23 | Linux, synthetic outputs with known answers
+tests/test_mrtadf.py
+PASS  (D) table with the plain header, same energies as the other headers
+PASS  (D) terms in eV add up to the correction
+PASS  Definition B gaps, differences, errors, inversion flags, H-L triplet, following by character
+PASS  SOC assigned by character, shift and random-error scans, figures
+PASS  Triplet minima, input check, spin shares, carrier figure, loss waterfall, tracking figure
+tests/test_gui_mrtadf.py
+PASS  Forms and result views in Chinese and English (virtual display)
+Related scripts: test_v171, test_v172, test_state_track, test_cli_docs, test_gui_menus
+Not exercised: an original ωB2GP-PLYP output (the header was tested on converted files), native Windows.

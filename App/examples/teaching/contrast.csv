@@ -1,0 +1,3 @@
+material,A,B,C,D,neff_D,source,notes
+Demo-1,1,0.1,0.01,0.001,50,synthetic,Independent effects
+Demo-2,1,0.2,,0.04,3,synthetic,Missing C

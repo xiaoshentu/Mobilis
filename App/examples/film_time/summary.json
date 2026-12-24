@@ -1,0 +1,31 @@
+{
+  "frames": 4,
+  "sites": 250,
+  "quantile": 0.05,
+  "tail_size": 13,
+  "distinct_tail": 23,
+  "total_meV": 116.09597690858541,
+  "static_meV": 109.49401576557004,
+  "dynamic_meV": 38.591920992455144,
+  "dynamic_variance_fraction": 0.11049902687711032,
+  "adjacent": 0.6153846153846154,
+  "uniform_baseline": 0.052,
+  "time_shuffle_expected": 0.6282051282051282,
+  "excess_adjacent": -0.012820512820512775,
+  "shuffle025": 0.5897435897435898,
+  "shuffle975": 0.6666666666666666,
+  "p_upper": 0.814,
+  "lag1_acf": -0.26377239337409947,
+  "longest_samples": 4,
+  "left_censored": 13,
+  "right_censored": 13,
+  "dt_ps": null,
+  "max_lag": 3,
+  "permutations": 999,
+  "seed": 42,
+  "warnings": [
+    "short series",
+    "frame lags only"
+  ],
+  "carrier": "hole"
+}

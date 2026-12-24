@@ -1,0 +1,13 @@
+Mobilis 2.21.5  |  2026-12-22
+Release tests on a Linux host, isolated environment, version 3.12
+PASS  Install bundled 2.21.4 then upgrade to 2.21.5, outside the source directory.
+PASS  Fresh process confirmed module version, distribution version and imported path.
+PASS  Simulated 2.17.2 package earlier in the search path rejected with exit code 1.
+PASS  Installed package imports both new GUI export handlers.
+PASS  test_studio.py: 72 offscreen rotation frames, two backgrounds, 12 full redraws.
+PASS  Pending preview canceled on release and late callback ignored.
+PASS  Pentacene structure with transparent background, paired formamide orbital plates.
+PASS  Orbital indices 12 and 13, red/blue phases, alpha, identical single and paired panels.
+PASS  orbital-fig --studio writes 3 PNG files and a JSON record.
+PASS  check_layout.py and check_release.py: HTML links, launcher paths and 178 commands.
+Not executed: Windows desktop session, device-specific display tests and external research jobs.

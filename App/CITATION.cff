@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Mobilis: a charge-transport and photophysics toolkit for organic semiconductors"
+version: 2.30.1
+date-released: 2026-12-24
+license: GPL-3.0-or-later
+doi: 10.5281/zenodo.23593488
+repository-code: "https://github.com/xiaoshentu/Mobilis"
+authors:
+  - family-names: Shi
+    given-names: Yarui
+    affiliation: "School of Physics and Telecommunication Engineering, Anyang Normal University, Anyang 455000, Henan, China"
+keywords: [organic semiconductors, charge mobility, transfer integral, transient localization, kinetic Monte Carlo, active learning]

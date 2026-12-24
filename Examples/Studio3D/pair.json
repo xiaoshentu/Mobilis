@@ -1,0 +1,48 @@
+{
+  "spin": "alpha",
+  "iso_au": 0.064,
+  "spacing_A": 0.16,
+  "positive": "red",
+  "negative": "blue",
+  "rotation": [
+    [
+      -0.7402179671844091,
+      -0.6723669839138301,
+      -1.721183637270034e-32
+    ],
+    [
+      -0.6621522186277744,
+      0.7289723930021423,
+      0.17364817766693033
+    ],
+    [
+      -0.11675530148004686,
+      0.12853750107789227,
+      -0.984807753012208
+    ]
+  ],
+  "projection": "orthographic",
+  "transparent": false,
+  "orbitals": [
+    {
+      "label": "HOMO",
+      "index": 12,
+      "energy_eV": -7.267836226294686,
+      "file": "pair_HOMO.png",
+      "colors": [
+        "#E80719",
+        "#1021E2"
+      ]
+    },
+    {
+      "label": "LUMO",
+      "index": 13,
+      "energy_eV": 0.3928349706967812,
+      "file": "pair_LUMO.png",
+      "colors": [
+        "#E80719",
+        "#1021E2"
+      ]
+    }
+  ]
+}

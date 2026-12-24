@@ -1,0 +1,28 @@
+Mobilis 2.26.3 | 2026-12-23 | Linux
+tests/test_v2263.py (stand-in MD and Gaussian programs)
+PASS  Speed test chooses the thread count, stops with a reason when the run is too slow or too long
+PASS  A run that collapses is stopped and continued from its checkpoint with half the threads
+PASS  Domain decomposition failing during compression: fewer ranks, kept for later stages; a gmx that hangs after an error is ended; held output files reported
+PASS  Interrupted annealing and production continue from the checkpoint; changed inputs start again; old partial files are kept
+PASS  Gaussian jobs: order, interrupted jobs, missing checkpoint replaced by the last geometry of the log
+PASS  Batch commands: outputs verified, results packed only when every step has passed, logs packed otherwise
+tests/test_v2263.py real (GROMACS 2023.3, 36 mCP molecules, 4 processors)
+PASS  Check, stop during annealing, continuation, frames, result zip; a second run skips everything
+tests/test_gui_v2263.py: job window and "Pack as job" in both languages, run, stop, check
+Folder of 2.25.1 killed during annealing continued by this version
+Site energies of 72 molecules with and without whole molecules in the frames agree within 0.2 meV
+Related scripts: test_v67, v95, v96, v97, v100, v101, v169, test_worker_limits, test_fix2242, test_fix2251, test_fix2261, test_gui_menus, test_cli_docs, check_layout
+GROMACS 2023.3: compression of 250 mCP molecules from 8.27 to 5.50 nm finished with 1 rank and 4 threads
+Not exercised: native Windows (including the thread limit, ending gmx with the window and the check for held files), real Gaussian.
+
+---- interface line, same version number ----
+Mobilis 2.26.3 | 2026-12-23
+PASS tests/test_studio263.py on Linux. Two-, three- and four-point geometry, length,
+addition, replacement, removal and invalidation of old calculated surfaces.
+PASS native 1700 x 960 CPU image, 280-atom rubrene, nine orientation/viewport fits.
+PASS 3840 x 2160 GL rendering with software driver. No hardware speed claim.
+PASS tests/test_scene262.py, orbital layers and network, GL and CPU.
+PASS tests/test_vault.py, all three projects, queue, history and reproducibility.
+PASS simulated window tests, Chinese and English page construction, structure
+handoff, picking and undo, earlier dependency kept after invalid reorder.
+Not tested on a live Windows desktop or physical GPU. No external jobs submitted.

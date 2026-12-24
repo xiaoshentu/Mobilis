@@ -1,0 +1,10 @@
+point_id,material_id,carrier,method,preparation,temperature_K,field_V_cm,thickness_nm,mobility,unit,uncertainty,doi,location,extraction
+demo-0,b,hole,TOF,evaporated,270,100000,500,4.000000000000001e-06,cm2/Vs,2.0000000000000004e-07,10.0000/synthetic,Demo point 0,synthetic
+demo-1,b,hole,TOF,evaporated,300,100000,500,1e-05,cm2/Vs,5.000000000000001e-07,10.0000/synthetic,Demo point 1,synthetic
+demo-2,b,hole,TOF,evaporated,330,100000,500,2e-05,cm2/Vs,1.0000000000000002e-06,10.0000/synthetic,Demo point 2,synthetic
+demo-3,c,hole,SCLC,evaporated,270,100000,500,4e-05,cm2/Vs,2.0000000000000003e-06,10.0000/synthetic,Demo point 3,synthetic
+demo-4,c,hole,SCLC,evaporated,300,100000,500,0.0001,cm2/Vs,5e-06,10.0000/synthetic,Demo point 4,synthetic
+demo-5,c,hole,SCLC,evaporated,330,100000,500,0.0002,cm2/Vs,1e-05,10.0000/synthetic,Demo point 5,synthetic
+demo-6,d,hole,TOF,evaporated,270,100000,500,0.0004,cm2/Vs,2e-05,10.0000/synthetic,Demo point 6,synthetic
+demo-7,d,hole,TOF,evaporated,300,100000,500,0.001,cm2/Vs,5e-05,10.0000/synthetic,Demo point 7,synthetic
+demo-8,d,hole,TOF,evaporated,330,100000,500,0.002,cm2/Vs,0.0001,10.0000/synthetic,Demo point 8,synthetic

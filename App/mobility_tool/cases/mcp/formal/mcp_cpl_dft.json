@@ -1,0 +1,183 @@
+{
+ "stats": [
+  {
+   "carrier": "hole",
+   "n_pairs": 4601,
+   "all": {
+    "n": 4601,
+    "rms_meV": 14.62847385442008,
+    "median_abs_meV": 5.440878428103934,
+    "max_abs_meV": 121.69694680762106,
+    "frac_above_1meV": 0.8885024994566398,
+    "frac_above_10meV": 0.3116713757878722,
+    "std_lnJ2": 2.496353429005793,
+    "Sigma_GDM": 1.765188437888287,
+    "mean_log10_abs": -2.3050281916013584,
+    "std_log10_abs": 0.5420762595487385,
+    "beta_per_A": 3.1157497905116256,
+    "J_at_3p5A_meV": 5.373824547598637
+   },
+   "types": {
+    "mCP–mCP": {
+     "n": 4601,
+     "rms_meV": 14.62847385442008,
+     "median_abs_meV": 5.440878428103934,
+     "max_abs_meV": 121.69694680762106,
+     "frac_above_1meV": 0.8885024994566398,
+     "frac_above_10meV": 0.3116713757878722,
+     "std_lnJ2": 2.496353429005793,
+     "Sigma_GDM": 1.765188437888287,
+     "mean_log10_abs": -2.3050281916013584,
+     "std_log10_abs": 0.5420762595487385,
+     "beta_per_A": 3.1157497905116256,
+     "J_at_3p5A_meV": 5.373824547598637
+    }
+   }
+  },
+  {
+   "carrier": "electron",
+   "n_pairs": 4601,
+   "all": {
+    "n": 4601,
+    "rms_meV": 13.600423366748904,
+    "median_abs_meV": 4.011913084497964,
+    "max_abs_meV": 154.36788985889973,
+    "frac_above_1meV": 0.8006955009780482,
+    "frac_above_10meV": 0.25103238426429036,
+    "std_lnJ2": 2.9289641285746346,
+    "Sigma_GDM": 2.071090397167271,
+    "mean_log10_abs": -2.461611553222041,
+    "std_log10_abs": 0.6360164793662652,
+    "beta_per_A": 3.463595653127507,
+    "J_at_3p5A_meV": 3.7813106412053092
+   },
+   "types": {
+    "mCP–mCP": {
+     "n": 4601,
+     "rms_meV": 13.600423366748904,
+     "median_abs_meV": 4.011913084497964,
+     "max_abs_meV": 154.36788985889973,
+     "frac_above_1meV": 0.8006955009780482,
+     "frac_above_10meV": 0.25103238426429036,
+     "std_lnJ2": 2.9289641285746346,
+     "Sigma_GDM": 2.071090397167271,
+     "mean_log10_abs": -2.461611553222041,
+     "std_log10_abs": 0.6360164793662652,
+     "beta_per_A": 3.463595653127507,
+     "J_at_3p5A_meV": 3.7813106412053092
+    }
+   }
+  }
+ ],
+ "dynamic": [
+  {
+   "carrier": "hole",
+   "frames": 4,
+   "n_pairs": 663,
+   "n_pairs_total": 1651,
+   "persistent_frac": 0.4015748031496063,
+   "median_sigma_over_mean": 0.6084654512682799,
+   "median_sigma_meV": 5.695182148666415,
+   "coherence_J2_weighted": 0.7579721335895875,
+   "median_coherence": 0.7833991471224983,
+   "rms_J_meV": 17.26774477699308,
+   "rms_meanJ_meV": 15.03357403523198
+  },
+  {
+   "carrier": "electron",
+   "frames": 4,
+   "n_pairs": 663,
+   "n_pairs_total": 1651,
+   "persistent_frac": 0.4015748031496063,
+   "median_sigma_over_mean": 0.7033646081280542,
+   "median_sigma_meV": 5.164868489321814,
+   "coherence_J2_weighted": 0.7185307708748931,
+   "median_coherence": 0.732526001712233,
+   "rms_J_meV": 16.073387521031933,
+   "rms_meanJ_meV": 13.624798908657274
+  }
+ ],
+ "coordination": {
+  "mean": 9.202,
+  "std": 1.7068087180466358,
+  "mean_strong": 8.176,
+  "isolated_frac": 0.0,
+  "jmin_meV": 1.0,
+  "carrier": "hole"
+ },
+ "calibration": {
+  "hole": {
+   "k": 2.27766176662087,
+   "n": 20,
+   "R2": 0.9737254807092905,
+   "rel_err_before": 0.6169838865444677,
+   "rel_err_after": 0.23511595940522553
+  },
+  "electron": {
+   "k": 1.4996124115044909,
+   "n": 18,
+   "R2": 0.9506019637115531,
+   "rel_err_before": 0.5650634595732842,
+   "rel_err_after": 0.6262894864079137
+  },
+  "advice": {
+   "hole": {
+    "quality": "good",
+    "R2": 0.9737254807092905,
+    "k": 2.27766176662087,
+    "n": 20,
+    "k_median": 2.699358669156952,
+    "outliers": [],
+    "advice": []
+   },
+   "electron": {
+    "quality": "good",
+    "R2": 0.9506019637115531,
+    "k": 1.4996124115044909,
+    "n": 18,
+    "k_median": 1.8840088023310273,
+    "outliers": [
+     {
+      "pair": 1188,
+      "J_eht_meV": 0.3367,
+      "J_dft_meV": 15.464651147761362,
+      "ratio": 0.03264991199149381
+     },
+     {
+      "pair": 1288,
+      "J_eht_meV": 0.3338,
+      "J_dft_meV": 5.369123781546741,
+      "ratio": 0.09323134338616315
+     },
+     {
+      "pair": 4555,
+      "J_eht_meV": 2.197,
+      "J_dft_meV": 26.84829186499184,
+      "ratio": 0.12271352250797532
+     }
+    ],
+    "advice": [
+     "outliers"
+    ],
+    "k_without_outliers": 1.4943945802477636,
+    "R2_without_outliers": 0.9891512897586209
+   }
+  }
+ },
+ "source": "EHT × k (DFT 校准，20 对)",
+ "info": {
+  "frames": 4,
+  "molecules": [
+   250,
+   250,
+   250,
+   250
+  ],
+  "geometry": "(读入)",
+  "cutoff_A": 4.0,
+  "warnings": []
+ },
+ "gro": [
+  "D:\\mcp_case\\md\\mCP_bulk_frames.gro"
+ ]
+}

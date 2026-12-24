@@ -1,0 +1,5 @@
+material_id,name,structure_id,scaffold,role
+a,Demo A,sim-01,core-01,development
+b,Demo B,sim-02,core-02,holdout
+c,Demo C,sim-03,core-03,holdout
+d,Demo D,sim-04,core-04,holdout
